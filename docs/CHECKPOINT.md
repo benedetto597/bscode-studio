@@ -40,12 +40,14 @@ Known limits that were accepted:
 
 ## Exact next step
 
-STOP. Edgar decides (1) whether to squash history before the first push and (2) when to run Task 20. Nothing is pushed.
+History squashed into one commit on `main` (d4b95fc). The public repo https://github.com/benedetto597/bscode-studio was created and `main` pushed. CI is green on d6e82f8, after making the WinGet-fallback test portable to Linux.
+
+The old local branches `archive/pre-squash-main` and `archive/pre-squash-feat-mvp` contain local paths: never push them, and delete them once Edgar confirms.
+
+Next: Task 20 steps 2–7 below, with Edgar.
 
 ## Task 20 needs Edgar
 
-- Decide on the history squash before the first public push (below).
-- Create the public GitHub repo `benedetto597/bscode-studio` and push `main`/`feat/mvp`. Check that CI is green.
 - Google Cloud project, YouTube Data API v3 enabled, a Desktop OAuth client, and the consent screen set to "In production". Put `youtube_client_secret.json` in `BSCODE_SECRETS_DIR` and run `bscode-studio auth youtube`.
 - Run `scripts/tailscale-serve.ps1` and `scripts/register-tasks.ps1`. Check that `tailscale serve`'s Host/X-Forwarded-Host passes the same-origin check (otherwise every POST returns 403).
 - `gh auth login` (for `bscode-examples`).
