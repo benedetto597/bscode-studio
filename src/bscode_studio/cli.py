@@ -1,0 +1,258 @@
+"""Typer CLI: batch, serve, idea add, draft render, auth youtube, doctor."""
+
+from __future__ import annotations
+
+import logging
+import sys
+import threading
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+
+import typer
+
+from bscode_studio.authoring.base import Author
+from bscode_studio.authoring.chain import ChainAuthor
+from bscode_studio.authoring.claude_code import ClaudeCodeAuthor
+from bscode_studio.authoring.fake import FakeAuthor
+from bscode_studio.authoring.gemini import GeminiAuthor
+from bscode_studio.brand import DEFAULT_BRAND_DIR, Brand, load_brand
+from bscode_studio.config import ALL_INTERFACES, Settings, get_settings
+from bscode_studio.db.session import make_engine, migrate, session_factory
+from bscode_studio.domain.enums import Platform
+from bscode_studio.examples.repo import ExamplesRepo
+from bscode_studio.ideas.radar import RadarRepo
+from bscode_studio.logging_setup import setup_logging
+from bscode_studio.pipeline.services import Services
+from bscode_studio.publish.base import Publisher
+from bscode_studio.publish.manual import ManualPublisher
+from bscode_studio.publish.youtube import YouTubePublisher
+from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service, run_youtube_auth
+
+log = logging.getLogger(__name__)
+
+app = typer.Typer(help="BSCode Studio: short-video pipeline.", no_args_is_help=True)
+idea_app = typer.Typer(help="Manage manual ideas.", no_args_is_help=True)
+draft_app = typer.Typer(help="Draft utilities.", no_args_is_help=True)
+auth_app = typer.Typer(help="Platform authorization.", no_args_is_help=True)
+app.add_typer(idea_app, name="idea")
+app.add_typer(draft_app, name="draft")
+app.add_typer(auth_app, name="auth")
+
+PUBLISHER_TICK_SECONDS = 60
+
+
+def _utf8_stdout() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
+
+
+@app.callback()
+def _main() -> None:
+    _utf8_stdout()
+    setup_logging(get_settings())
+
+
+def _session_factory(settings: Settings):
+    engine = make_engine(settings.studio_db_path)
+    migrate(engine)
+    return session_factory(engine)
+
+
+def _load_brand() -> Brand:
+    path = DEFAULT_BRAND_DIR / "brand.toml"
+    return load_brand(path) if path.is_file() else Brand()
+
+
+def _build_author(settings: Settings, brand: Brand) -> Author:
+    colors = brand.prompt_colors()
+    authors: list[Author] = []
+    for name in settings.author_order:
+        if name == "claude":
+            authors.append(ClaudeCodeAuthor(settings.claude_bin, brand_colors=colors))
+        elif name == "gemini":
+            key = settings.gemini_api_key
+            if key is not None and key.get_secret_value() and settings.gemini_model:
+                authors.append(
+                    GeminiAuthor(key.get_secret_value(), settings.gemini_model, brand_colors=colors)
+                )
+        elif name == "fake":
+            authors.append(FakeAuthor())
+    if not authors:
+        raise RuntimeError("no author configured: check AUTHOR_ORDER, GEMINI_API_KEY, GEMINI_MODEL")
+    return ChainAuthor(authors)
+
+
+def build_services(settings: Settings) -> Services:
+    sf = _session_factory(settings)
+    brand = _load_brand()
+    # single source for the handle: an explicit HANDLE wins, otherwise brand/brand.toml
+    settings.handle = settings.handle if "handle" in settings.model_fields_set else brand.handle
+    brand = replace(brand, handle=settings.handle)
+    publishers: dict[Platform, Publisher] = {}
+    for platform in Platform:
+        if platform is Platform.youtube and settings.enable_youtube:
+            publishers[platform] = YouTubePublisher(
+                lambda: load_youtube_service(settings.secrets_dir)
+            )
+        else:
+            publishers[platform] = ManualPublisher(platform)
+    return Services(
+        settings=settings,
+        session_factory=sf,
+        author=_build_author(settings, brand),
+        radar=RadarRepo(settings.radar_db_path),
+        publishers=publishers,
+        examples=ExamplesRepo(
+            settings.examples_clone_dir,
+            settings.examples_repo,
+            settings.git_author_name,
+            settings.git_author_email,
+            gitleaks=settings.gitleaks_path,
+        ),
+        brand=brand,
+        brand_dir=DEFAULT_BRAND_DIR,
+    )
+
+
+def _fail(message: str, code: int = 1) -> typer.Exit:
+    typer.echo(message, err=True)
+    return typer.Exit(code)
+
+
+@app.command()
+def batch() -> None:
+    """Run the nightly batch: pick ideas, author storyboards, render previews."""
+    from bscode_studio.pipeline.batch import run_batch
+
+    try:
+        svc = build_services(get_settings())
+    except Exception as exc:
+        raise _fail(f"batch setup failed: {type(exc).__name__}: {exc}") from exc
+    ids = run_batch(svc, datetime.now(UTC))
+    if not ids:
+        typer.echo("no drafts created")
+    for draft_id in ids:
+        typer.echo(draft_id)
+
+
+def _publisher_loop(svc: Services, stop: threading.Event, interval: float) -> None:
+    from bscode_studio.jobs.publisher_loop import publisher_tick
+
+    while not stop.wait(interval):
+        try:
+            publisher_tick(svc, datetime.now(UTC))
+        except Exception:
+            log.exception("publisher loop tick failed")
+
+
+@app.command()
+def serve(
+    host: str = typer.Option(None, help="Bind host (default: settings)."),
+    port: int = typer.Option(None, help="Bind port (default: settings)."),
+) -> None:
+    """Start the review panel, the job queue and the publisher loop."""
+    settings = get_settings()
+    bind = host or settings.bind_host
+    if bind in ALL_INTERFACES and not settings.allow_all_interfaces:
+        raise _fail(
+            f"refusing to bind {bind!r}: it exposes the panel on every interface. "
+            "Use 127.0.0.1 behind `tailscale serve`, or set ALLOW_ALL_INTERFACES=true.",
+            code=2,
+        )
+    try:
+        from bscode_studio.web.app import create_app
+    except ImportError as exc:
+        raise _fail(f"panel not available yet: {exc}") from exc
+
+    import uvicorn
+
+    from bscode_studio.jobs import publisher_loop
+    from bscode_studio.jobs import queue as queue_mod
+
+    svc = build_services(settings)
+    queue = queue_mod.JobQueue(svc.session_factory, media_dir=settings.media_dir)
+    queue.recover()
+    publisher_loop.recover_publications(svc)
+    queue.start()
+    stop = threading.Event()
+    threading.Thread(
+        target=_publisher_loop,
+        args=(svc, stop, PUBLISHER_TICK_SECONDS),
+        name="publisher-loop",
+        daemon=True,
+    ).start()
+    try:
+        uvicorn.run(create_app(svc, queue), host=bind, port=port or settings.port)
+    finally:
+        stop.set()
+        queue.stop()
+
+
+@idea_app.command("add")
+def idea_add(
+    title: str = typer.Option(..., "--title", help="Idea title."),
+    keywords: str = typer.Option("", "--keywords", help="Comma-separated keywords."),
+    line: str = typer.Option("educacion", "--line", help="Content line."),
+    lang: str = typer.Option("es", "--lang", help="Language."),
+) -> None:
+    """Add a manual idea to the studio DB."""
+    from bscode_studio.ideas.local import add_local_idea
+
+    sf = _session_factory(get_settings())
+    kws = [k.strip() for k in keywords.split(",") if k.strip()]
+    with sf() as session:
+        idea = add_local_idea(session, title, kws, content_line=line, language=lang)
+    typer.echo(idea.id)
+
+
+@draft_app.command("render")
+def draft_render(
+    draft_id: str = typer.Argument(...),
+    preset: str = typer.Option("preview", "--preset", help="preview or final."),
+) -> None:
+    """Render a draft's storyboard silently (est_seconds timings) for inspection."""
+    from bscode_studio.db.models import Draft
+    from bscode_studio.pipeline.batch import stored_scenes
+    from bscode_studio.pipeline.services import load_storyboard
+
+    if preset not in ("preview", "final"):
+        raise _fail("--preset must be 'preview' or 'final'", code=2)
+    svc = build_services(get_settings())
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None or not draft.storyboard_json:
+            raise _fail(f"draft {draft_id} not found or has no storyboard")
+        sb = load_storyboard(draft.storyboard_json)
+    sb, codes = stored_scenes(svc, draft_id, sb)
+    chosen = svc.preview_preset if preset == "preview" else svc.final_preset
+    out = svc.media_dir(draft_id) / f"{preset}.mp4"
+    svc.render(sb, [b.est_seconds for b in sb.beats], out, chosen, codes, svc.brand_dir)
+    typer.echo(str(Path(out)))
+
+
+@auth_app.command("youtube")
+def auth_youtube() -> None:
+    """Authorize the YouTube channel (opens a browser once)."""
+    try:
+        run_youtube_auth(get_settings().secrets_dir)
+    except AuthMissing as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo("YouTube authorized.")
+
+
+@app.command()
+def doctor() -> None:
+    """Check the local environment."""
+    from bscode_studio.doctor import run_checks
+
+    checks = run_checks(get_settings())
+    for c in checks:
+        mark = "✔" if c.ok else "✖"
+        suffix = "" if c.ok or c.required else " (warning)"
+        typer.echo(f"{mark} {c.name}: {c.detail}{suffix}")
+    if any(not c.ok and c.required for c in checks):
+        raise typer.Exit(1)

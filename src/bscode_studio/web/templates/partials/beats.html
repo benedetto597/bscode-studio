@@ -1,0 +1,41 @@
+{%- macro tc(s) -%}{{ (s // 60)|int }}:{{ '%05.2f'|format(s % 60) }}{%- endmacro -%}
+<section id="beats" class="beats">
+  <h2>Tramos</h2>
+  {% if not aligned %}
+  <p class="muted">Los tiempos y la confianza aparecen cuando se procesa tu voz.</p>
+  {% else %}
+  <p class="muted">Confianza de la alineación por tramo. Bajo 80 %, revisa el corte en el video.</p>
+  {% endif %}
+  <ol class="beat-list">
+    {% for b in beats %}
+    <li class="beat{{ ' is-low' if b.low }}">
+      <div class="beat-main">
+        <p class="beat-screen">{{ b.on_screen or b.kind }}</p>
+        <p class="beat-text">{{ b.narration }}</p>
+      </div>
+      {% if b.conf is not none %}
+      <div class="beat-side">
+        <span class="beat-conf{{ ' low' if b.low }}">{{ (b.conf * 100)|round|int }} %</span>
+        <span class="beat-time">{{ tc(b.start) }}</span>
+      </div>
+      {% endif %}
+    </li>
+    {% if aligned and can_nudge and not loop.last %}
+    <li class="cut" aria-label="Corte entre el tramo {{ loop.index }} y el {{ loop.index + 1 }}">
+      <button type="button" class="btn btn-step" hx-post="/drafts/{{ draft_id }}/beats/{{ b.index }}/nudge"
+              hx-vals='{"delta": "-0.25"}' hx-target="#beats" hx-swap="outerHTML">−0,25 s</button>
+      <span class="cut-at">corte en {{ tc(b.end) }}</span>
+      <button type="button" class="btn btn-step" hx-post="/drafts/{{ draft_id }}/beats/{{ b.index }}/nudge"
+              hx-vals='{"delta": "0.25"}' hx-target="#beats" hx-swap="outerHTML">+0,25 s</button>
+    </li>
+    {% endif %}
+    {% endfor %}
+  </ol>
+  {% if dirty %}
+  <div class="notice">
+    <p>Moviste cortes. El video cambia cuando lo vuelvas a renderizar (cerca de 1 minuto).</p>
+    <button type="button" class="btn btn-primary" hx-post="/drafts/{{ draft_id }}/rerender" hx-target="#beats-job">Renderizar con estos cortes</button>
+  </div>
+  {% endif %}
+  <div id="beats-job"></div>
+</section>

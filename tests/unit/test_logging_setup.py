@@ -1,0 +1,97 @@
+from __future__ import annotations
+
+import logging
+
+from pydantic import SecretStr
+
+from bscode_studio.config import Settings
+from bscode_studio.logging_setup import RedactingFilter, setup_logging
+
+
+def test_redacting_filter_masks_known_secrets_and_patterns(caplog):
+    f = RedactingFilter(secrets=["s3cr3t-value"])
+    rec = logging.LogRecord(
+        "x",
+        logging.INFO,
+        "",
+        0,
+        "tok=s3cr3t-value auth=Bearer abc.def.ghi key=AIzaSyA1234567890abcdefghijklmnopqrstu",
+        None,
+        None,
+    )
+    f.filter(rec)
+    msg = rec.getMessage()
+    assert "s3cr3t-value" not in msg and "abc.def.ghi" not in msg and "AIza" not in msg
+    assert "***" in msg
+
+
+def test_redacting_filter_masks_oauth_and_key_value_patterns():
+    f = RedactingFilter(secrets=[])
+    rec = logging.LogRecord(
+        "x", logging.INFO, "", 0, "t=ya29.a0-Abc_123 password=hunter2 API_KEY=zzz", None, None
+    )
+    f.filter(rec)
+    msg = rec.getMessage()
+    assert "ya29" not in msg and "hunter2" not in msg and "zzz" not in msg
+
+
+def test_redacting_filter_masks_formatted_args():
+    f = RedactingFilter(secrets=["s3cr3t-value"])
+    rec = logging.LogRecord("x", logging.INFO, "", 0, "got %s", ("s3cr3t-value",), None)
+    f.filter(rec)
+    assert rec.getMessage() == "got ***"
+
+
+def test_empty_secret_is_ignored():
+    f = RedactingFilter(secrets=[""])
+    rec = logging.LogRecord("x", logging.INFO, "", 0, "hello world", None, None)
+    f.filter(rec)
+    assert rec.getMessage() == "hello world"
+
+
+def test_setup_logging_writes_redacted_file(tmp_path):
+    s = Settings(_env_file=None, data_dir=tmp_path, gemini_api_key=SecretStr("my-gemini-secret"))
+    root = logging.getLogger()
+    before = list(root.handlers)
+    setup_logging(s)
+    try:
+        logging.getLogger("bscode.test").warning("using my-gemini-secret now")
+        for h in root.handlers:
+            h.flush()
+        text = (s.logs_dir / "studio.log").read_text(encoding="utf-8")
+        assert "my-gemini-secret" not in text
+        assert "***" in text
+    finally:
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()
+
+
+def test_filter_does_not_raise_on_mismatched_args():
+    f = RedactingFilter(secrets=["s3cr3t-value"])
+    rec = logging.LogRecord("x", logging.INFO, "", 0, "no placeholders s3cr3t-value", ("a",), None)
+    assert f.filter(rec) is True
+    assert "s3cr3t-value" not in rec.getMessage()
+
+
+def test_setup_logging_masks_secrets_in_tracebacks(tmp_path):
+    s = Settings(_env_file=None, data_dir=tmp_path, gemini_api_key=SecretStr("my-gemini-secret"))
+    root = logging.getLogger()
+    before = list(root.handlers)
+    setup_logging(s)
+    try:
+        try:
+            raise RuntimeError("boom my-gemini-secret")
+        except RuntimeError:
+            logging.getLogger("bscode.test").exception("failed")
+        for h in root.handlers:
+            h.flush()
+        text = (s.logs_dir / "studio.log").read_text(encoding="utf-8")
+        assert "RuntimeError" in text
+        assert "my-gemini-secret" not in text
+    finally:
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()

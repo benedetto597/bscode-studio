@@ -1,0 +1,127 @@
+"""Shared author contract, prompt rendering and payload normalization."""
+
+from __future__ import annotations
+
+import json
+import re
+from importlib import resources
+from string import Template
+from typing import Any, Protocol
+
+from bscode_studio.ideas.models import Idea
+from bscode_studio.storyboard.schema import Beat, Storyboard
+
+MAX_HASHTAGS = 5
+MAX_ERROR_CHARS = 2000
+DEFAULT_BRAND_COLORS = "background #0D1117, foreground #E6EDF3, accent #58A6FF, highlight #F2CC60"
+
+_FENCE_RE = re.compile(r"^\s*```[a-zA-Z0-9_-]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
+
+
+class AuthorError(Exception):
+    """An author could not produce a usable result."""
+
+
+class Author(Protocol):
+    name: str
+
+    def write_storyboard(
+        self, idea: Idea, note: str | None = None, error: str | None = None
+    ) -> Storyboard: ...
+
+    def write_custom_scene(self, beat: Beat, error: str | None = None) -> str: ...
+
+
+def load_template(name: str) -> str:
+    return (
+        resources.files("bscode_studio.authoring")
+        .joinpath("prompts", name)
+        .read_text(encoding="utf-8")
+    )
+
+
+def render_prompt(template: str, **fields: Any) -> str:
+    """Fill ``$name`` placeholders (string.Template).
+
+    An ``idea`` field expands to ``$idea_*`` placeholders and a ``beat`` field to
+    ``$beat_json``/``$beat_seconds``. None renders as empty text; unknown
+    placeholders are left untouched. Use ``$$`` for a literal dollar sign.
+    """
+    values: dict[str, str] = {}
+    idea = fields.pop("idea", None)
+    if idea is not None:
+        values.update(
+            idea_title_hint=idea.title_hint or "",
+            idea_keywords=", ".join(str(k) for k in idea.keywords),
+            idea_content_line=idea.content_line or "",
+            idea_language=idea.language or "es",
+        )
+    beat = fields.pop("beat", None)
+    if beat is not None:
+        values.update(
+            beat_json=json.dumps(beat.model_dump(mode="json"), ensure_ascii=False, indent=2),
+            beat_seconds=f"{beat.est_seconds:g}",
+        )
+    for key, val in fields.items():
+        values[key] = "" if val is None else str(val)
+    return Template(template).safe_substitute(values)
+
+
+def storyboard_prompt(idea: Idea, note: str | None, error: str | None) -> str:
+    return render_prompt(load_template("storyboard.md"), idea=idea, note=note, error=error)
+
+
+def scene_prompt(beat: Beat, error: str | None, brand_colors: str = DEFAULT_BRAND_COLORS) -> str:
+    return render_prompt(
+        load_template("custom_scene.md"), beat=beat, error=error, brand_colors=brand_colors
+    )
+
+
+def strip_code_fences(text: str) -> str:
+    m = _FENCE_RE.match(text)
+    return m.group(1).strip() if m else text.strip()
+
+
+def _normalize_hashtags(tags: Any) -> Any:
+    if not isinstance(tags, list):
+        return tags
+    seen: set[str] = set()
+    out: list[Any] = []
+    for tag in tags:
+        if not isinstance(tag, str):
+            out.append(tag)
+            continue
+        body = tag.strip().lstrip("#").strip()
+        if not body:
+            continue
+        cleaned = "#" + body
+        if cleaned.lower() in seen:
+            continue
+        seen.add(cleaned.lower())
+        out.append(cleaned)
+    return out[:MAX_HASHTAGS]
+
+
+def normalize_payload(raw: dict) -> dict:
+    """Clean platform hashtags before validation (R14). Returns a modified copy."""
+    data = dict(raw)
+    texts = data.get("platform_texts")
+    if isinstance(texts, dict):
+        fixed: dict[Any, Any] = {}
+        for platform, text in texts.items():
+            if isinstance(text, dict) and "hashtags" in text:
+                text = {**text, "hashtags": _normalize_hashtags(text["hashtags"])}
+            fixed[platform] = text
+        data["platform_texts"] = fixed
+    return data
+
+
+def parse_storyboard(raw: Any) -> Storyboard:
+    """Normalize then validate. Raises AuthorError (not an object) or ValidationError."""
+    if not isinstance(raw, dict):
+        raise AuthorError(f"storyboard payload is {type(raw).__name__}, expected an object")
+    return Storyboard.model_validate(normalize_payload(raw))
+
+
+def error_text(exc: BaseException) -> str:
+    return f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS]

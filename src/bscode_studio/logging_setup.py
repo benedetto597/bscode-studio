@@ -1,0 +1,81 @@
+"""Logging configuration with secret redaction."""
+
+from __future__ import annotations
+
+import logging
+import re
+from logging.handlers import RotatingFileHandler
+
+from pydantic import SecretStr
+
+from bscode_studio.config import Settings
+
+MASK = "***"
+
+_PATTERNS: list[re.Pattern[str]] = [
+    re.compile(r"Bearer \S+"),
+    re.compile(r"ya29\.[\w-]+"),
+    re.compile(r"AIza[\w-]{30,}"),  # real keys are 39 chars; lenient lower bound on purpose
+    re.compile(r"(?i)(token|secret|password|api[_-]?key)=\S+"),
+]
+
+
+class RedactingFilter(logging.Filter):
+    """Masks known secret values and common credential patterns in log records."""
+
+    def __init__(self, secrets: list[str]) -> None:
+        super().__init__()
+        # Longest first so a secret containing another is masked entirely.
+        self._secrets = sorted({s for s in secrets if s}, key=len, reverse=True)
+
+    def redact(self, text: str) -> str:
+        for secret in self._secrets:
+            text = text.replace(secret, MASK)
+        for pattern in _PATTERNS:
+            text = pattern.sub(MASK, text)
+        return text
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:  # noqa: BLE001 - e.g. TypeError on mismatched %-args
+            message = str(record.msg)
+        record.msg = self.redact(message)
+        record.args = None
+        if record.exc_info and not record.exc_text:
+            # Pre-render the traceback so Formatter reuses the redacted text.
+            record.exc_text = self.redact(logging.Formatter().formatException(record.exc_info))
+        elif record.exc_text:
+            record.exc_text = self.redact(record.exc_text)
+        return True
+
+
+def _secret_values(settings: Settings) -> list[str]:
+    values: list[str] = []
+    for name in type(settings).model_fields:
+        value = getattr(settings, name)
+        if isinstance(value, SecretStr) and value.get_secret_value():
+            values.append(value.get_secret_value())
+    return values
+
+
+def setup_logging(settings: Settings) -> None:
+    settings.logs_dir.mkdir(parents=True, exist_ok=True)
+    redactor = RedactingFilter(_secret_values(settings))
+    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s")
+
+    file_handler = RotatingFileHandler(
+        settings.logs_dir / "studio.log",
+        maxBytes=5 * 1024 * 1024,
+        backupCount=5,
+        encoding="utf-8",
+    )
+    console_handler = logging.StreamHandler()
+    for handler in (file_handler, console_handler):
+        handler.setFormatter(fmt)
+        handler.addFilter(redactor)
+
+    root = logging.getLogger()
+    root.setLevel(logging.INFO)
+    root.addHandler(file_handler)
+    root.addHandler(console_handler)

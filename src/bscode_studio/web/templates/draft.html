@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · BSCode Studio{% endblock %}
+{% block head %}<script src="/static/recorder.js" defer></script>{% endblock %}
+{% block main %}
+<header class="draft-head">
+  <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Hoy</a>
+  <h1>{{ title }}</h1>
+  <p class="state state-{{ state.value }}"><span class="dot" aria-hidden="true"></span>{{ state_label }}</p>
+  {% if draft.error %}<p class="notice warn">{{ draft.error }}</p>{% endif %}
+</header>
+
+{% if video %}
+<section class="player" aria-label="Video">
+  <video controls playsinline preload="metadata"
+         src="/drafts/{{ draft.id }}/media/{{ video }}"
+         {% if thumb %}poster="/drafts/{{ draft.id }}/media/thumb.png"{% endif %}>
+    {% if is_final %}<track kind="captions" srclang="es" label="Español" src="/drafts/{{ draft.id }}/media/captions.es.vtt">{% endif %}
+  </video>
+  <p class="meta">{{ 'Video final con tu voz' if is_final else 'Vista previa sin voz (tiempos estimados)' }}</p>
+</section>
+{% endif %}
+
+<section id="voice" class="voice">
+  <h2>Tu voz</h2>
+  {% for job_id in jobs %}
+  <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
+  {% endfor %}
+
+  {% if sb %}
+  {% if can_record %}
+  <div class="stage" data-teleprompter>
+    <div class="stage-scroll" id="teleprompter" data-wps="2.5" tabindex="0" role="button"
+         aria-label="Guion: toca para iniciar o pausar"><p>{{ teleprompter }}</p></div>
+    <div class="stage-guide" aria-hidden="true"></div>
+  </div>
+  <div class="stage-controls">
+    <p class="stage-hint" data-tp-hint>Toca el texto para empezar</p>
+    <button type="button" class="btn btn-quiet" data-tp-reset>Volver al inicio</button>
+  </div>
+
+  <div class="recorder" data-recorder data-upload="/drafts/{{ draft.id }}/voice">
+    <div class="rec-live" data-rec-live hidden>
+      <button type="button" class="btn btn-rec" data-rec-start><span class="rec-dot" aria-hidden="true"></span><span data-rec-label>Grabar</span></button>
+      <span class="rec-time" data-rec-time aria-live="off">0:00</span>
+    </div>
+    <div class="rec-review" data-rec-review hidden>
+      <audio controls data-rec-audio></audio>
+      <div class="row">
+        <button type="button" class="btn btn-primary" data-rec-upload>Subir esta toma</button>
+        <button type="button" class="btn btn-quiet" data-rec-again>Grabar otra</button>
+      </div>
+    </div>
+    <div class="rec-file" data-rec-file>
+      <label class="btn file-btn">Elegir audio
+        <input type="file" accept="audio/*" capture data-rec-input>
+      </label>
+      <p class="hint" data-rec-filehint>Graba con la app de grabadora y súbelo aquí (5 a 180 s, máximo 50 MB).</p>
+    </div>
+    <div class="progress" data-rec-progress hidden><span></span></div>
+    <p class="rec-msg" data-rec-msg role="status"></p>
+    <div id="voice-job"></div>
+  </div>
+  {% else %}
+  <details class="script">
+    <summary>Guion</summary>
+    <div class="stage-scroll static" id="teleprompter"><p>{{ teleprompter }}</p></div>
+  </details>
+  {% endif %}
+  {% else %}
+  <p class="muted">El guion aparece cuando termine de escribirse.</p>
+  {% endif %}
+</section>
+
+{% if sb %}
+{% include "partials/beats.html" %}
+
+<section class="platforms" aria-label="Plataformas">
+  <h2>Plataformas</h2>
+  <div class="tabs" role="tablist">
+    {% for p in platforms %}
+    <button type="button" role="tab" id="tab-{{ p.platform.value }}" aria-controls="pf-{{ p.platform.value }}"
+            aria-selected="{{ 'true' if loop.first else 'false' }}" data-tab="{{ p.platform.value }}">
+      {{ p.label }}{% if p.pub %}<span class="tab-dot s-{{ p.pub.status.value }}" aria-hidden="true"></span>{% endif %}
+    </button>
+    {% endfor %}
+  </div>
+  {% for p in platforms %}
+  {% with hidden_panel = not loop.first, errors = [] %}{% include "partials/platform.html" %}{% endwith %}
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="draft-actions">
+  <h2>Borrador</h2>
+  {% if example %}
+  <div class="example">
+    <p>Ejemplo de código <code>{{ example.slug }}</code>:
+      {% if example.validation.value == 'passed' %}validado{% elif example.validation.value == 'failed' %}<strong class="warn-text">falló la validación</strong>{% elif example.validation.value == 'skipped' %}se publicará sin ejemplo{% else %}sin verificar{% endif %}{% if example.url %}, <a href="{{ example.url }}" rel="noopener noreferrer" target="_blank">ver en GitHub</a>{% endif %}</p>
+    {% if example_skippable and example.validation.value != 'passed' %}
+    <button type="button" class="btn" hx-post="/drafts/{{ draft.id }}/example/skip">Publicar sin ejemplo</button>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if can_regenerate %}
+  <form class="stack" hx-post="/drafts/{{ draft.id }}/regenerate" hx-target="#regen-result">
+    <label>Regenerar con una nota
+      <textarea name="note" rows="2" maxlength="500" placeholder="Ej.: menos texto en pantalla, ejemplo con SQL"></textarea>
+    </label>
+    <button class="btn" type="submit">Regenerar borrador</button>
+  </form>
+  {% elif state.value in ('approved', 'ready_for_review') %}
+  <form class="stack" hx-post="/drafts/{{ draft.id }}/duplicate" hx-target="#regen-result">
+    <label>Este video ya está programado. Crea otro con la misma idea
+      <textarea name="note" rows="2" maxlength="500" placeholder="Nota para el nuevo guion (opcional)"></textarea>
+    </label>
+    <button class="btn" type="submit">Crear borrador nuevo</button>
+  </form>
+  {% endif %}
+  <div id="regen-result"></div>
+
+  {% if can_reject_draft %}
+  <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/reject"
+          hx-confirm="¿Descartar este borrador? La idea vuelve a la cola.">Descartar borrador</button>
+  {% endif %}
+</section>
+{% endblock %}

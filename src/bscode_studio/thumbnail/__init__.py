@@ -1,0 +1,1 @@
+"""Thumbnail cover rendering (Playwright)."""

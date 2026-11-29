@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Estado · BSCode Studio{% endblock %}
+{% block main %}
+<header class="page-head">
+  <h1>Estado</h1>
+  <p class="lede">{% if failing %}{{ failing }} comprobación{{ 'es' if failing != 1 }} con fallo{% else %}Todo lo necesario funciona{% endif %}</p>
+</header>
+
+<section class="group">
+  <h2>Cuota de YouTube hoy</h2>
+  <p class="quota"><span id="quota-today">{{ quota }}</span> <span class="meta">de {{ quota_daily }} unidades; se reinicia a medianoche del Pacífico</span></p>
+  <div class="meter" aria-hidden="true"><span style="width: {{ [quota * 100 // quota_daily, 100]|min }}%"></span></div>
+</section>
+
+<section class="group">
+  <h2>Cola de ideas</h2>
+  {% if usable is none %}
+  <p class="notice warn">No se pudo leer la cola de ideas.</p>
+  {% else %}
+  <p>{{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }} para el próximo lote.</p>
+  {% if idea_low %}<p id="idea-low" class="notice warn">Quedan menos de 4: añade ideas desde Hoy.</p>{% endif %}
+  {% endif %}
+</section>
+
+<section class="group">
+  <h2>Comprobaciones</h2>
+  <ul class="checks">
+    {% for c in checks %}
+    <li class="check {{ 'ok' if c.ok else ('bad' if c.required else 'soft') }}">
+      <span class="dot" aria-hidden="true"></span>
+      <span class="check-name">{{ c.name }}</span>
+      <span class="check-detail">{{ c.detail }}{% if not c.ok and not c.required %} (aviso){% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+
+<section class="group">
+  <h2>Plataformas</h2>
+  <ul class="checks">
+    {% for name, mode in adapters %}
+    <li class="check ok"><span class="dot" aria-hidden="true"></span><span class="check-name">{{ name }}</span>
+      <span class="check-detail">{{ 'API' if mode == 'api' else 'a mano (paquete)' }}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="meta">Horas en {{ timezone }}.</p>
+</section>
+{% endblock %}

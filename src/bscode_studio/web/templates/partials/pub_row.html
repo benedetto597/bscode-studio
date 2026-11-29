@@ -1,0 +1,45 @@
+<div id="pub-{{ pv.id }}" class="pub s-{{ pv.status.value }}">
+  <div class="pub-head">
+    <span class="chip s-{{ pv.status.value }}"><span class="dot" aria-hidden="true"></span>{{ pv.status_label }}</span>
+    {% if pv.overdue %}<span class="chip overdue">pendiente</span>{% endif %}
+    {% if pv.when %}<span class="pub-when">{{ pv.when }}</span>{% endif %}
+  </div>
+  {% if show_title is not defined or show_title %}
+  <a class="pub-title" href="/drafts/{{ pv.draft_id }}">{{ pv.label }}: {{ pv.title }}</a>
+  {% endif %}
+  {% if pv.url %}<a class="pub-link" href="{{ pv.url }}" rel="noopener noreferrer" target="_blank">Abrir en {{ pv.label }}</a>{% endif %}
+  {% if pv.error %}<p class="pub-error">{{ pv.error }}</p>{% endif %}
+  {% if error %}<p class="flash error" role="alert">{{ error }}</p>{% endif %}
+  {% if saved %}<p class="flash ok" role="status">{{ saved }}</p>{% endif %}
+
+  {% if pv.can_mark %}
+  <div class="manual">
+    <div class="row">
+      {% if pv.has_final %}<a class="btn" href="/publications/{{ pv.id }}/package" download>Descargar .zip</a>{% endif %}
+      <button type="button" class="btn" data-copy="cap-{{ pv.id }}">Copiar texto</button>
+    </div>
+    <textarea id="cap-{{ pv.id }}" class="copy-src" readonly rows="6" hidden>{{ pv.caption }}</textarea>
+    <form class="stack" hx-post="/publications/{{ pv.id }}/mark-published" hx-target="#pub-{{ pv.id }}" hx-swap="outerHTML">
+      <label>Enlace de la publicación
+        <input type="url" name="url" required inputmode="url" placeholder="https://" autocomplete="off">
+      </label>
+      <button class="btn btn-ok" type="submit">Marcar como publicada</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if pv.can_retry %}
+  <button type="button" class="btn btn-primary" hx-post="/publications/{{ pv.id }}/retry" hx-target="#pub-job-{{ pv.id }}">Reintentar</button>
+  {% endif %}
+
+  {% if pv.can_reschedule %}
+  <details class="resched">
+    <summary>Cambiar fecha</summary>
+    <form class="stack" hx-post="/publications/{{ pv.id }}/reschedule" hx-target="#pub-{{ pv.id }}" hx-swap="outerHTML">
+      <input type="datetime-local" name="scheduled_at" value="{{ pv.when_input }}" required aria-label="Nueva fecha y hora">
+      <button class="btn" type="submit">Guardar fecha</button>
+    </form>
+  </details>
+  {% endif %}
+  <div id="pub-job-{{ pv.id }}"></div>
+</div>

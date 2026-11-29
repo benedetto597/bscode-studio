@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="color-scheme" content="dark">
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}],"defaultSwapStyle":"innerHTML"}'>
+  <title>{% block title %}BSCode Studio{% endblock %}</title>
+  <link rel="preload" href="/static/fonts/Inter/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+  {% block head %}{% endblock %}
+</head>
+<body class="page-{{ nav or 'none' }}">
+  <main class="wrap">
+    {% block main %}{% endblock %}
+  </main>
+  <div id="toast" class="toast" aria-live="assertive"></div>
+  <nav class="tabbar" aria-label="Secciones">
+    <a href="/" class="{{ 'on' if nav == 'today' }}" {{ 'aria-current="page"'|safe if nav == 'today' }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"/></svg>Hoy</a>
+    <a href="/publications" class="{{ 'on' if nav == 'publications' }}" {{ 'aria-current="page"'|safe if nav == 'publications' }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg>Publicaciones</a>
+    <a href="/status" class="{{ 'on' if nav == 'status' }}" {{ 'aria-current="page"'|safe if nav == 'status' }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>Estado</a>
+  </nav>
+</body>
+</html>

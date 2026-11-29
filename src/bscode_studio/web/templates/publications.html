@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Publicaciones · BSCode Studio{% endblock %}
+{% block main %}
+<header class="page-head">
+  <h1>Publicaciones</h1>
+</header>
+{% set ns = namespace(any=false) %}
+{% for key, label, items in sections if items %}
+{% set ns.any = true %}
+<section id="pubs-{{ key }}" class="group">
+  <h2>{{ label }} <span class="count">{{ items|length }}</span></h2>
+  <ul class="pubs">
+    {% for pv in items %}
+    <li>{% include "partials/pub_row.html" %}</li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+{% if not ns.any %}
+<p class="empty">Todavía no apruebas ningún video. Cuando apruebes una plataforma aparece aquí.</p>
+{% endif %}
+{% endblock %}

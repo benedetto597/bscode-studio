@@ -1,0 +1,142 @@
+"""Application settings (pydantic-settings, `.env` file, no env prefix)."""
+
+from __future__ import annotations
+
+import os
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Hosts that expose the panel on every interface; refused unless explicitly allowed.
+ALL_INTERFACES = frozenset({"0.0.0.0", "::"})
+
+
+def _default_data_dir() -> Path:
+    return Path.home() / "Documents" / "Repositorios" / "bscode-data"
+
+
+def _default_secrets_dir() -> Path:
+    base = os.environ.get("APPDATA")
+    root = Path(base) if base else Path.home() / ".config"
+    return root / "bscode-studio" / "secrets"
+
+
+def _is_blank(v: object) -> bool:
+    return v is None or (isinstance(v, str) and not v.strip())
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        populate_by_name=True,
+    )
+
+    data_dir: Path = Field(
+        default_factory=_default_data_dir,
+        validation_alias=AliasChoices("BSCODE_DATA_DIR", "data_dir"),
+    )
+    secrets_dir: Path = Field(
+        default_factory=_default_secrets_dir,
+        validation_alias=AliasChoices("BSCODE_SECRETS_DIR", "secrets_dir"),
+    )
+
+    bind_host: str = "127.0.0.1"
+    port: int = 8765
+    allow_all_interfaces: bool = False
+
+    drafts_per_batch: int = 2
+    enabled_lines: list[str] = Field(default_factory=lambda: ["educacion"])
+    author_order: list[Literal["claude", "gemini", "fake"]] = Field(
+        default_factory=lambda: ["claude", "gemini"]
+    )
+
+    claude_bin: str = "claude"
+    gemini_api_key: SecretStr | None = None
+    gemini_model: str | None = None
+
+    default_repo_url: str = "https://github.com/benedetto597"
+    examples_repo: str = "benedetto597/bscode-examples"
+    handle: str = "@bscode9711"
+
+    git_author_name: str | None = None
+    git_author_email: str | None = None
+    gitleaks_path: Path | None = None
+    allowed_hosts: list[str] = Field(default_factory=list)
+
+    timezone: str = "America/Tegucigalpa"
+    schedule_defaults: dict[str, str] = Field(
+        default_factory=lambda: {
+            "youtube": "18:00",
+            "instagram": "19:00",
+            "facebook": "19:00",
+            "tiktok": "20:00",
+        }
+    )
+
+    enable_youtube: bool = False
+    manual_idea_boost: float = 20.0
+    min_free_disk_gb: int = 5
+
+    @field_validator("data_dir", mode="before")
+    @classmethod
+    def _blank_data_dir(cls, v: object) -> object:
+        return _default_data_dir() if _is_blank(v) else v
+
+    @field_validator("secrets_dir", mode="before")
+    @classmethod
+    def _blank_secrets_dir(cls, v: object) -> object:
+        return _default_secrets_dir() if _is_blank(v) else v
+
+    @field_validator("gitleaks_path", mode="before")
+    @classmethod
+    def _blank_gitleaks(cls, v: object) -> object:
+        return None if _is_blank(v) else v
+
+    @field_validator("secrets_dir")
+    @classmethod
+    def _secrets_dir_absolute(cls, v: Path) -> Path:
+        if not v.is_absolute():
+            raise ValueError(
+                "BSCODE_SECRETS_DIR must be an absolute path (a relative one would write "
+                "OAuth tokens into the working directory)"
+            )
+        return v
+
+    @model_validator(mode="after")
+    def _refuse_all_interfaces(self) -> Settings:
+        if self.bind_host in ALL_INTERFACES and not self.allow_all_interfaces:
+            raise ValueError(
+                f"bind_host {self.bind_host!r} exposes the panel on all interfaces; "
+                "set ALLOW_ALL_INTERFACES=true to allow it"
+            )
+        return self
+
+    @property
+    def radar_db_path(self) -> Path:
+        return self.data_dir / "bscode.db"
+
+    @property
+    def studio_db_path(self) -> Path:
+        return self.data_dir / "studio.db"
+
+    @property
+    def media_dir(self) -> Path:
+        return self.data_dir / "media"
+
+    @property
+    def logs_dir(self) -> Path:
+        return self.data_dir / "logs"
+
+    @property
+    def examples_clone_dir(self) -> Path:
+        return self.data_dir / "examples"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

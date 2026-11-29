@@ -1,0 +1,24 @@
+<div id="job-{{ job.id }}" class="job job-{{ status }}" role="status"
+     {% if active %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+  <p class="job-label">{{ label }}</p>
+  {% if status == 'queued' %}
+  <p class="meta">En espera: hay otro trabajo en curso.</p>
+  <div class="progress indeterminate"><span></span></div>
+  {% elif status == 'running' %}
+  <p class="meta">Lleva {{ elapsed // 60 }}:{{ '%02d'|format(elapsed % 60) }}{% if job.kind in ('voice', 'rerender') %}, suele tardar 1 a 3 minutos{% endif %}.</p>
+  <div class="progress indeterminate"><span></span></div>
+  {% elif status == 'done' %}
+  <p class="meta">Listo. Actualizando…</p>
+  {% else %}
+  <p class="pub-error">{{ message }}</p>
+  <div class="row">
+    {% if retry %}
+    <button type="button" class="btn btn-primary" hx-post="{{ retry.url }}"
+            {% if retry.vals %}hx-vals='{{ retry.vals|tojson }}'{% endif %}
+            hx-target="closest .job" hx-swap="outerHTML">Reintentar</button>
+    {% endif %}
+    <button type="button" class="btn" data-reload>Recargar</button>
+  </div>
+  {% if job.error %}<details class="job-details"><summary>Detalles</summary><pre>{{ job.error }}</pre></details>{% endif %}
+  {% endif %}
+</div>

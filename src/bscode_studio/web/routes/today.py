@@ -1,0 +1,145 @@
+"""Today: drafts by state, idea queue health, add a manual idea."""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from fastapi import APIRouter, Form, Request
+from fastapi.responses import RedirectResponse
+from sqlalchemy import select
+
+from bscode_studio.db.models import Draft
+from bscode_studio.domain.enums import DraftState, PubStatus
+from bscode_studio.ideas.local import add_local_idea, fetch_local_new
+from bscode_studio.ideas.select import count_usable
+from bscode_studio.pipeline.batch import _recent_keywords
+from bscode_studio.pipeline.services import Services
+from bscode_studio.web.common import (
+    DRAFT_STATE_LABELS,
+    draft_title,
+    duration_of,
+    flash,
+    media_names,
+    pubs_of,
+    render,
+    storyboard_of,
+    svc_of,
+)
+
+log = logging.getLogger(__name__)
+router = APIRouter()
+
+IDEA_LOW = 4
+_OPEN_PUBS = {
+    PubStatus.pending,
+    PubStatus.scheduled,
+    PubStatus.publishing,
+    PubStatus.manual,
+    PubStatus.failed,
+}
+GROUPS = (
+    ("ready_for_review", "Por revisar", "Revisar y aprobar"),
+    ("awaiting_voice", "Por grabar", "Grabar voz"),
+    ("processing", "En proceso", "Ver avance"),
+    ("scheduled", "Por publicar", "Ver publicaciones"),
+    ("failed", "Con error", "Ver error"),
+)
+
+
+@dataclass
+class Card:
+    id: str
+    title: str
+    state_label: str
+    duration: str
+    thumb: bool
+    action: str
+    note: str = ""
+
+
+def _group_key(state: DraftState, open_pubs: bool) -> str | None:
+    if state in (DraftState.authoring, DraftState.processing_voice):
+        return "processing"
+    if state is DraftState.approved:
+        return "scheduled" if open_pubs else None
+    if state is DraftState.rejected:
+        return None
+    return state.value
+
+
+def usable_ideas(svc: Services) -> int | None:
+    """Ideas the next batch could still pick; None if the queue cannot be read."""
+    lines = svc.settings.enabled_lines
+    try:
+        with svc.session_factory() as session:
+            known = {(d.idea_id, d.idea_source) for d in session.scalars(select(Draft))}
+            candidates = svc.radar.fetch_new(lines) + fetch_local_new(session, lines)
+            candidates = [c for c in candidates if (c.id, c.source) not in known]
+            return count_usable(candidates, _recent_keywords(session, svc.clock()))
+    except Exception:
+        log.exception("could not count usable ideas")
+        return None
+
+
+@router.get("/")
+def today(request: Request):
+    svc = svc_of(request)
+    groups: dict[str, list[Card]] = {key: [] for key, _, _ in GROUPS}
+    actions = {key: action for key, _, action in GROUPS}
+    with svc.session_factory() as session:
+        drafts = session.scalars(select(Draft).order_by(Draft.created_at.desc()).limit(60))
+        for d in drafts:
+            pubs = pubs_of(session, d.id)
+            state = DraftState(d.state)
+            key = _group_key(state, any(PubStatus(p.status) in _OPEN_PUBS for p in pubs))
+            if key is None:
+                continue
+            sb = storyboard_of(d)
+            secs = duration_of(d, sb)
+            note = ""
+            if key == "scheduled":
+                manual = sum(PubStatus(p.status) is PubStatus.manual for p in pubs)
+                failed = sum(PubStatus(p.status) is PubStatus.failed for p in pubs)
+                note = ", ".join(
+                    x
+                    for x in (
+                        f"{manual} a mano" if manual else "",
+                        f"{failed} con error" if failed else "",
+                    )
+                    if x
+                )
+            groups[key].append(
+                Card(
+                    id=d.id,
+                    title=draft_title(session, d, sb),
+                    state_label=DRAFT_STATE_LABELS[state],
+                    duration=f"{secs:.0f} s" if secs else "",
+                    thumb=media_names(svc, d.id)["thumb.png"],
+                    action=actions[key],
+                    note=note or (d.error or "")[:140],
+                )
+            )
+    usable = usable_ideas(svc)
+    return render(
+        request,
+        "today.html",
+        nav="today",
+        groups=[(k, label, groups[k]) for k, label, _ in GROUPS],
+        total=sum(len(v) for v in groups.values()),
+        usable=usable,
+        idea_low=usable is not None and usable < IDEA_LOW,
+    )
+
+
+@router.post("/ideas")
+def add_idea(request: Request, title: str = Form(""), keywords: str = Form("")):
+    svc = svc_of(request)
+    title = title.strip()[:200]
+    if not title:
+        return flash(request, "Escribe el tema de la idea.", 422)
+    kws = [k.strip() for k in keywords.split(",") if k.strip()][:12]
+    line = (svc.settings.enabled_lines or ["educacion"])[0]
+    with svc.session_factory() as session:
+        add_local_idea(session, title, kws, content_line=line)
+    return RedirectResponse("/?idea=ok", status_code=303)

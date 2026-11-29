@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import logging
+import shutil
+
+import pytest
+from typer.testing import CliRunner
+
+from bscode_studio import cli, doctor
+from bscode_studio.config import Settings
+
+runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _restore_root_handlers():
+    root = logging.getLogger()
+    before = list(root.handlers)
+    yield
+    for h in list(root.handlers):
+        if h not in before:
+            root.removeHandler(h)
+            h.close()
+
+
+def _ok_run(argv):
+    class P:
+        returncode = 0
+        stdout = "ok"
+        stderr = ""
+
+    return P()
+
+
+def _no_ffmpeg(monkeypatch):
+    real = shutil.which
+    monkeypatch.setattr(shutil, "which", lambda n, *a, **k: None if n == "ffmpeg" else real(n))
+
+
+def test_missing_ffmpeg_fails(monkeypatch):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    _no_ffmpeg(monkeypatch)
+    checks = {c.name: c for c in doctor.run_checks(Settings(_env_file=None))}
+    assert not checks["ffmpeg"].ok and checks["ffmpeg"].required
+
+
+def test_radar_and_token_are_warnings(monkeypatch):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    checks = {c.name: c for c in doctor.run_checks(Settings(_env_file=None))}
+    assert not checks["radar DB"].ok and not checks["radar DB"].required
+    assert not checks["YouTube token"].ok and not checks["YouTube token"].required
+
+
+def test_doctor_command_exit_and_output(monkeypatch):
+    monkeypatch.setenv("AUTHOR_ORDER", '["fake"]')
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    _no_ffmpeg(monkeypatch)
+    res = runner.invoke(cli.app, ["doctor"])
+    assert res.exit_code == 1
+    assert "✖ ffmpeg" in res.output
+    assert "radar DB" in res.output and "(warning)" in res.output
+
+
+def test_ffmpeg_found_via_winget_links_fallback(monkeypatch, tmp_path):
+    link = tmp_path / "Microsoft" / "WinGet" / "Links"
+    link.mkdir(parents=True)
+    for name in ("ffmpeg", "ffprobe"):
+        (link / f"{name}.exe").write_text("x")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    real = shutil.which
+
+    def which(n, *a, **k):
+        if n in ("ffmpeg", "ffprobe") and "path" not in k:
+            return None
+        return real(n, *a, **k)
+
+    monkeypatch.setattr(shutil, "which", which)
+    checks = {c.name: c for c in doctor.run_checks(Settings(_env_file=None))}
+    assert checks["ffmpeg"].ok and checks["ffprobe"].ok
+
+
+def test_gitleaks_and_secrets_dir_checks(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    s = Settings(
+        _env_file=None,
+        gitleaks_path=tmp_path / "missing-gitleaks.exe",
+        secrets_dir=tmp_path / "secrets",
+        data_dir=tmp_path / "data",
+    )
+    checks = {c.name: c for c in doctor.run_checks(s)}
+    assert not checks["gitleaks"].ok and not checks["gitleaks"].required
+    assert checks["secrets dir"].ok
+    s2 = Settings(_env_file=None, data_dir=tmp_path / "data")
+    s2.gitleaks_path = None
+    assert "gitleaks" not in {c.name for c in doctor.run_checks(s2)}

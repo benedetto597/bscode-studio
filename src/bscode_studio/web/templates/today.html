@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Hoy · BSCode Studio{% endblock %}
+{% block main %}
+<header class="page-head">
+  <h1>Hoy</h1>
+  <p class="lede">{% if total %}{{ total }} borrador{{ 'es' if total != 1 }} en marcha{% else %}Nada pendiente{% endif %}</p>
+</header>
+
+{% if request.query_params.get('idea') == 'ok' %}
+<p class="flash ok" role="status">Idea guardada para el próximo lote.</p>
+{% endif %}
+
+{% for key, label, cards in groups if cards %}
+<section id="group-{{ key }}" class="group">
+  <h2>{{ label }} <span class="count">{{ cards|length }}</span></h2>
+  <ul class="drafts">
+    {% for c in cards %}
+    <li>
+      <a class="draft-row" href="/drafts/{{ c.id }}">
+        {% if c.thumb %}<img class="thumb" src="/drafts/{{ c.id }}/media/thumb.png" alt="" loading="lazy">
+        {% else %}<span class="thumb thumb-empty" aria-hidden="true"></span>{% endif %}
+        <span class="draft-text">
+          <span class="draft-title">{{ c.title }}</span>
+          <span class="meta">{{ c.state_label }}{% if c.duration %}, {{ c.duration }}{% endif %}</span>
+          {% if c.note %}<span class="meta note">{{ c.note }}</span>{% endif %}
+          <span class="next">{{ c.action }}</span>
+        </span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endfor %}
+
+{% if idea_low %}
+<section id="idea-low" class="notice warn">
+  <p><strong>Quedan {{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }}.</strong>
+    El lote de esta noche necesita al menos 4.</p>
+  <details class="idea-add">
+    <summary>Añadir idea</summary>
+    {% include "partials/idea_form.html" %}
+  </details>
+</section>
+{% endif %}
+
+{% if not total %}
+<section class="empty">
+  <p>El lote nocturno crea los borradores. Si quieres un tema concreto, déjalo en la cola:</p>
+</section>
+{% endif %}
+
+{% if not idea_low %}
+<details class="idea-add">
+  <summary>Añadir idea</summary>
+  {% include "partials/idea_form.html" %}
+</details>
+{% endif %}
+{% endblock %}

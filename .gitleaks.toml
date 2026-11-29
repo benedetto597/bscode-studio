@@ -1,0 +1,11 @@
+# Extend gitleaks defaults; allow the fake credentials used by redaction/scan tests.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fake secrets in tests and plan examples"
+paths = [
+  '''tests/unit/test_logging_setup\.py''',
+  '''tests/unit/test_examples_validate\.py''',
+  '''docs/superpowers/plans/.*\.md''',
+]

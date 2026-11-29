@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+import pytest
+
+from bscode_studio.config import Settings, get_settings
+
+
+def test_defaults_derive_paths(tmp_path, monkeypatch):
+    monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path))
+    s = Settings(_env_file=None)
+    assert s.radar_db_path == tmp_path / "bscode.db"
+    assert s.studio_db_path == tmp_path / "studio.db"
+    assert s.media_dir == tmp_path / "media"
+    assert s.logs_dir == tmp_path / "logs"
+    assert s.examples_clone_dir == tmp_path / "examples"
+    assert s.bind_host == "127.0.0.1" and s.port == 8765
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "::"])
+def test_refuses_all_interfaces_by_default(host):
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, bind_host=host)
+    assert Settings(_env_file=None, bind_host=host, allow_all_interfaces=True).bind_host == host
+
+
+def test_all_interfaces_allowed_via_env(monkeypatch):
+    monkeypatch.setenv("BIND_HOST", "0.0.0.0")
+    monkeypatch.setenv("ALLOW_ALL_INTERFACES", "true")
+    assert Settings(_env_file=None).bind_host == "0.0.0.0"
+
+
+def test_secrets_dir_from_env(tmp_path, monkeypatch):
+    monkeypatch.setenv("BSCODE_SECRETS_DIR", str(tmp_path / "sec"))
+    assert Settings(_env_file=None).secrets_dir == tmp_path / "sec"
+
+
+def test_author_order_accepts_known_authors_only():
+    assert Settings(_env_file=None, author_order=["claude", "gemini", "fake"]).author_order == [
+        "claude",
+        "gemini",
+        "fake",
+    ]
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, author_order=["gpt"])
+
+
+def test_other_defaults():
+    s = Settings(_env_file=None)
+    assert s.drafts_per_batch == 2
+    assert s.enabled_lines == ["educacion"]
+    assert s.author_order == ["claude", "gemini"]
+    assert s.timezone == "America/Tegucigalpa"
+    assert s.schedule_defaults["tiktok"] == "20:00"
+    assert s.enable_youtube is False
+    assert s.gemini_api_key is None
+
+
+def test_get_settings_is_cached():
+    assert get_settings() is get_settings()
+
+
+def test_blank_env_values_fall_back(monkeypatch):
+    monkeypatch.setenv("GITLEAKS_PATH", "")
+    monkeypatch.setenv("BSCODE_SECRETS_DIR", "  ")
+    monkeypatch.setenv("BSCODE_DATA_DIR", "")
+    s = Settings(_env_file=None)
+    assert s.gitleaks_path is None
+    assert s.secrets_dir.is_absolute() and s.secrets_dir.name == "secrets"
+    assert s.data_dir.is_absolute()
+
+
+def test_relative_secrets_dir_refused():
+    with pytest.raises(ValueError):
+        Settings(_env_file=None, secrets_dir="secrets")
+
+
+def test_allowed_hosts_from_env_json(monkeypatch):
+    monkeypatch.setenv("ALLOWED_HOSTS", '["panel.example.test"]')
+    assert Settings(_env_file=None).allowed_hosts == ["panel.example.test"]
+    monkeypatch.delenv("ALLOWED_HOSTS")
+    assert Settings(_env_file=None).allowed_hosts == []
+
+
+def test_missing_gemini_key_means_no_gemini(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert Settings(_env_file=None).gemini_api_key is None

@@ -1,0 +1,13 @@
+.env
+.venv/
+media/
+*.db
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+dist/
+.coverage
+youtube_*.json
+secrets/
+*.token.json

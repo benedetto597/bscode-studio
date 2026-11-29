@@ -1,0 +1,96 @@
+# Checkpoint — bscode-studio MVP
+
+Updated: 2026-11-29 · Branch: `feat/mvp` (local only, no remote yet) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+
+Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
+
+## Done (reviewed)
+
+| Task | Commits | Notes |
+|---|---|---|
+| 1 Scaffold, settings, log redaction, CI | 94fc01b, 60fd422 | venv `.venv` (Python 3.13); markers render/browser/slow; ruff excludes docs |
+| 2 Spikes | 6c17783 | `docs/spikes/2026-11-24-cpu-and-cli.md`: final 1080×1920@30 renders 45 s in 48.5 s; whisper `small` 16.6 s/46 s; claude argv + `structured_output` |
+| 3 DB models, migrations, state machines | c145b00, 1df82a6 | enums in `domain/enums.py`; `scheduled→publishing` allowed (R9) |
+| 4 Ideas (radar contract, local, selection) | 8cf5306 | radar DB read-only + status updates; `LocalIdea.platform` is a plain string (R11) |
+| 5 Storyboard schema + custom-scene guard | 5c04318 | `authoring/fake_storyboard.json` fixture |
+| 6 Authors (Claude, Gemini, Fake, chain) | 7c961da, cd209e3 | cd209e3 = R16: `errors="replace"`, `brand_colors` kwarg |
+| 7 Brand + Manim scene kinds | 66226a5, 9caf488, f2931fe | 5 builders, frame-exact timing, OFL fonts; content kept above y≈−2 |
+| 9 Voice cleanup | 5c743b0 | ffmpeg 2-pass loudnorm −14 LUFS, mono 48 kHz, webm/m4a validated |
+| 10 Transcription + alignment | bde9d47, c91de37 | faster-whisper small (cached, locked); fuzzy anchors; nightly.yml runs slow tests |
+| 11 Captions | 4a9be96 | ASS karaoke (Inter, MarginV 540), SRT/VTT |
+| 12 Compose + thumbnail | 8d1c969 | ffmpeg mux + burned ASS (fonts via relative fontsdir), Playwright 1080×1920 cover |
+| 13 Metadata builders | 32e9eaa | YT title/desc/tags + EN localization, bilingual captions ≤2200, disclosure |
+| 14 Examples repo | 5b591cb, 3c9841a | isolated validation, folder writer + index, secret scan, publish (local bare-repo tests) |
+| 15 Publishers | e771ad4, 98f3edf | YouTube resumable + publishAt + ES/EN captions; never loses video id; atomic token; manual publisher |
+| 16 Pipelines, queue, publisher loop | 57a65f8, c31d502, 350b48b | atomic claims, no re-upload with external_id, restart recovery, backoff checks |
+| 17 CLI, doctor, scripts | 59d0400 | `bscode-studio batch/serve/idea add/draft render/auth youtube/doctor`; register-tasks.ps1 + tailscale-serve.ps1 (parse-checked, not run) |
+| 18 Approval panel | e296591, 12e075b | mobile FastAPI+HTMX panel, teleprompter/recorder, per-platform edits, background approve/retry, Spanish error cards |
+| 19 README + ADRs | 4140c86, ee83166 | README (Mermaid, Windows setup, ES summary), ADR 0001-0004; local paths removed from docs |
+| 8 Render engine | a664759, 9bda3ab, 124ef8b, 750c216 | subprocess worker, scrubbed env, scoped fonts (Text 155s→49s), sandboxed custom scenes (allowlisted imports), exact frames |
+
+## Final review: done
+
+All 18 findings of the Opus whole-branch review are fixed: c06a7ac, 4638add, 8151356, 4a223e1. A scoped re-review confirmed them. It found one new dead end (a failed YouTube publication with an expired slot could not be rescheduled), fixed in 413f4ec together with an idempotent late approve. Full `pytest -m "not slow"`: 504 passed. The only 2 failures were logging-handler pollution between tests, since fixed by a fixture. After the fix the unit suite gives 363 passed and ruff is clean; the full suite has not been re-run since.
+
+Known limits that were accepted:
+- A failed draft is retried with Regenerate in the panel, not by the batch.
+- Custom-scene sandbox leftovers are allowed, because the scene code comes from our own LLM.
+- The preview has no placeholder captions.
+- Deferred minor items are listed in the ledger.
+
+## Exact next step
+
+STOP. Edgar decides (1) whether to squash history before the first push and (2) when to run Task 20. Nothing is pushed.
+
+## Task 20 needs Edgar
+
+- Decide on the history squash before the first public push (below).
+- Create the public GitHub repo `benedetto597/bscode-studio` and push `main`/`feat/mvp`. Check that CI is green.
+- Google Cloud project, YouTube Data API v3 enabled, a Desktop OAuth client, and the consent screen set to "In production". Put `youtube_client_secret.json` in `BSCODE_SECRETS_DIR` and run `bscode-studio auth youtube`.
+- Run `scripts/tailscale-serve.ps1` and `scripts/register-tasks.ps1`. Check that `tailscale serve`'s Host/X-Forwarded-Host passes the same-origin check (otherwise every POST returns 403).
+- `gh auth login` (for `bscode-examples`).
+- Record a take on the S23, approve it, and verify the result in YouTube Studio (scheduled vs. locked private).
+
+## Open decisions / notes
+
+- **History squash before the first push (Edgar decides):** older commits (for example 1df82a6, 124ef8b, 12e075b) contain local machine paths with the Windows user name. Current files are clean since ee83166. Option A: squash `feat/mvp` (and the early docs commits on `main`) into a fresh history before the first public push. Option B: push as-is. Recommended: A.
+
+- **Captions vs. scene layout:** Task 11 captions use `MarginV=540`. Scene content should stay above y ≈ −2 (Manim units) so it does not collide with them. The Task 7 implementer plans to follow this.
+- **Brand colors in prompts:** `DEFAULT_BRAND_COLORS` in `authoring/base.py` does not match the brand palette. The wiring task (16/17) must pass `Brand.prompt_colors()` to the authors.
+- **Beat transitions:** builders leave their final frame on screen; transitions between beats are Task 8's job.
+- **Process for the rest of the run (Edgar, 2026-11-25):**
+  - Sonnet for mechanical implementers, Haiku for trivial ones, Opus only for design-critical tasks.
+  - Independent reviews only for risky tasks (7, 8, 10, 15, 16, 18).
+  - Targeted tests while iterating; the full suite once per task.
+  - Short reports.
+- **Nothing needs Edgar until Task 20.** Task 20 is the GitHub repo creation, Google Cloud/OAuth setup, recording a take on the S23, and approving.
+
+## Rulings made by Claude (from the controller ledger)
+
+- Ruling R1: Enums (Platform, DraftState, PubStatus, JobStatus, ExampleValidation) live in `src/bscode_studio/domain/enums.py` (Task 3), imported by db.models and storyboard.schema — keeps the schema free of ORM imports — cost if wrong: a move of imports.
+- Ruling R2: Task 1 already accepts "fake" in author_order validation — avoids touching config again in T17 — cost: none.
+- Ruling R3: Task 2 whisper timing uses Spanish speech synthesized locally (Windows System.Speech with an installed es voice, else espeak-ng if present, else a recorded fallback deferred to T20); real-take quality is verified in Task 20 — cost: quality data comes later.
+- Ruling R4: Fonts downloaded only from official upstream releases (github.com/JetBrains/JetBrainsMono, github.com/rsms/inter) with OFL.txt; if unavailable, brand.toml falls back to system fonts — cost: visual style only.
+- Task 1: Ruling: AIza pattern `AIza[\w-]{30,}` accepted (plan's {35} contradicts its own sample; superset still masks real keys) — cost: none.
+- Ruling R5: pin `av>=15,<17` in pyproject (PyAV 19 breaks faster-whisper 1.2 per spike) — carried into Task 3 dispatch — cost: none.
+- Ruling R6: claude argv = spike doc values incl. `--strict-mcp-config --disable-slash-commands`; always invoked via subprocess argv list (never through PowerShell) — carried into Task 6.
+- Ruling R7: ffmpeg lives in %LOCALAPPDATA%\Microsoft\WinGet\Links (user PATH); subagent shells must prepend it if `ffmpeg` is not found.
+- Ruling R8: migrate() locating migrations/ via the source tree is acceptable — the app runs only as an editable install on Edgar's laptop and in CI — cost: packaging as a wheel later needs package data.
+- Task 3: Ruling R9: add PubStatus edge scheduled→publishing (internally scheduled phase-2 adapters go pending→scheduled→publishing→published) and keep publishing→scheduled (YouTube uploads first, then YouTube holds the schedule) — spec §6 lists both flows' states — cost: one edge + test.
+- Task 3: Ruling R10 (carry to Task 16): a Publication row is created only when Edgar approves a platform; resolve_draft_after_platform_decision relies on that (None = undecided).
+- Ruling R11: LocalIdea.platform must accept the contract values (youtube/tiktok/instagram/facebook/github/multi), not the 4-value Platform enum — Task 4 changes it to String(16) and edits 0001_initial in place (no DB deployed yet; drift test guards) — cost: none.
+- Task 4: Ruling R12: RadarRepo connect timeout 3.5 s (then busy_timeout=5000) instead of literal timeout=5, to keep locked-DB degradation ~5 s — contract requirement is busy_timeout=5000, which holds — cost: none.
+- Ruling R13 (carry to Task 6): GeminiAuthor sends response_mime_type="application/json" with `response_json_schema=storyboard_json_schema()` (full JSON Schema path); if the SDK rejects the schema, retry once without a schema (prompt carries the rules); Python validation is the gate either way — cost: an extra attempt in rare cases.
+- Ruling R14 (carry to Task 6): authors normalize the raw payload before validation — hashtags: strip, prefix '#', dedupe case-insensitively, truncate to 5 — so a hashtag miscount never burns an attempt; fewer than 3 still fails validation — cost: none.
+- Ruling R15 (carry to Task 8): custom-scene and all render subprocesses run with a scrubbed environment (no secrets/tokens; only PATH, SYSTEMROOT, TEMP/TMP, HOME/USERPROFILE and manim-needed vars) and cwd inside the draft's media dir — the guard is lint, not a sandbox.
+- Ruling R16 (carry to Task 7): Task 7 also (a) adds `errors="replace"` to ClaudeCodeAuthor's subprocess call (a UnicodeDecodeError would otherwise escape the chain and crash the batch) with a test, and (b) adds optional `brand_colors` constructor kwarg to ClaudeCodeAuthor/GeminiAuthor passed to scene_prompt, fed from Brand — cost: Task 7 touches two Task 6 files.
+- Ruling R17 (carry to Task 8): the render worker must call register_fonts(brand_dir) before building scenes.
+- Task 7: fix round 1/5 (3 addressed by implementer report; commits 9caf488..f2931fe). Ruling: scoped re-review skipped — fix diff is tests-only and Edgar asked to limit reviews — cost: weak test could slip to final review.
+- Task 8: parked residual — ndarray.tofile/dump, Tex/MathTex/SVG/ImageMobject path access, numpy._core lazy imports — Ruling: acceptable (author is our own LLM, guard+sandbox+scrubbed-env subprocess+timeout); revisit if authors ever come from untrusted input.
+- Task 10: review approved with 2 Important (missing-beat placement ignores prev beat's last matched word; weak single-token anchors). Ruling R18: fix both + add model-cache lock + create .github/workflows/nightly.yml (no task owned it) in fix round 1.
+- Ruling R19 (Task 12): compose passes `fontsdir` (brand/fonts) to the ass filter since Inter is not system-installed; verify burned captions visually with one extracted frame.
+- Ruling R20 (carry to Task 16): publish idempotency — never call submit() when the publication already has an external_id; reconcile via check().
+- Ruling R21: rejected Publication rows are fine (R10 amended: rows exist only after Edgar decides a platform); allow approve after reject (rejected→pending) when no external_id; add retry_publication (failed→pending guarded, or reconcile via check() if external_id).
+- Ruling R22: preview without placeholder captions accepted — the panel shows the full teleprompter text next to the preview — cost: spec §7.3 deviation, document in README.
+- Final fix wave: 4a223e1 (15-18 done; full not-slow 504 passed/2 failed → logging-handler fixture fix, unit 363 passed). Ruling R23: item 11 caveat accepted — a failed draft is retried via panel Regenerate (failed→authoring), not by the batch — cost: none for single user.
+- Final fix wave re-review: 18/18 addressed; new N1 Important (failed YouTube pub with expired slot: no reschedule/reject in panel). Ruling R24: one targeted fix for N1 (+N2 idempotent check order) before Task 20 because Edgar would hit the dead end in the first real run — cost: one small extra dispatch beyond the "single fix wave" rule.

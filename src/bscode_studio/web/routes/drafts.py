@@ -1,0 +1,635 @@
+"""Draft page: player, teleprompter + voice upload, beats, per-platform texts and decisions."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from dataclasses import dataclass
+from functools import partial
+from pathlib import Path
+
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, Response
+from sqlalchemy import select
+from starlette.datastructures import UploadFile
+
+from bscode_studio.db.models import Draft, Example, Job, PlatformText
+from bscode_studio.db.session import record_event
+from bscode_studio.domain.enums import DraftState, ExampleValidation, JobStatus, Platform, PubStatus
+from bscode_studio.domain.states import InvalidTransition
+from bscode_studio.metadata.build import validate_field
+from bscode_studio.metadata.limits import LIMITS
+from bscode_studio.pipeline import approval, batch, voice_job
+from bscode_studio.pipeline.services import ALIGNMENT, CAPTIONS, FINAL, PREVIEW, THUMB, VOICE_CLEAN
+from bscode_studio.pipeline.services import write_json as _write_json
+from bscode_studio.publish.base import TOO_CLOSE_ES, youtube_too_close
+from bscode_studio.storyboard.schema import PlatformTextDraft
+from bscode_studio.voice.align import LOW_CONFIDENCE, BeatTiming, nudge
+from bscode_studio.voice.clean import MAX_BYTES, MAX_SECONDS, MIN_SECONDS, VoiceInputError, probe
+from bscode_studio.voice.transcribe import Word
+from bscode_studio.web.common import (
+    DRAFT_STATE_LABELS,
+    PAST_GRACE_SECONDS,
+    PLATFORM_LABELS,
+    FinalText,
+    PubView,
+    alignment_of,
+    default_slot,
+    draft_title,
+    final_text,
+    fixed_lengths,
+    flash,
+    input_local,
+    io_queue_of,
+    media_names,
+    normalize_hashtags,
+    parse_local,
+    pub_view,
+    pubs_of,
+    queue_of,
+    regenerate_blocked,
+    render,
+    storyboard_of,
+    svc_of,
+    texts_of,
+    tz_of,
+    video_frozen,
+)
+from bscode_studio.web.routes.status import job_response
+
+router = APIRouter()
+
+MEDIA_WHITELIST = frozenset(
+    {FINAL, PREVIEW, THUMB, VOICE_CLEAN} | {n for pair in CAPTIONS.values() for n in pair}
+)
+AUDIO_EXTS = {".wav", ".m4a", ".mp3", ".webm", ".ogg"}
+AUDIO_TYPES = {
+    "audio/webm": ".webm",
+    "audio/ogg": ".ogg",
+    "audio/mp4": ".m4a",
+    "audio/x-m4a": ".m4a",
+    "audio/aac": ".m4a",
+    "audio/mpeg": ".mp3",
+    "audio/wav": ".wav",
+    "audio/x-wav": ".wav",
+    "audio/wave": ".wav",
+}
+NUDGE_DELTAS = {-0.25, 0.25}
+UPLOAD_SLACK = 1024 * 1024  # multipart overhead on top of the 50 MB audio limit
+
+
+# --- view model ----------------------------------------------------------------------------
+
+
+@dataclass
+class PlatformView:
+    platform: Platform
+    label: str
+    enabled: bool
+    adapter: str
+    values: dict[str, str]
+    edited: bool
+    limits: dict[str, int]
+    fixed: dict[str, int]
+    final: FinalText
+    pub: PubView | None
+    slot: str
+    can_approve: bool
+    can_reject: bool
+
+
+def _load(request: Request, draft_id: str) -> Draft:
+    with svc_of(request).session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404, "draft not found")
+        session.expunge(draft)
+        return draft
+
+
+def _platform_view(
+    svc, session, draft: Draft, platform: Platform, pubs, values=None, edited=None
+) -> PlatformView:
+    row = session.get(PlatformText, (draft.id, platform))
+    texts = texts_of(row)
+    if values is None:
+        values = {
+            "title_es": texts.title_es,
+            "title_en": texts.title_en,
+            "body_es": texts.body_es,
+            "body_en": texts.body_en,
+            "hashtags": " ".join(texts.hashtags),
+        }
+    else:
+        texts = PlatformTextDraft.model_construct(
+            title_es=values.get("title_es", texts.title_es),
+            title_en=values.get("title_en", texts.title_en),
+            body_es=values["body_es"],
+            body_en=values["body_en"],
+            hashtags=normalize_hashtags(values["hashtags"]),
+        )
+    pub = next((p for p in pubs if p.platform == platform), None)
+    ready = DraftState(draft.state) is DraftState.ready_for_review
+    status = PubStatus(pub.status) if pub else None
+    enabled = platform in svc.publishers
+    return PlatformView(
+        platform=platform,
+        label=PLATFORM_LABELS[platform],
+        enabled=enabled,
+        adapter=svc.publishers[platform].mode if enabled else "",
+        values=values,
+        edited=bool(row and row.edited_by_user) if edited is None else edited,
+        limits=LIMITS[platform],
+        fixed=fixed_lengths(svc, draft, platform),
+        final=final_text(svc, draft, platform, texts),
+        pub=pub_view(svc, session, pub, draft) if pub else None,
+        slot=input_local(
+            pub.scheduled_at
+            if pub and pub.scheduled_at
+            else default_slot(svc, platform, svc.clock()),
+            tz_of(svc),
+        ),
+        can_approve=enabled
+        and ready
+        and (status is None or (status is PubStatus.rejected and not pub.external_id)),
+        can_reject=ready
+        and (status is None or (status is PubStatus.pending and not pub.external_id)),
+    )
+
+
+def _beats(draft: Draft) -> list[dict]:
+    sb = storyboard_of(draft)
+    al = alignment_of(draft) or {}
+    timings = al.get("beats") or []
+    out = []
+    for i, beat in enumerate(sb.beats if sb else []):
+        t = timings[i] if i < len(timings) else None
+        out.append(
+            {
+                "index": i,
+                "kind": beat.kind,
+                "on_screen": beat.on_screen_text,
+                "narration": beat.narration_es,
+                "start": t["start"] if t else None,
+                "end": t["end"] if t else None,
+                "conf": t["confidence"] if t else None,
+                "low": bool(t and t["confidence"] < LOW_CONFIDENCE),
+            }
+        )
+    return out
+
+
+def _beats_ctx(svc, session, draft: Draft) -> dict:
+    al = alignment_of(draft) or {}
+    pubs = pubs_of(session, draft.id)
+    return {
+        "draft_id": draft.id,
+        "beats": _beats(draft),
+        "aligned": bool(al.get("beats")),
+        "dirty": bool(al.get("dirty")),
+        "can_nudge": DraftState(draft.state) is DraftState.ready_for_review
+        and not video_frozen(pubs),
+    }
+
+
+def _draft_ctx(request: Request, draft_id: str) -> dict:
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404, "draft not found")
+        sb = storyboard_of(draft)
+        pubs = pubs_of(session, draft_id)
+        state = DraftState(draft.state)
+        media = media_names(svc, draft_id)
+        jobs = list(
+            session.scalars(
+                select(Job)
+                .where(
+                    Job.draft_id == draft_id,
+                    Job.status.in_([JobStatus.queued, JobStatus.running]),
+                )
+                .order_by(Job.created_at)
+            )
+        )
+        latest = session.scalars(
+            select(Job).where(Job.draft_id == draft_id).order_by(Job.created_at.desc()).limit(1)
+        ).first()
+        if latest is not None and JobStatus(latest.status) is JobStatus.failed:
+            jobs.append(latest)  # stays visible until a newer job exists
+        example = session.get(Example, draft_id)
+        return {
+            "nav": "today",
+            "draft": draft,
+            "title": draft_title(session, draft, sb),
+            "state": state,
+            "state_label": DRAFT_STATE_LABELS[state],
+            "sb": sb,
+            "teleprompter": " ".join(b.narration_es for b in sb.beats) if sb else "",
+            "video": FINAL if media[FINAL] else (PREVIEW if media[PREVIEW] else None),
+            "is_final": media[FINAL],
+            "thumb": media[THUMB],
+            "can_record": state in (DraftState.awaiting_voice, DraftState.ready_for_review)
+            and not video_frozen(pubs),
+            "jobs": [j.id for j in jobs],
+            "platforms": [_platform_view(svc, session, draft, p, pubs) for p in Platform],
+            "example": example,
+            "example_skippable": example is not None
+            and not example.commit_sha
+            and ExampleValidation(example.validation) is not ExampleValidation.skipped,
+            "can_regenerate": state
+            in (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
+            and not regenerate_blocked(pubs),
+            "can_reject_draft": state in (DraftState.awaiting_voice, DraftState.ready_for_review)
+            and all(PubStatus(p.status) is PubStatus.rejected for p in pubs),
+            **_beats_ctx(svc, session, draft),
+        }
+
+
+@router.get("/drafts/{draft_id}")
+def draft_page(request: Request, draft_id: str):
+    return render(request, "draft.html", **_draft_ctx(request, draft_id))
+
+
+# --- media ---------------------------------------------------------------------------------
+
+
+@router.get("/drafts/{draft_id}/media/{name:path}")
+def media(request: Request, draft_id: str, name: str):
+    if name not in MEDIA_WHITELIST:
+        raise HTTPException(404)
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        if session.get(Draft, draft_id) is None:
+            raise HTTPException(404)
+    root = svc.settings.media_dir.resolve()
+    path = (svc.media_dir(draft_id) / name).resolve()
+    if not path.is_relative_to(root) or not path.is_file():
+        raise HTTPException(404)
+    media_type = {".vtt": "text/vtt", ".srt": "text/plain; charset=utf-8"}.get(path.suffix)
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
+
+
+# --- voice ---------------------------------------------------------------------------------
+
+
+def _upload_ext(upload: UploadFile) -> str:
+    ext = Path(upload.filename or "").suffix.lower()
+    if ext in AUDIO_EXTS:
+        return ext
+    ctype = (upload.content_type or "").split(";")[0].strip().lower()
+    if ctype in AUDIO_TYPES:
+        return AUDIO_TYPES[ctype]
+    raise VoiceInputError("Formato no soportado (wav, m4a, mp3, webm u ogg) · Unsupported format")
+
+
+def _check_audio(path: Path) -> None:
+    info = probe(path)
+    if info.duration < MIN_SECONDS:
+        raise VoiceInputError(
+            f"Audio demasiado corto ({info.duration:.1f} s; mínimo 5 s) · Audio too short"
+        )
+    if info.duration > MAX_SECONDS:
+        raise VoiceInputError(
+            f"Audio demasiado largo ({info.duration:.1f} s; máximo 180 s) · Audio too long"
+        )
+
+
+async def _save_upload(upload: UploadFile, dst: Path) -> int:
+    size = 0
+    with dst.open("wb") as fh:
+        while chunk := await upload.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise VoiceInputError("Archivo demasiado grande (máximo 50 MB) · File too large")
+            fh.write(chunk)
+    if size == 0:
+        raise VoiceInputError("Archivo vacío: la grabación no tiene audio · Empty file")
+    return size
+
+
+@router.post("/drafts/{draft_id}/voice")
+async def upload_voice(request: Request, draft_id: str):
+    svc = svc_of(request)
+    draft = _load(request, draft_id)
+    if DraftState(draft.state) not in (DraftState.awaiting_voice, DraftState.ready_for_review):
+        return flash(request, f"El borrador está en «{DRAFT_STATE_LABELS[draft.state]}».", 409)
+    length = int(request.headers.get("content-length") or 0)
+    if length > MAX_BYTES + UPLOAD_SLACK:
+        return flash(request, "Archivo demasiado grande (máximo 50 MB) · File too large", 422)
+    form = await request.form(max_files=1, max_fields=4)
+    upload = form.get("file")
+    if not isinstance(upload, UploadFile):
+        return flash(request, "Falta el archivo de audio · Missing audio file", 422)
+    mdir = svc.media_dir(draft_id)
+    mdir.mkdir(parents=True, exist_ok=True)
+    # Unique name per request: a double tap never truncates another upload, and voice_raw.*
+    # is written only by the job that won the claim (it copies and consumes this file).
+    tmp: Path | None = None
+    try:
+        ext = _upload_ext(upload)
+        tmp = mdir / f"voice_upload-{uuid.uuid4().hex}{ext}"
+        await _save_upload(upload, tmp)
+        await run_in_threadpool(_check_audio, tmp)
+        job_id = await run_in_threadpool(
+            partial(voice_job.enqueue_voice, consume=True), svc, queue_of(request), draft_id, tmp
+        )
+        tmp = None  # owned by the queued job now
+    except VoiceInputError as exc:
+        return flash(request, str(exc), 422)
+    except InvalidTransition:
+        return flash(request, "Ya hay una toma en proceso o el video está congelado.", 409)
+    finally:
+        await upload.close()
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+    return job_response(request, job_id, 202)
+
+
+# --- texts ---------------------------------------------------------------------------------
+
+
+def _validate_texts(svc, draft: Draft, platform: Platform, values: dict[str, str]) -> list[str]:
+    tags = normalize_hashtags(values["hashtags"])
+    texts = PlatformTextDraft.model_construct(
+        title_es=values.get("title_es", ""),
+        title_en=values.get("title_en", ""),
+        body_es=values["body_es"],
+        body_en=values["body_en"],
+        hashtags=tags,
+    )
+    fixed = fixed_lengths(svc, draft, platform)
+    checks: list[tuple[str, object]] = [("hashtags", tags)]
+    if platform is Platform.youtube:
+        joined = " ".join(tags)
+        checks += [
+            ("title", texts.title_es),
+            ("title", texts.title_en),
+            ("description", "x" * (len(texts.body_es) + len(joined) + fixed["desc_es"])),
+            ("description", "x" * (len(texts.body_en) + len(joined) + fixed["desc_en"])),
+        ]
+    else:
+        total = len(texts.body_es) + len(texts.body_en) + len(" ".join(tags)) + fixed["caption"]
+        checks.append(("caption", "x" * total))
+    errors = []
+    for field_name, value in checks:
+        try:
+            validate_field(platform, field_name, value)  # type: ignore[arg-type]
+        except ValueError as exc:
+            errors.append(str(exc))
+    return errors
+
+
+@router.post("/drafts/{draft_id}/texts/{platform}")
+def edit_texts(
+    request: Request,
+    draft_id: str,
+    platform: Platform,
+    title_es: str = Form(""),
+    title_en: str = Form(""),
+    body_es: str = Form(""),
+    body_en: str = Form(""),
+    hashtags: str = Form(""),
+):
+    svc = svc_of(request)
+    values = {"body_es": body_es.strip(), "body_en": body_en.strip(), "hashtags": hashtags}
+    if platform is Platform.youtube:
+        values |= {"title_es": title_es.strip(), "title_en": title_en.strip()}
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404)
+        row = session.get(PlatformText, (draft_id, platform))
+        pubs = pubs_of(session, draft_id)
+        pub = next((p for p in pubs if p.platform == platform), None)
+        locked = pub is not None and (
+            pub.external_id or PubStatus(pub.status) in (PubStatus.publishing, PubStatus.published)
+        )
+        errors = _validate_texts(svc, draft, platform, values)
+        if locked:
+            errors.append("Ya se subió: edita el texto en la plataforma.")
+        if errors or row is None:
+            view = _platform_view(svc, session, draft, platform, pubs, values=values)
+            return render(
+                request,
+                "partials/platform.html",
+                422,
+                p=view,
+                draft_id=draft_id,
+                errors=errors or ["No hay textos para esta plataforma."],
+            )
+        row.body_es, row.body_en = values["body_es"], values["body_en"]
+        if platform is Platform.youtube:
+            row.title_es, row.title_en = values["title_es"], values["title_en"]
+        row.hashtags = normalize_hashtags(hashtags)
+        row.edited_by_user = True
+        record_event(session, draft_id, "texts_edited", {"platform": platform.value})
+        session.commit()
+        view = _platform_view(svc, session, draft, platform, pubs)
+    return render(
+        request, "partials/platform.html", p=view, draft_id=draft_id, saved=True, errors=[]
+    )
+
+
+# --- beats ---------------------------------------------------------------------------------
+
+
+def _timings(al: dict) -> list[BeatTiming]:
+    return [
+        BeatTiming(b["start"], b["end"], b["confidence"], [Word(**w) for w in b.get("words", [])])
+        for b in al["beats"]
+    ]
+
+
+def _timings_json(timings: list[BeatTiming]) -> list[dict]:
+    return [
+        {
+            "start": round(t.start, 3),
+            "end": round(t.end, 3),
+            "confidence": t.confidence,
+            "words": [w.__dict__ for w in t.words],
+        }
+        for t in timings
+    ]
+
+
+def _nudgeable(svc, session, draft_id: str) -> tuple[Draft, dict]:
+    draft = session.get(Draft, draft_id)
+    if draft is None:
+        raise HTTPException(404)
+    al = alignment_of(draft)
+    if not al or not al.get("beats"):
+        raise HTTPException(409, "no alignment yet")
+    if DraftState(draft.state) is not DraftState.ready_for_review or video_frozen(
+        pubs_of(session, draft_id)
+    ):
+        raise HTTPException(409, "the video is frozen")
+    return draft, al
+
+
+@router.post("/drafts/{draft_id}/beats/{boundary}/nudge")
+def nudge_boundary(request: Request, draft_id: str, boundary: int, delta: float = Form(...)):
+    svc = svc_of(request)
+    if delta not in NUDGE_DELTAS:
+        return flash(request, "Solo se puede mover ±0,25 s.", 422)
+    with svc.session_factory() as session:
+        try:
+            draft, al = _nudgeable(svc, session, draft_id)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise
+            return flash(request, "Ya no se pueden mover los cortes de este video.", 409)
+        try:
+            timings = nudge(_timings(al), boundary, delta)
+        except IndexError:
+            return flash(request, "Ese corte no existe.", 422)
+        al = {**al, "beats": _timings_json(timings), "dirty": True}
+        draft.alignment_json = json.dumps(al, ensure_ascii=False)
+        session.commit()
+        _write_json(svc.media_dir(draft_id) / ALIGNMENT, al)
+        ctx = _beats_ctx(svc, session, draft)
+    return render(request, "partials/beats.html", **ctx)
+
+
+@router.post("/drafts/{draft_id}/rerender")
+def rerender(request: Request, draft_id: str):
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        try:
+            _, al = _nudgeable(svc, session, draft_id)
+        except HTTPException as exc:
+            if exc.status_code == 404:
+                raise
+            return flash(request, "Ya no se puede re-renderizar este video.", 409)
+    try:
+        job_id = voice_job.enqueue_rerender(svc, queue_of(request), draft_id, _timings(al))
+    except InvalidTransition as exc:
+        return flash(request, f"No se pudo re-renderizar: {exc}", 409)
+    return job_response(request, job_id, 202)
+
+
+# --- per-platform decisions ----------------------------------------------------------------
+
+
+def _platform_partial(request: Request, draft_id: str, platform: Platform, **extra):
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404)
+        view = _platform_view(svc, session, draft, platform, pubs_of(session, draft_id))
+    return render(request, "partials/platform.html", p=view, draft_id=draft_id, **extra)
+
+
+@router.post("/drafts/{draft_id}/platforms/{platform}/approve")
+def approve_platform(
+    request: Request, draft_id: str, platform: Platform, scheduled_at: str = Form(...)
+):
+    svc = svc_of(request)
+    try:
+        when = parse_local(scheduled_at, tz_of(svc))
+    except ValueError:
+        return flash(request, "Fecha u hora inválida.", 422)
+    if (svc.clock() - when).total_seconds() > PAST_GRACE_SECONDS:
+        return flash(request, "Esa hora ya pasó: elige una futura.", 422)
+    if platform not in svc.publishers:
+        return flash(request, f"{PLATFORM_LABELS[platform]} no está habilitada.", 409)
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404)
+        if DraftState(draft.state) is not DraftState.ready_for_review:
+            return flash(request, "El video aún no está listo para aprobar.", 409)
+        pub = next((p for p in pubs_of(session, draft_id) if p.platform == platform), None)
+        if pub is not None and PubStatus(pub.status) is not PubStatus.rejected:
+            # already decided (double tap): show it instead of queueing again
+            view = pub_view(svc, session, pub, draft)
+            return render(request, "partials/pub_row.html", pv=view, show_title=False)
+    if platform is Platform.youtube and youtube_too_close(when, svc.clock()):
+        return flash(request, TOO_CLOSE_ES, 422)
+    job_id = io_queue_of(request).submit(
+        "approve", draft_id, lambda: approval.approve(svc, draft_id, platform, when)
+    )
+    request.app.state.job_meta[job_id] = {
+        "url": f"/drafts/{draft_id}/platforms/{platform.value}/approve",
+        "vals": {"scheduled_at": scheduled_at},
+    }
+    return job_response(request, job_id, 202)
+
+
+@router.post("/drafts/{draft_id}/platforms/{platform}/reject")
+def reject_platform(request: Request, draft_id: str, platform: Platform):
+    svc = svc_of(request)
+    try:
+        approval.reject_platform(svc, draft_id, platform)
+    except KeyError:
+        raise HTTPException(404) from None
+    except InvalidTransition as exc:
+        return _platform_partial(request, draft_id, platform, errors=[str(exc)])
+    return _platform_partial(request, draft_id, platform, errors=[])
+
+
+# --- draft-level actions -------------------------------------------------------------------
+
+
+@router.post("/drafts/{draft_id}/regenerate")
+def regenerate(request: Request, draft_id: str, note: str = Form("")):
+    svc = svc_of(request)
+    note = note.strip()[:500]
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404)
+        state = DraftState(draft.state)
+        blocked = regenerate_blocked(pubs_of(session, draft_id))
+    allowed = (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
+    if blocked or state not in allowed:
+        reason = (
+            "Ya hay una publicación programada o publicada con este video."
+            if blocked
+            else f"El borrador está en «{DRAFT_STATE_LABELS[state]}»."
+        )
+        return render(
+            request, "partials/regen_blocked.html", 409, draft_id=draft_id, reason=reason, note=note
+        )
+    job_id = queue_of(request).submit(
+        "regenerate", draft_id, lambda: batch.regenerate(svc, draft_id, note or "regenerate")
+    )
+    return job_response(request, job_id, 202)
+
+
+@router.post("/drafts/{draft_id}/duplicate")
+def duplicate(request: Request, draft_id: str, note: str = Form("")):
+    svc = svc_of(request)
+    try:
+        new_id = batch.duplicate_draft(svc, draft_id)
+    except KeyError:
+        raise HTTPException(404) from None
+    note = note.strip()[:500]
+    job_id = queue_of(request).submit(
+        "duplicate", new_id, lambda: batch.author_existing(svc, new_id, note)
+    )
+    return job_response(request, job_id, 202)
+
+
+@router.post("/drafts/{draft_id}/reject")
+def reject_draft(request: Request, draft_id: str):
+    try:
+        approval.reject_draft(svc_of(request), draft_id)
+    except KeyError:
+        raise HTTPException(404) from None
+    except InvalidTransition as exc:
+        return flash(request, f"No se puede descartar: {exc}", 409)
+    return Response(status_code=200, headers={"HX-Redirect": "/"})
+
+
+@router.post("/drafts/{draft_id}/example/skip")
+def skip_example(request: Request, draft_id: str):
+    try:
+        approval.skip_example(svc_of(request), draft_id)
+    except KeyError:
+        raise HTTPException(404) from None
+    except InvalidTransition as exc:
+        return flash(request, str(exc), 409)
+    return Response(status_code=200, headers={"HX-Refresh": "true"})

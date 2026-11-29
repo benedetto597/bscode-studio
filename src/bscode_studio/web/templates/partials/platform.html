@@ -1,0 +1,80 @@
+{%- set pk = p.platform.value -%}
+<div id="pf-{{ pk }}" class="pf" role="tabpanel" aria-labelledby="tab-{{ pk }}" {{ 'hidden' if hidden_panel }}>
+  {% if errors %}
+  <div class="flash error" role="alert">{% for e in errors %}<p>{{ e }}</p>{% endfor %}</div>
+  {% endif %}
+  {% if saved %}<p class="flash ok" role="status">Texto guardado.</p>{% endif %}
+
+  <div class="decision" id="actions-{{ pk }}">
+    {% if not p.enabled %}
+    <p class="muted">{{ p.label }} no está habilitada en la configuración.</p>
+    {% endif %}
+    {% if p.pub %}{% with pv = p.pub, show_title = false %}{% include "partials/pub_row.html" %}{% endwith %}{% endif %}
+    {% if p.can_approve %}
+    <form class="approve" hx-post="/drafts/{{ draft_id }}/platforms/{{ pk }}/approve" hx-target="#actions-{{ pk }}">
+      <label>Fecha y hora de publicación <small>hora de Honduras</small>
+        <input type="datetime-local" name="scheduled_at" value="{{ p.slot }}" required>
+      </label>
+      <div class="row">
+        <button class="btn btn-ok" type="submit">Aprobar {{ p.label }}</button>
+        {% if p.can_reject %}
+        <button type="button" class="btn btn-quiet" hx-post="/drafts/{{ draft_id }}/platforms/{{ pk }}/reject"
+                hx-target="#pf-{{ pk }}" hx-swap="outerHTML">Rechazar</button>
+        {% endif %}
+      </div>
+      <p class="hint">{% if p.adapter == 'api' %}Se sube ahora con la fecha de publicación programada.{% else %}Te queda un paquete listo para publicarlo a mano.{% endif %}</p>
+    </form>
+    {% elif not p.pub and p.enabled %}
+    <p class="muted">Podrás aprobar cuando el video final con tu voz esté listo.</p>
+    {% endif %}
+  </div>
+
+  <form class="texts" hx-post="/drafts/{{ draft_id }}/texts/{{ pk }}" hx-target="#pf-{{ pk }}" hx-swap="outerHTML">
+    {% if pk == 'youtube' %}
+    <label>Título (ES) <output class="counter" data-count="title_es" data-limit="{{ p.limits.title }}" data-fixed="0">{{ p.values.title_es|length }}/{{ p.limits.title }}</output>
+      <input name="title_es" value="{{ p.values.title_es }}" autocomplete="off">
+    </label>
+    <label>Title (EN) <output class="counter" data-count="title_en" data-limit="{{ p.limits.title }}" data-fixed="0">{{ p.values.title_en|length }}/{{ p.limits.title }}</output>
+      <input name="title_en" value="{{ p.values.title_en }}" autocomplete="off">
+    </label>
+    <label>Descripción (ES) <output class="counter" data-count="body_es hashtags" data-limit="{{ p.limits.description }}" data-fixed="{{ p.fixed.desc_es }}">{{ p.values.body_es|length + p.values.hashtags|length + p.fixed.desc_es }}/{{ p.limits.description }}</output>
+      <textarea name="body_es" rows="4">{{ p.values.body_es }}</textarea>
+    </label>
+    <label>Description (EN) <output class="counter" data-count="body_en hashtags" data-limit="{{ p.limits.description }}" data-fixed="{{ p.fixed.desc_en }}">{{ p.values.body_en|length + p.values.hashtags|length + p.fixed.desc_en }}/{{ p.limits.description }}</output>
+      <textarea name="body_en" rows="4">{{ p.values.body_en }}</textarea>
+    </label>
+    {% else %}
+    <p class="caption-total">Texto completo <output class="counter" data-count="body_es body_en hashtags" data-limit="{{ p.limits.caption }}" data-fixed="{{ p.fixed.caption }}">{{ p.values.body_es|length + p.values.body_en|length + p.values.hashtags|length + p.fixed.caption }}/{{ p.limits.caption }}</output></p>
+    <label>Texto (ES) <small>se recorta solo este si no cabe</small>
+      <textarea name="body_es" rows="4">{{ p.values.body_es }}</textarea>
+    </label>
+    <label>Text (EN)
+      <textarea name="body_en" rows="4">{{ p.values.body_en }}</textarea>
+    </label>
+    {% endif %}
+    <label>Hashtags <output class="counter" data-tags="hashtags" data-min="{{ p.limits.hashtags_min }}" data-limit="{{ p.limits.hashtags_max }}">{{ p.values.hashtags.split()|length }}/{{ p.limits.hashtags_max }}</output>
+      <input name="hashtags" value="{{ p.values.hashtags }}" autocomplete="off" autocapitalize="off">
+    </label>
+    <div class="row">
+      <button class="btn" type="submit">Guardar texto</button>
+      {% if p.edited %}<span class="meta">Editado por ti</span>{% endif %}
+    </div>
+  </form>
+
+  <details class="final">
+    <summary>Ver el texto tal como se publicará</summary>
+    {% if pk == 'youtube' %}
+    <p class="final-label">Español</p>
+    <pre>{{ p.final.yt_title_es }}
+
+{{ p.final.yt_desc_es }}</pre>
+    <p class="final-label">English</p>
+    <pre>{{ p.final.yt_title_en }}
+
+{{ p.final.yt_desc_en }}</pre>
+    <p class="meta">Etiquetas: {{ p.final.tags|join(', ') }}</p>
+    {% else %}
+    <pre>{{ p.final.caption }}</pre>
+    {% endif %}
+  </details>
+</div>

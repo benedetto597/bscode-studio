@@ -1,0 +1,15 @@
+# BSCode brand: dark code-editor palette (GitHub dark), OFL fonts in brand/fonts/.
+handle = "@bscode9711"
+
+[colors]
+bg = "#0d1117"       # background
+fg = "#e6edf3"       # primary text
+accent = "#2f81f7"   # emphasis, highlights, links
+accent2 = "#3fb950"  # secondary accent (success, pointers)
+warn = "#f0883e"     # warnings, swaps
+
+[fonts]
+# Pango family names of the TTFs in brand/fonts/ (registered by register_fonts).
+sans = "Inter"
+# The NL cut has no programming ligatures (calt), so code glyphs map 1:1 to chars.
+mono = "JetBrains Mono NL"

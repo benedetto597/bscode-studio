@@ -1,0 +1,8 @@
+<div class="notice warn" role="alert">
+  <p>No se puede regenerar: {{ reason }}</p>
+  <p>Puedes crear un borrador nuevo con la misma idea; este sigue como está.</p>
+  <form class="stack" hx-post="/drafts/{{ draft_id }}/duplicate" hx-target="#regen-result">
+    <input type="hidden" name="note" value="{{ note }}">
+    <button class="btn btn-primary" type="submit">Crear borrador nuevo</button>
+  </form>
+</div>
