@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import shutil
+import sys
 
 import pytest
 from typer.testing import CliRunner
@@ -65,7 +66,9 @@ def test_ffmpeg_found_via_winget_links_fallback(monkeypatch, tmp_path):
     link = tmp_path / "Microsoft" / "WinGet" / "Links"
     link.mkdir(parents=True)
     for name in ("ffmpeg", "ffprobe"):
-        (link / f"{name}.exe").write_text("x")
+        exe = link / (f"{name}.exe" if sys.platform == "win32" else name)
+        exe.write_text("x")
+        exe.chmod(0o755)
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setattr(doctor, "_run", _ok_run)
     real = shutil.which
