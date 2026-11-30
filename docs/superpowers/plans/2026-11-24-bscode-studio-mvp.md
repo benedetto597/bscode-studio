@@ -866,17 +866,19 @@ Use the `frontend-design:frontend-design` skill for the visual direction before 
 
 No new code unless a defect appears; fixes go TDD into the owning task's tests. Edgar performs every sign-in, consent and console step himself.
 
-- [ ] **Step 1:** Edgar creates the GitHub repo `benedetto597/bscode-studio` (public); push `main`, then confirm CI is green on GitHub.
-- [ ] **Step 2:** Edgar creates the Google Cloud project and the OAuth client, puts the client JSON in `BSCODE_SECRETS_DIR`, and runs `bscode-studio auth youtube` (consent in his browser). Then run `bscode-studio doctor`: all checks are OK except the radar warning, if the radar DB is not there yet.
-- [ ] **Step 3:** Add one manual idea from the phone (`POST /ideas` form), run `bscode-studio batch`, and confirm a draft with a preview appears in the panel on the S23.
-- [ ] **Step 4:** Edgar records the take on the S23. Confirm the final render, captions, thumbnail and example validation `passed`, and that the total wall time is recorded.
-- [ ] **Step 5:** Edgar approves YouTube for a time 1 h ahead, and approves IG/FB/TikTok (manual). Verify:
+- [x] **Step 1:** Edgar creates the GitHub repo `benedetto597/bscode-studio` (public); push `main`, then confirm CI is green on GitHub.
+- [x] **Step 2:** Edgar creates the Google Cloud project and the OAuth client, puts the client JSON in `BSCODE_SECRETS_DIR`, and runs `bscode-studio auth youtube` (consent in his browser). Then run `bscode-studio doctor`: all checks are OK except the radar warning, if the radar DB is not there yet.
+- [x] **Step 3:** Add one manual idea from the phone (`POST /ideas` form), run `bscode-studio batch`, and confirm a draft with a preview appears in the panel on the S23.
+- [x] **Step 4:** Edgar records the take on the S23. Confirm the final render, captions, thumbnail and example validation `passed`, and that the total wall time is recorded.
+- [x] **Step 5:** Edgar approves YouTube for a time 1 h ahead, and approves IG/FB/TikTok (manual). Verify:
   - the example folder is live on GitHub at the linked URL;
   - the video exists in YouTube Studio, scheduled or "locked private";
   - the actual `status` JSON is recorded. Update the locked-private heuristic and `QUOTA` values in `publish/youtube.py`, with tests, if they differ.
   - the manual package zip downloads on the phone.
-- [ ] **Step 6:** Write the timings (record + review + approve) into the spike doc and check them against the ≤ 1 h target. Update the README "Known limitations" (audit status, manual platforms).
-- [ ] **Step 7: Commit** `docs: record MVP acceptance results`
+- [x] **Step 6:** Write the timings (record + review + approve) into the spike doc and check them against the ≤ 1 h target. Update the README "Known limitations" (audit status, manual platforms).
+- [x] **Step 7: Commit** `docs: record MVP acceptance results`
+
+Done 2026-11-30: first Short approved from the S23 panel and scheduled on YouTube (not locked private); bscode-examples created.
 
 ---
 

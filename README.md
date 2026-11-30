@@ -85,6 +85,7 @@ Edit `.env`. Main variables (all in `.env.example`):
 | `ENABLE_YOUTUBE`, `SCHEDULE_DEFAULTS`, `TIMEZONE` | Publishing flag and default slots |
 | `ALLOWED_HOSTS` | JSON list of extra `Host` headers the panel accepts, on top of `127.0.0.1`, `localhost` and `*.ts.net` (blocks DNS rebinding) |
 | `EXAMPLES_REPO`, `DEFAULT_REPO_URL`, `GIT_AUTHOR_*`, `GITLEAKS_PATH` | Per-video code example repo and its secret scan (`GITLEAKS_PATH` unset or blank = regex scan only) |
+| `PLAYWRIGHT_BROWSERS_PATH` | Optional. Where Playwright Chromium lives (thumbnail render). Default: `$BSCODE_DATA_DIR/ms-playwright`; install with `$env:PLAYWRIGHT_BROWSERS_PATH=...; python -m playwright install chromium` |
 | `HANDLE` | Optional. Single source for the handle: if set it wins everywhere (captions, video, thumbnail); otherwise `brand/brand.toml` is used |
 
 Never commit `.env`. Logs pass through a redaction filter (tokens, API keys, OAuth `code`/`state` query values), and the OAuth libraries are kept at WARNING so `auth youtube` never logs the authorization code. Keep secrets out of examples anyway.
@@ -122,6 +123,13 @@ The panel task runs hidden (no console window) and is restarted up to 3 times, 1
 | `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea (gets a priority boost) |
 | `bscode-studio draft render <draft_id> [--preset preview\|final]` | Silent render of a draft's storyboard for inspection |
 | `bscode-studio auth youtube` | Authorize the YouTube channel |
+| `bscode-studio examples sync` | Sync the examples repo description/topics, regenerate its index README and push it if it changed (`docs: update index`) |
+
+## Windows notes / lessons learned
+
+- **Secrets and browsers live under the data dir.** OAuth files go in `<BSCODE_DATA_DIR>\secrets` (default) and Playwright Chromium in `<BSCODE_DATA_DIR>\ms-playwright`. Apps packaged as MSIX (e.g. Claude Desktop) see a virtualized `%APPDATA%`/`%LOCALAPPDATA%` that the terminal and Task Scheduler cannot see, so anything installed or saved there from such an app is invisible to `bscode-studio serve`.
+- **YouTube OAuth app** is in "production" (unverified, single user). Its consent-screen home, privacy and terms URLs are served from this repo's `gh-pages` branch (https://benedetto597.github.io/bscode-studio/): do not delete that branch.
+- **Examples repo upkeep:** `bscode-studio examples sync` refreshes the GitHub description/topics and the index README of the examples repo.
 
 ## Radar contract
 

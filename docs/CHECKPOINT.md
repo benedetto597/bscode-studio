@@ -27,6 +27,7 @@ Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sd
 | 18 Approval panel | e296591, 12e075b | mobile FastAPI+HTMX panel, teleprompter/recorder, per-platform edits, background approve/retry, Spanish error cards |
 | 19 README + ADRs | 4140c86, ee83166 | README (Mermaid, Windows setup, ES summary), ADR 0001-0004; local paths removed from docs |
 | 8 Render engine | a664759, 9bda3ab, 124ef8b, 750c216 | subprocess worker, scrubbed env, scoped fonts (Text 155s→49s), sandboxed custom scenes (allowlisted imports), exact frames |
+| 20 Acceptance on real accounts | see git log | Task 20 acceptance, 2026-11-30: first Short approved and scheduled on YouTube; `bscode-examples` created |
 
 ## Final review: done
 
@@ -44,7 +45,7 @@ History squashed into one commit on `main` (d4b95fc). The public repo https://gi
 
 The old local branches `archive/pre-squash-main` and `archive/pre-squash-feat-mvp` contain local paths: never push them, and delete them once Edgar confirms.
 
-Next: Task 20 steps 2–7 below, with Edgar.
+MVP accepted. Next iteration: see proposal (to be decided by Edgar).
 
 ## Task 20 progress (Edgar, 2026-11-30)
 
