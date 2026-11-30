@@ -95,3 +95,36 @@ def test_setup_logging_masks_secrets_in_tracebacks(tmp_path):
             if h not in before:
                 root.removeHandler(h)
                 h.close()
+
+
+def test_oauth_authorization_code_is_redacted():
+    f = RedactingFilter(secrets=[])
+    line = '"GET /?state=xyzSTATE&code=4/0AbCdEf-123_x&scope=https://example/auth HTTP/1.1"'
+    out = f.redact(line)
+    assert "4/0AbCdEf-123_x" not in out and "xyzSTATE" not in out
+    assert "scope=" in out
+
+
+def test_oauth_libraries_do_not_log_at_info(tmp_path, monkeypatch):
+    monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path))
+    root = logging.getLogger()
+    before = list(root.handlers)
+    try:
+        setup_logging(Settings(_env_file=None))
+        quiet = (
+            "google_auth_oauthlib",
+            "google_auth_oauthlib.flow",
+            "oauthlib",
+            "requests_oauthlib",
+        )
+        for name in quiet:
+            assert not logging.getLogger(name).isEnabledFor(logging.INFO)
+        logging.getLogger("google_auth_oauthlib.flow").info("GET /?state=s&code=4/0SECRETCODE")
+        for h in root.handlers:
+            h.flush()
+        assert "SECRETCODE" not in (tmp_path / "logs" / "studio.log").read_text(encoding="utf-8")
+    finally:
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()

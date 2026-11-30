@@ -78,7 +78,7 @@ Edit `.env`. Main variables (all in `.env.example`):
 | Variable | Meaning |
 |---|---|
 | `BSCODE_DATA_DIR` | Directory holding `bscode.db`, `studio.db`, `media/` and `logs/` (outside git) |
-| `BSCODE_SECRETS_DIR` | OAuth client JSON and tokens (outside git) |
+| `BSCODE_SECRETS_DIR` | OAuth client JSON and tokens (outside git). Default: `$BSCODE_DATA_DIR/secrets`. Avoid `%APPDATA%`: processes launched from MSIX-packaged apps see a virtualized AppData that the terminal and Task Scheduler cannot see. |
 | `BIND_HOST`, `PORT`, `ALLOW_ALL_INTERFACES` | Panel binding; refuses `0.0.0.0` unless explicitly allowed |
 | `DRAFTS_PER_BATCH`, `ENABLED_LINES` | Drafts per night and enabled content lines |
 | `AUTHOR_ORDER`, `CLAUDE_BIN`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Author chain and credentials |
@@ -87,7 +87,7 @@ Edit `.env`. Main variables (all in `.env.example`):
 | `EXAMPLES_REPO`, `DEFAULT_REPO_URL`, `GIT_AUTHOR_*`, `GITLEAKS_PATH` | Per-video code example repo and its secret scan (`GITLEAKS_PATH` unset or blank = regex scan only) |
 | `HANDLE` | Optional. Single source for the handle: if set it wins everywhere (captions, video, thumbnail); otherwise `brand/brand.toml` is used |
 
-Never commit `.env`. Logs pass through a redaction filter, but keep secrets out of examples anyway.
+Never commit `.env`. Logs pass through a redaction filter (tokens, API keys, OAuth `code`/`state` query values), and the OAuth libraries are kept at WARNING so `auth youtube` never logs the authorization code. Keep secrets out of examples anyway.
 
 ### YouTube
 

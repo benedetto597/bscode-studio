@@ -17,7 +17,12 @@ _PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"ya29\.[\w-]+"),
     re.compile(r"AIza[\w-]{30,}"),  # real keys are 39 chars; lenient lower bound on purpose
     re.compile(r"(?i)(token|secret|password|api[_-]?key)=\S+"),
+    # OAuth redirect query values (authorization code and CSRF state).
+    re.compile(r"(?i)\b(code|state)=[^&\s\"']+"),
 ]
+
+# Libraries that log OAuth redirect URLs (with the authorization code) at INFO.
+_QUIET_LOGGERS = ("google_auth_oauthlib", "oauthlib", "requests_oauthlib")
 
 
 class RedactingFilter(logging.Filter):
@@ -74,6 +79,9 @@ def setup_logging(settings: Settings) -> None:
     for handler in (file_handler, console_handler):
         handler.setFormatter(fmt)
         handler.addFilter(redactor)
+
+    for name in _QUIET_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
 
     root = logging.getLogger()
     root.setLevel(logging.INFO)

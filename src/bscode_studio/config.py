@@ -19,9 +19,11 @@ def _default_data_dir() -> Path:
 
 
 def _default_secrets_dir() -> Path:
-    base = os.environ.get("APPDATA")
-    root = Path(base) if base else Path.home() / ".config"
-    return root / "bscode-studio" / "secrets"
+    # Under the data dir, not %APPDATA%: processes started from MSIX apps
+    # (e.g. Claude Desktop) see a virtualized AppData that the terminal and
+    # Task Scheduler cannot see.
+    base = os.environ.get("BSCODE_DATA_DIR", "").strip()
+    return (Path(base) if base else _default_data_dir()) / "secrets"
 
 
 def _is_blank(v: object) -> bool:
@@ -106,6 +108,14 @@ class Settings(BaseSettings):
                 "OAuth tokens into the working directory)"
             )
         return v
+
+    @model_validator(mode="after")
+    def _secrets_dir_follows_data_dir(self) -> Settings:
+        # Default secrets live under the data dir, also when BSCODE_DATA_DIR
+        # comes from `.env` (not visible to the default factory via os.environ).
+        if "secrets_dir" not in self.model_fields_set:
+            self.secrets_dir = self.data_dir / "secrets"
+        return self
 
     @model_validator(mode="after")
     def _refuse_all_interfaces(self) -> Settings:

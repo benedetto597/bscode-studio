@@ -1,6 +1,6 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-11-29 · Branch: `feat/mvp` (local only, no remote yet) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-11-30 · Branch: `feat/mvp` (local only, no remote yet) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
@@ -45,6 +45,22 @@ History squashed into one commit on `main` (d4b95fc). The public repo https://gi
 The old local branches `archive/pre-squash-main` and `archive/pre-squash-feat-mvp` contain local paths: never push them, and delete them once Edgar confirms.
 
 Next: Task 20 steps 2–7 below, with Edgar.
+
+## Task 20 progress (Edgar, 2026-11-30)
+
+Done:
+- GCP project with YouTube Data API v3 enabled.
+- OAuth app "BSCode Studio" in production (external, unverified), with a Desktop client.
+- `bscode-studio auth youtube` worked.
+- gh-pages published with the cover, privacy and terms pages (the consent-screen URLs; do not delete).
+- `.env` created (ENABLE_YOUTUBE=true, HANDLE, EXAMPLES_REPO).
+- gh CLI authenticated.
+
+Fixed after that:
+- `auth youtube` was logging the OAuth authorization code (google_auth_oauthlib INFO line) to the console and studio.log. Now the OAuth loggers are kept at WARNING and the redaction also masks `code=`/`state=`.
+- The secrets dir now defaults to `$BSCODE_DATA_DIR/secrets`. Edgar uses `<data dir>\secrets` because MSIX apps (Claude Desktop) see a virtualized `%APPDATA%`.
+
+Pending with Edgar (do not run without his go-ahead): `scripts/tailscale-serve.ps1`, `scripts/register-tasks.ps1`, `bscode-studio doctor`, then the real take + approve.
 
 ## Task 20 needs Edgar
 

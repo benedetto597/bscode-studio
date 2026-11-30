@@ -84,3 +84,17 @@ def test_allowed_hosts_from_env_json(monkeypatch):
 def test_missing_gemini_key_means_no_gemini(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert Settings(_env_file=None).gemini_api_key is None
+
+
+def test_secrets_dir_defaults_under_data_dir(tmp_path, monkeypatch):
+    monkeypatch.delenv("BSCODE_SECRETS_DIR", raising=False)
+    monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path))
+    assert Settings(_env_file=None).secrets_dir == tmp_path / "secrets"
+
+
+def test_secrets_dir_follows_data_dir_from_env_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("BSCODE_SECRETS_DIR", raising=False)
+    monkeypatch.delenv("BSCODE_DATA_DIR", raising=False)
+    env = tmp_path / ".env"
+    env.write_text(f"BSCODE_DATA_DIR={tmp_path / 'data'}\n", encoding="utf-8")
+    assert Settings(_env_file=env).secrets_dir == tmp_path / "data" / "secrets"
