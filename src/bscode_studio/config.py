@@ -47,6 +47,12 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("BSCODE_SECRETS_DIR", "secrets_dir"),
     )
 
+    # Chromium for the thumbnail render; under the data dir for the same MSIX reason as secrets.
+    playwright_browsers_path: Path | None = Field(
+        default=None,
+        validation_alias=AliasChoices("PLAYWRIGHT_BROWSERS_PATH", "playwright_browsers_path"),
+    )
+
     bind_host: str = "127.0.0.1"
     port: int = 8765
     allow_all_interfaces: bool = False
@@ -98,6 +104,17 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_gitleaks(cls, v: object) -> object:
         return None if _is_blank(v) else v
+
+    @field_validator("playwright_browsers_path", mode="before")
+    @classmethod
+    def _blank_browsers_path(cls, v: object) -> object:
+        return None if _is_blank(v) else v
+
+    @model_validator(mode="after")
+    def _browsers_path_default(self) -> Settings:
+        if self.playwright_browsers_path is None:
+            self.playwright_browsers_path = self.data_dir / "ms-playwright"
+        return self
 
     @field_validator("secrets_dir")
     @classmethod

@@ -7,6 +7,7 @@ import sys
 import threading
 from dataclasses import replace
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import typer
@@ -28,6 +29,7 @@ from bscode_studio.publish.base import Publisher
 from bscode_studio.publish.manual import ManualPublisher
 from bscode_studio.publish.youtube import YouTubePublisher
 from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service, run_youtube_auth
+from bscode_studio.thumbnail.render import render_thumbnail
 
 log = logging.getLogger(__name__)
 
@@ -117,6 +119,7 @@ def build_services(settings: Settings) -> Services:
         ),
         brand=brand,
         brand_dir=DEFAULT_BRAND_DIR,
+        thumbnail=partial(render_thumbnail, browsers_path=settings.playwright_browsers_path),
     )
 
 

@@ -98,3 +98,18 @@ def test_secrets_dir_follows_data_dir_from_env_file(tmp_path, monkeypatch):
     env = tmp_path / ".env"
     env.write_text(f"BSCODE_DATA_DIR={tmp_path / 'data'}\n", encoding="utf-8")
     assert Settings(_env_file=env).secrets_dir == tmp_path / "data" / "secrets"
+
+
+def test_playwright_browsers_path_defaults_under_data_dir(tmp_path, monkeypatch):
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    s = Settings(_env_file=None, BSCODE_DATA_DIR=str(tmp_path))
+    assert s.playwright_browsers_path == tmp_path / "ms-playwright"
+
+
+def test_playwright_browsers_path_blank_and_override(tmp_path, monkeypatch):
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "  ")
+    assert Settings(_env_file=None, BSCODE_DATA_DIR=str(tmp_path)).playwright_browsers_path == (
+        tmp_path / "ms-playwright"
+    )
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "pw"))
+    assert Settings(_env_file=None).playwright_browsers_path == tmp_path / "pw"

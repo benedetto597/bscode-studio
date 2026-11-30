@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import tempfile
 from pathlib import Path
 
@@ -12,9 +13,24 @@ from bscode_studio.brand import Brand
 WIDTH, HEIGHT = 1080, 1920
 
 
-def render_thumbnail(title: str, frame: Path, out: Path, brand: Brand, brand_dir: Path) -> Path:
+def apply_browsers_path(browsers_path: Path | None) -> None:
+    """Point Playwright at our browsers dir unless the user already set the env var."""
+    if browsers_path is not None and not os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip():
+        os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
+
+
+def render_thumbnail(
+    title: str,
+    frame: Path,
+    out: Path,
+    brand: Brand,
+    brand_dir: Path,
+    *,
+    browsers_path: Path | None = None,
+) -> Path:
     from playwright.sync_api import sync_playwright  # lazy: heavy import, browser-only path
 
+    apply_browsers_path(browsers_path)
     brand_dir = Path(brand_dir)
     fonts = brand_dir / "fonts" / "Inter"
     env = Environment(

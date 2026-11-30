@@ -109,6 +109,20 @@ def run_checks(settings: Settings) -> list[Check]:
         )
     )
 
+    pw = settings.playwright_browsers_path
+    found = pw is not None and pw.is_dir() and any(pw.glob("chromium*"))
+    checks.append(
+        Check(
+            "playwright chromium",
+            found,
+            str(pw)
+            if found
+            else f"not found under {pw}: run `python -m playwright install chromium`"
+            " with PLAYWRIGHT_BROWSERS_PATH set to it",
+            required=False,
+        )
+    )
+
     checks.append(_binary("gh auth", ["gh", "auth", "status"]))
     if "claude" in settings.author_order:
         checks.append(_binary("claude binary", [settings.claude_bin, "--version"]))
