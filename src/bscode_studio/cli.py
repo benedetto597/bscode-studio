@@ -37,7 +37,9 @@ draft_app = typer.Typer(help="Draft utilities.", no_args_is_help=True)
 auth_app = typer.Typer(help="Platform authorization.", no_args_is_help=True)
 app.add_typer(idea_app, name="idea")
 app.add_typer(draft_app, name="draft")
+examples_app = typer.Typer(help="Public examples repo.", no_args_is_help=True)
 app.add_typer(auth_app, name="auth")
+app.add_typer(examples_app, name="examples")
 
 PUBLISHER_TICK_SECONDS = 60
 
@@ -242,6 +244,23 @@ def auth_youtube() -> None:
     except AuthMissing as exc:
         raise _fail(str(exc)) from exc
     typer.echo("YouTube authorized.")
+
+
+@examples_app.command("sync")
+def examples_sync() -> None:
+    """Sync repo metadata and the index README of the examples repo."""
+    from bscode_studio.examples.repo import ExamplePublishError
+
+    svc = build_services(get_settings())
+    try:
+        svc.examples.ensure()
+        sha = svc.examples.sync_index()
+    except ExamplePublishError as exc:
+        raise _fail(str(exc)) from exc
+    if sha is None:
+        typer.echo("index already up to date")
+    else:
+        typer.echo(f"https://github.com/{get_settings().examples_repo}/commit/{sha}")
 
 
 @app.command()

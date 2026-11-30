@@ -118,3 +118,22 @@ def test_handle_has_a_single_source(monkeypatch):
     get_settings.cache_clear()
     svc = cli.build_services(get_settings())
     assert svc.settings.handle == svc.brand.handle == cli._load_brand().handle
+
+
+def test_examples_sync_command(monkeypatch):
+    calls = []
+
+    class FakeExamples:
+        def ensure(self):
+            calls.append("ensure")
+
+        def sync_index(self):
+            calls.append("sync")
+            return "abc123"
+
+    svc = types.SimpleNamespace(examples=FakeExamples())
+    monkeypatch.setattr(cli, "build_services", lambda s: svc)
+    res = runner.invoke(cli.app, ["examples", "sync"])
+    assert res.exit_code == 0, res.output
+    assert calls == ["ensure", "sync"]
+    assert "abc123" in res.output
