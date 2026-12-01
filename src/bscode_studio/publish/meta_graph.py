@@ -1,0 +1,109 @@
+"""Thin Graph API client for Instagram/Facebook publishing with error mapping.
+
+The token travels only in the ``Authorization`` header; error messages never carry it
+or URLs with query strings.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+
+from bscode_studio.publish.base import PublishError
+
+GRAPH_HOST = "https://graph.facebook.com"
+AUTH_CODE = 190
+RETRYABLE_CODES = frozenset({1, 2, 4, 17, 32, 341, 368, 613})
+CHUNK = 1024 * 1024
+AUTH_MESSAGE = "Reconecta Meta en el panel (token inválido o revocado)"
+
+
+class MetaAuthError(PublishError):
+    """Token invalid or revoked; a human must reconnect Meta."""
+
+    def __init__(self, message: str = AUTH_MESSAGE) -> None:
+        super().__init__(message, retryable=False)
+
+
+def _read_chunks(file: Path, offset: int) -> Iterator[bytes]:
+    with file.open("rb") as fh:
+        fh.seek(offset)
+        while chunk := fh.read(CHUNK):
+            yield chunk
+
+
+class GraphClient:
+    def __init__(
+        self,
+        version: str,
+        token: str,
+        http: httpx.Client | None = None,
+        timeout: float = 60,
+    ) -> None:
+        self._base = f"{GRAPH_HOST}/{version}"
+        self._token = token
+        self._http = http or httpx.Client(timeout=timeout)
+        self._timeout = timeout
+
+    def get(self, path: str, **params: object) -> dict:
+        return self._request("GET", f"{self._base}/{path.lstrip('/')}", params=params or None)
+
+    def post(self, path: str, data: dict | None = None, params: dict | None = None) -> dict:
+        return self._request(
+            "POST", f"{self._base}/{path.lstrip('/')}", data=data, params=params or None
+        )
+
+    def rupload(
+        self,
+        url: str,
+        file: Path,
+        offset: int = 0,
+        extra_headers: dict | None = None,
+    ) -> dict:
+        headers = {
+            "Authorization": f"OAuth {self._token}",
+            "offset": str(offset),
+            "file_size": str(file.stat().st_size),
+            **(extra_headers or {}),
+        }
+        return self._request("POST", url, headers=headers, content=_read_chunks(file, offset))
+
+    def _request(self, method: str, url: str, **kwargs: object) -> dict:
+        headers = kwargs.pop("headers", None) or {"Authorization": f"Bearer {self._token}"}
+        try:
+            resp = self._http.request(method, url, headers=headers, timeout=self._timeout, **kwargs)
+        except httpx.TransportError as exc:
+            # Type name only: exception text may embed the request URL.
+            raise PublishError(
+                f"Error de red hablando con Meta ({type(exc).__name__})", retryable=True
+            ) from None
+        return self._parse(resp)
+
+    def _parse(self, resp: httpx.Response) -> dict:
+        try:
+            body = resp.json()
+        except ValueError:
+            body = None
+        error = body.get("error") if isinstance(body, dict) else None
+        if isinstance(error, dict):
+            raise self._graph_error(error, resp.status_code)
+        if resp.status_code == 429 or resp.status_code >= 500:
+            raise PublishError(f"Meta respondió HTTP {resp.status_code}", retryable=True)
+        if resp.status_code >= 400:
+            raise PublishError(f"Meta respondió HTTP {resp.status_code}", retryable=False)
+        return body if isinstance(body, dict) else {}
+
+    def _graph_error(self, error: dict, status: int) -> PublishError:
+        code = error.get("code")
+        if code == AUTH_CODE:
+            return MetaAuthError()
+        message = str(error.get("message") or "error desconocido").replace(self._token, "***")
+        retryable = (
+            code in RETRYABLE_CODES
+            or bool(error.get("is_transient"))
+            or status == 429
+            or status >= 500
+        )
+        return PublishError(f"Meta (código {code}): {message}", retryable=retryable)
