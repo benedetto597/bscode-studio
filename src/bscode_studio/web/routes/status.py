@@ -109,6 +109,8 @@ def status_page(request: Request):
         request,
         "status.html",
         nav="status",
+        meta_connected=meta is not None and meta.revoked_at is None,
+        meta_revoked=meta is not None and meta.revoked_at is not None,
         meta_page=meta.page_name if meta else None,
         meta_ig=meta.ig_username if meta else None,
         checks=checks,

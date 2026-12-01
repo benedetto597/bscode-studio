@@ -104,17 +104,18 @@ def _meta_client_factory(settings: Settings):
             raise PublishError(
                 "Meta no conectado: usa Conectar Meta en el panel", retryable=False
             ) from exc
+        if token.revoked_at is not None:
+            raise PublishError("Meta desconectado: reconecta Meta en el panel", retryable=False)
         return GraphClient(settings.meta_graph_version, token.page_token), token
 
     return factory
 
 
-def _meta_connected(settings: Settings) -> bool:
+def _meta_token_or_none(settings: Settings):
     try:
-        load_meta_token(settings.secrets_dir)
+        return load_meta_token(settings.secrets_dir)
     except AuthMissing:
-        return False
-    return True
+        return None
 
 
 def _meta_publisher(settings: Settings, platform: Platform) -> Publisher:
@@ -123,9 +124,27 @@ def _meta_publisher(settings: Settings, platform: Platform) -> Publisher:
         if platform is Platform.instagram
         else ("ENABLE_FACEBOOK", "Facebook", FacebookReelsPublisher)
     )
-    if _meta_connected(settings):
+    token = _meta_token_or_none(settings)
+    if token is None:
+        log.warning(
+            "%s: %s=true pero Meta no está conectado; se usa el paquete manual", label, flag
+        )
+    elif token.revoked_at is not None:
+        log.warning(
+            "%s: %s=true pero el token de Meta está revocado (reconecta en el panel); "
+            "se usa el paquete manual",
+            label,
+            flag,
+        )
+    elif platform is Platform.instagram and not token.ig_user_id:
+        log.warning(
+            "%s: %s=true pero Instagram Business no está vinculado a la Página; "
+            "se usa el paquete manual",
+            label,
+            flag,
+        )
+    else:
         return cls(_meta_client_factory(settings))
-    log.warning("%s: %s=true pero Meta no está conectado; se usa el paquete manual", label, flag)
     return ManualPublisher(platform)
 
 

@@ -215,3 +215,44 @@ def test_meta_client_factory_loads_token_per_call_and_maps_missing(monkeypatch):
     _write_meta_token(settings)  # connecting later needs no restart for the factory
     client, token = factory()
     assert token.page_name == "BSCode" and client is not None
+
+
+def test_meta_revoked_token_falls_back_to_manual_with_warning(monkeypatch, caplog):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+    from bscode_studio.publish.meta_auth import mark_meta_revoked
+
+    monkeypatch.setenv("ENABLE_INSTAGRAM", "true")
+    monkeypatch.setenv("ENABLE_FACEBOOK", "true")
+    get_settings.cache_clear()
+    settings = get_settings()
+    _write_meta_token(settings)
+    mark_meta_revoked(settings.secrets_dir)
+    with caplog.at_level(logging.WARNING):
+        svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.instagram], ManualPublisher)
+    assert isinstance(svc.publishers[Platform.facebook], ManualPublisher)
+    assert "reconecta" in caplog.text
+
+
+def test_meta_instagram_without_ig_account_falls_back_but_facebook_stays_api(monkeypatch, caplog):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.facebook import FacebookReelsPublisher
+    from bscode_studio.publish.manual import ManualPublisher
+    from bscode_studio.publish.meta_auth import TOKEN_FILE
+    from bscode_studio.publish.token_store import save_json_atomic
+
+    monkeypatch.setenv("ENABLE_INSTAGRAM", "true")
+    monkeypatch.setenv("ENABLE_FACEBOOK", "true")
+    get_settings.cache_clear()
+    settings = get_settings()
+    settings.secrets_dir.mkdir(parents=True, exist_ok=True)
+    save_json_atomic(
+        settings.secrets_dir / TOKEN_FILE,
+        {"page_id": "1", "page_name": "BSCode", "page_token": "T", "ig_user_id": None},
+    )
+    with caplog.at_level(logging.WARNING):
+        svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.instagram], ManualPublisher)
+    assert isinstance(svc.publishers[Platform.facebook], FacebookReelsPublisher)
+    assert "Instagram Business" in caplog.text

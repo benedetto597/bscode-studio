@@ -37,8 +37,10 @@
 
 <section class="group">
   <h2>Meta</h2>
-  {% if meta_page %}
+  {% if meta_connected %}
   <p id="meta-status">Meta: conectado ({{ meta_page }}{% if meta_ig %} · @{{ meta_ig }}{% endif %})</p>
+  {% elif meta_revoked %}
+  <p id="meta-status">Meta: desconectado — reconecta</p>
   {% else %}
   <p id="meta-status">Meta: no conectado</p>
   {% endif %}

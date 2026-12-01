@@ -47,6 +47,12 @@ class InstagramReelsPublisher:
 
     def submit(self, ctx: PublishContext) -> PublishResult:
         client, token = self._factory()
+        try:
+            return self._submit(client, token, ctx)
+        finally:
+            client.close()
+
+    def _submit(self, client: GraphClient, token: MetaToken, ctx: PublishContext) -> PublishResult:
         ig = token.ig_user_id
         if not ig:
             raise PublishError("No hay cuenta de Instagram conectada", retryable=False)
@@ -66,7 +72,16 @@ class InstagramReelsPublisher:
         # Exactly one POST: GraphClient never auto-retries.
         media = client.post(f"{ig}/media_publish", data={"creation_id": container})
         media_id = str(media["id"])
-        info = client.get(media_id, fields="permalink")
+        try:
+            info = client.get(media_id, fields="permalink")
+        except PublishError:
+            # The Reel is live: a failed permalink lookup must never make this retryable.
+            return PublishResult(
+                status=PubStatus.published,
+                external_id=media_id,
+                url=None,
+                warnings=["Instagram: publicado, pero no se pudo obtener el enlace"],
+            )
         return PublishResult(
             status=PubStatus.published, external_id=media_id, url=info.get("permalink")
         )
@@ -152,6 +167,8 @@ class InstagramReelsPublisher:
             if exc.retryable:
                 raise
             raise PublishError(str(exc), retryable=True) from exc
+        finally:
+            client.close()
         return PublishResult(
             status=PubStatus.published, external_id=external_id, url=info.get("permalink")
         )

@@ -29,6 +29,10 @@ READY = st("ready", "complete", "complete", "complete")
 
 class FakeGraph:
     version = "v23.0"
+    closed = False
+
+    def close(self):
+        self.closed = True
 
     def __init__(self, statuses=(READY,), on_post=None):
         self.calls: list[tuple] = []
@@ -329,3 +333,22 @@ def test_resume_fbf_ready_but_finish_not_registered_sends_finish(tmp_path):
     res = pub.submit(ctx(tmp_path, resume_id="fbf:V1"))
     assert res.status is PubStatus.published
     assert g.kinds().count("post:finish") == 1
+
+
+def test_client_is_closed_after_submit_and_check(tmp_path):
+    g = FakeGraph()
+    pub, _ = make(g)
+    pub.submit(ctx(tmp_path))
+    assert g.closed
+    g2 = FakeGraph()
+    pub2, _ = make(g2)
+    pub2.check("V1")
+    assert g2.closed
+
+
+def test_client_is_closed_when_submit_raises(tmp_path):
+    g = FakeGraph(statuses=[st("error")])
+    pub, _ = make(g)
+    with pytest.raises(PublishError):
+        pub.submit(ctx(tmp_path, resume_id="fbv:V1"))
+    assert g.closed

@@ -442,3 +442,20 @@ def test_reschedule_failed_row_with_resumable_id_keeps_the_id(ready):
         assert _naive(row.next_attempt_at) == _naive(later)
     publisher_tick(svc, later)
     assert ig.resume_ids == ["igc:K"]
+
+
+def test_auth_error_marks_meta_token_revoked_without_leaking(ready, caplog):
+    from bscode_studio.publish.meta_auth import MetaToken, load_meta_token, save_meta_token
+    from bscode_studio.publish.meta_graph import MetaAuthError
+
+    svc, draft_id, ig, _ = ready
+    secrets = svc.settings.secrets_dir
+    save_meta_token(secrets, MetaToken("1", "BSCode", "page-tok-SECRET", "2", "bscode.dev", None))
+    ig.script = [MetaAuthError()]
+    approve(svc, draft_id, Platform.instagram, WHEN)
+    publisher_tick(svc, WHEN)
+    tok = load_meta_token(secrets)
+    assert tok.revoked_at is not None
+    assert tok.page_token == "page-tok-SECRET" and tok.ig_username == "bscode.dev"
+    assert "page-tok-SECRET" not in caplog.text
+    assert _pub(svc, draft_id, Platform.instagram).status == PubStatus.failed

@@ -104,6 +104,12 @@ class FacebookReelsPublisher:
 
     def submit(self, ctx: PublishContext) -> PublishResult:
         client, token = self._factory()
+        try:
+            return self._submit(client, token, ctx)
+        finally:
+            client.close()
+
+    def _submit(self, client: GraphClient, token: MetaToken, ctx: PublishContext) -> PublishResult:
         page = token.page_id
         resume = ctx.resume_id or ""
         if resume.startswith(FINISH_PREFIX):
@@ -209,6 +215,8 @@ class FacebookReelsPublisher:
             if exc.retryable:
                 raise
             raise PublishError(str(exc), retryable=True) from exc
+        finally:
+            client.close()
         return PublishResult(
             status=PubStatus.published,
             external_id=external_id,

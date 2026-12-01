@@ -14,6 +14,10 @@ TOKEN = MetaToken("P1", "BSCode", "tok", "IG1", "bscode.dev", None)
 
 class FakeGraph:
     version = "v23.0"
+    closed = False
+
+    def close(self):
+        self.closed = True
 
     def __init__(self, statuses=("FINISHED",), fail_get=None):
         self.calls: list[tuple] = []
@@ -311,3 +315,26 @@ def test_caption_omitted_when_none(tmp_path):
     c.caption_text = None
     pub.submit(c)
     assert "caption" not in g.calls[0][2]
+
+
+def test_permalink_failure_after_publish_still_returns_published(tmp_path):
+    g = FakeGraph(fail_get=PublishError("boom", retryable=True))
+    pub, _ = make(g)
+    res = pub.submit(ctx(tmp_path))
+    assert res.status is PubStatus.published
+    assert res.external_id == "M1" and res.url is None
+    assert res.warnings
+
+
+def test_client_is_closed_after_submit_check_and_on_error(tmp_path):
+    g = FakeGraph()
+    pub, _ = make(g)
+    pub.submit(ctx(tmp_path))
+    assert g.closed
+    g2 = FakeGraph()
+    make(g2)[0].check("M1")
+    assert g2.closed
+    g3 = FakeGraph(statuses=["ERROR"])
+    with pytest.raises(PublishError):
+        make(g3)[0].submit(ctx(tmp_path))
+    assert g3.closed

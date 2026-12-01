@@ -40,6 +40,7 @@ class MetaToken:
     ig_user_id: str | None
     ig_username: str | None
     user_token_expires_at: datetime | None
+    revoked_at: datetime | None = None  # set when Meta answered 190 (token invalid/revoked)
 
 
 def auth_url(settings: Settings, state: str) -> str:
@@ -153,6 +154,16 @@ def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
     )
 
 
+def mark_meta_revoked(secrets_dir: Path, now: datetime | None = None) -> None:
+    """Record that Meta rejected the stored token (error 190). Keeps the other fields."""
+    path = secrets_dir / TOKEN_FILE
+    data = load_json(path)
+    if not data:
+        return
+    data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
+    save_json_atomic(path, data)
+
+
 def load_meta_token(secrets_dir: Path) -> MetaToken:
     missing = AuthMissing("Meta no está conectado: pulsa «Conectar Meta» en la página Estado")
     data = load_json(secrets_dir / TOKEN_FILE)
@@ -175,7 +186,18 @@ def load_meta_token(secrets_dir: Path) -> MetaToken:
         ig_user_id=data.get("ig_user_id"),
         ig_username=data.get("ig_username"),
         user_token_expires_at=expires,
+        revoked_at=_parse_dt(data.get("revoked_at")),
     )
+
+
+def _parse_dt(raw: object) -> datetime | None:
+    if not raw:
+        return None
+    try:
+        value = datetime.fromisoformat(str(raw))
+    except ValueError:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 class StateStore:

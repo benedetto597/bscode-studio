@@ -46,6 +46,8 @@ from bscode_studio.publish.base import (
     PublishResult,
     youtube_too_close,
 )
+from bscode_studio.publish.meta_auth import mark_meta_revoked
+from bscode_studio.publish.meta_graph import MetaAuthError
 from bscode_studio.storyboard.schema import PlatformTextDraft
 
 log = logging.getLogger(__name__)
@@ -514,6 +516,8 @@ def _settle(svc: Services, pub_id: str, call, now: datetime, token: int) -> None
     try:
         result = call()
     except PublishError as exc:
+        if isinstance(exc, MetaAuthError):
+            _record_meta_revoked(svc)
         if exc.clear_resume:  # the stored resume id is dead: drop it, a retry starts fresh
             _fail(svc, pub_id, str(exc), False, now, clear_external=True, token=token)
         else:
@@ -530,6 +534,14 @@ def _settle(svc: Services, pub_id: str, call, now: datetime, token: int) -> None
         )
         return
     apply_result(svc, pub_id, result, now, token=token)
+
+
+def _record_meta_revoked(svc: Services) -> None:
+    """Persist that Meta rejected the token so the panel/doctor stop saying "conectado"."""
+    try:
+        mark_meta_revoked(svc.settings.secrets_dir)
+    except OSError:
+        log.warning("Meta: no se pudo marcar el token como revocado")  # never log the token
 
 
 def apply_result(

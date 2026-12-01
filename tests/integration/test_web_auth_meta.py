@@ -195,3 +195,18 @@ def test_status_page_connected_hides_token(make_client):
     r = client.get("/status")
     assert "Meta: conectado (BSCode · @bscode.dev)" in r.text
     assert "page-tok" not in r.text
+
+
+def test_status_page_revoked_shows_reconnect(make_client):
+    from bscode_studio.publish.meta_auth import mark_meta_revoked
+
+    svc, client = make_client()
+    svc.settings.secrets_dir.mkdir(parents=True, exist_ok=True)
+    save_meta_token(
+        svc.settings.secrets_dir,
+        MetaToken("42", "BSCode", "page-tok", "17841", "bscode.dev", None),
+    )
+    mark_meta_revoked(svc.settings.secrets_dir)
+    r = client.get("/status")
+    assert "Meta: desconectado — reconecta" in r.text
+    assert "Meta: conectado" not in r.text and "page-tok" not in r.text

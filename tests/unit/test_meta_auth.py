@@ -187,3 +187,29 @@ def test_state_store_single_use_and_ttl():
     s3 = store.issue()
     now[0] += 599
     assert store.consume(s3) is True
+
+
+def test_revoked_at_roundtrip_and_fresh_connect_clears_it(tmp_path):
+    from datetime import UTC, datetime
+
+    from bscode_studio.publish.meta_auth import mark_meta_revoked
+    from bscode_studio.publish.token_store import load_json
+
+    tok = MetaToken("1", "BSCode", "page-tok", "2", "bscode.dev", None)
+    save_meta_token(tmp_path, tok)
+    assert load_meta_token(tmp_path).revoked_at is None
+    now = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
+    mark_meta_revoked(tmp_path, now)
+    loaded = load_meta_token(tmp_path)
+    assert loaded.revoked_at == now
+    assert loaded.page_token == "page-tok" and loaded.ig_username == "bscode.dev"
+    save_meta_token(tmp_path, tok)  # reconnect writes a fresh file
+    assert "revoked_at" not in load_json(tmp_path / "meta_token.json")
+    assert load_meta_token(tmp_path).revoked_at is None
+
+
+def test_mark_meta_revoked_without_token_file_is_a_noop(tmp_path):
+    from bscode_studio.publish.meta_auth import mark_meta_revoked
+
+    mark_meta_revoked(tmp_path)
+    assert not (tmp_path / "meta_token.json").exists()

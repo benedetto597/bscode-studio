@@ -45,8 +45,20 @@ class GraphClient:
         self.version = version
         self._base = f"{GRAPH_HOST}/{version}"
         self._token = token
+        self._owns_http = http is None
         self._http = http or httpx.Client(timeout=timeout)
         self._timeout = timeout
+
+    def close(self) -> None:
+        """Close the underlying client when this GraphClient created it (idempotent)."""
+        if self._owns_http:
+            self._http.close()
+
+    def __enter__(self) -> GraphClient:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     def get(self, path: str, **params: object) -> dict:
         return self._request("GET", f"{self._base}/{path.lstrip('/')}", params=params or None)

@@ -114,7 +114,14 @@ def run_checks(settings: Settings) -> list[Check]:
     try:
         mt = load_meta_token(settings.secrets_dir)
         detail = f"{mt.page_name} · @{mt.ig_username}" if mt.ig_username else mt.page_name
-        checks.append(Check("Meta", True, detail, meta_required))
+        if mt.revoked_at is not None:
+            checks.append(Check("Meta", False, "desconectado — reconecta", meta_required))
+        elif settings.enable_instagram and not mt.ig_user_id:
+            checks.append(
+                Check("Meta", False, "Instagram Business no vinculado a la Página", meta_required)
+            )
+        else:
+            checks.append(Check("Meta", True, detail, meta_required))
     except AuthMissing:
         checks.append(
             Check("Meta", False, "no conectado: usa Conectar Meta en el panel", meta_required)

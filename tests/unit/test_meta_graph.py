@@ -207,3 +207,19 @@ def test_post_never_auto_retries(client):
     with pytest.raises(PublishError):
         client.post("1/media_publish", data={"creation_id": "C"})
     assert route.call_count == 1
+
+
+def test_close_closes_only_an_owned_http_client():
+    owned = GraphClient("v23.0", TOKEN)
+    owned.close()
+    assert owned._http.is_closed
+    with httpx.Client() as http:
+        shared = GraphClient("v23.0", TOKEN, http=http)
+        shared.close()
+        assert not http.is_closed
+
+
+def test_context_manager_closes_owned_client():
+    with GraphClient("v23.0", TOKEN) as gc:
+        http = gc._http
+    assert http.is_closed

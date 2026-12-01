@@ -146,3 +146,33 @@ def test_meta_check_connected_shows_page_and_ig_without_token(monkeypatch, tmp_p
     c = _meta_check(Settings(_env_file=None, secrets_dir=sec, enable_instagram=True))
     assert c.ok and c.required
     assert c.detail == "BSCode · @bscode.dev" and "SECRET" not in c.detail
+
+
+def _meta_file(sec, **extra):
+    from bscode_studio.publish.meta_auth import TOKEN_FILE
+    from bscode_studio.publish.token_store import save_json_atomic
+
+    sec.mkdir(exist_ok=True)
+    save_json_atomic(
+        sec / TOKEN_FILE,
+        {"page_id": "1", "page_name": "BSCode", "page_token": "T", "ig_user_id": "2", **extra},
+    )
+
+
+def test_meta_check_revoked_shows_reconnect(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    sec = tmp_path / "s"
+    _meta_file(sec, revoked_at="2026-11-30T12:00:00+00:00")
+    c = _meta_check(Settings(_env_file=None, secrets_dir=sec, enable_instagram=True))
+    assert not c.ok and c.required and "desconectado — reconecta" in c.detail
+
+
+def test_meta_check_instagram_not_linked_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    sec = tmp_path / "s"
+    _meta_file(sec, ig_user_id=None)
+    c = _meta_check(Settings(_env_file=None, secrets_dir=sec, enable_instagram=True))
+    assert not c.ok and c.required
+    assert "Instagram Business no vinculado a la Página" in c.detail
+    ok = _meta_check(Settings(_env_file=None, secrets_dir=sec, enable_facebook=True))
+    assert ok.ok
