@@ -62,9 +62,14 @@ Rulings taken during execution:
 - R7 (parked): `mark_meta_revoked` can mark a just-reconnected token as revoked in a rare race. Effect: a false "desconectado"; reconnecting fixes it. Fix later with a compare-and-set under a lock.
 - Task 6's re-review was skipped because each fix has its own test.
 
-Pending, needs Edgar:
-- Task 4: connect Meta and spike the endpoints without publishing.
-- Task 9: real Reel on IG and FB.
+Tasks 4 and 9 are done.
+- Task 4 (2026-12-01): Meta connected and the endpoint spike run without publishing (docs/spikes/2026-12-01-meta-graph.md). The spike found that `rupload` needed `Content-Length`, fixed in fc0b19c.
+- Task 9 (2026-12-01): "¿Cómo decide un programa qué hacer primero?" went out once on each platform:
+  - Facebook: https://www.facebook.com/reel/2276690682908859/
+  - Instagram: https://www.instagram.com/reel/Dga2gg7xOFt/
+- The first Instagram attempt failed on the pre-fix code. Its orphan container id was cleared by hand with Edgar's approval (studio.db backed up first), and the retry published.
+
+Follow-up: an `igc:` container stuck in `IN_PROGRESS` without bytes should be treated as dead and recreated, rather than waited on.
 
 To verify in the spike:
 - Graph version v23.0.
