@@ -46,7 +46,8 @@ Branch `feat/meta-publishers`, worktree `../bscode-studio-meta`; the live panel 
 - Tasks 1–2 done: 3e565da, 755410e.
 - Task 3 done: Meta OAuth `/auth/meta/start|callback`, 53d4455 and d3e6eee.
 - Task 5 done and reviewed: c87f2a8 resumable protocol, 87cdb46 InstagramReelsPublisher, 9a66ff5 resume safety (igc:/igp: checkpoints, PUBLISHED/EXPIRED handling).
-- Next step: Task 6 (Facebook), then 7, 8, full suite, CI, fast-forward to main.
+- Task 6 done and reviewed: 6e9c1b2 FacebookReelsPublisher and 41fbbd4 resume decisions (fbv:/fbf: checkpoints; done is checked before dead).
+- Next step: Task 7 (pipeline: loop-scheduled + resume + clear_resume), then Task 8, the full suite, CI and a fast-forward to main.
 - Tasks 4 and 9 need Edgar: connect Meta and run the real test.
 
 ## Exact next step
