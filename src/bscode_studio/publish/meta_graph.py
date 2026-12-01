@@ -42,6 +42,7 @@ class GraphClient:
         http: httpx.Client | None = None,
         timeout: float = 60,
     ) -> None:
+        self.version = version
         self._base = f"{GRAPH_HOST}/{version}"
         self._token = token
         self._http = http or httpx.Client(timeout=timeout)
