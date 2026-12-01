@@ -45,8 +45,8 @@ Branch `feat/meta-publishers`, worktree `../bscode-studio-meta`; the live panel 
 
 - Tasks 1–2 done: 3e565da, 755410e.
 - Task 3 done: Meta OAuth `/auth/meta/start|callback`, 53d4455 and d3e6eee.
-- Task 5 implemented (paused): c87f2a8 resumable publisher protocol (R1) and 87cdb46 InstagramReelsPublisher. Unit suite 426 passed; the task review is NOT done yet.
-- Next step: review Task 5 (implementer notes: a public `GraphClient.version`; `check()` spots a missing media id by matching the error text). Then Task 6 (Facebook), Task 7 (pipeline: loop-scheduled + resume), Task 8 (wiring/doctor/docs), the full suite, CI, and a fast-forward merge to main.
+- Task 5 done and reviewed: c87f2a8 resumable protocol, 87cdb46 InstagramReelsPublisher, 9a66ff5 resume safety (igc:/igp: checkpoints, PUBLISHED/EXPIRED handling).
+- Next step: Task 6 (Facebook), then 7, 8, full suite, CI, fast-forward to main.
 - Tasks 4 and 9 need Edgar: connect Meta and run the real test.
 
 ## Exact next step
