@@ -137,3 +137,81 @@ def test_examples_sync_command(monkeypatch):
     assert res.exit_code == 0, res.output
     assert calls == ["ensure", "sync"]
     assert "abc123" in res.output
+
+
+# --- Meta publishers wiring ------------------------------------------------------------
+
+
+def _write_meta_token(settings) -> None:
+    from bscode_studio.publish.meta_auth import TOKEN_FILE
+    from bscode_studio.publish.token_store import save_json_atomic
+
+    settings.secrets_dir.mkdir(parents=True, exist_ok=True)
+    save_json_atomic(
+        settings.secrets_dir / TOKEN_FILE,
+        {
+            "page_id": "1",
+            "page_name": "BSCode",
+            "page_token": "fake-page-token",
+            "ig_user_id": "2",
+            "ig_username": "bscode.dev",
+        },
+    )
+
+
+def test_meta_flags_off_keep_manual(monkeypatch):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+
+    get_settings.cache_clear()
+    settings = get_settings()
+    _write_meta_token(settings)
+    svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.instagram], ManualPublisher)
+    assert isinstance(svc.publishers[Platform.facebook], ManualPublisher)
+
+
+def test_meta_flags_on_with_token_use_api_publishers(monkeypatch):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.facebook import FacebookReelsPublisher
+    from bscode_studio.publish.instagram import InstagramReelsPublisher
+
+    monkeypatch.setenv("ENABLE_INSTAGRAM", "true")
+    monkeypatch.setenv("ENABLE_FACEBOOK", "true")
+    get_settings.cache_clear()
+    settings = get_settings()
+    _write_meta_token(settings)
+    svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.instagram], InstagramReelsPublisher)
+    assert isinstance(svc.publishers[Platform.facebook], FacebookReelsPublisher)
+
+
+def test_meta_flags_on_without_token_fall_back_with_warning(monkeypatch, caplog):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+
+    monkeypatch.setenv("ENABLE_INSTAGRAM", "true")
+    monkeypatch.setenv("ENABLE_FACEBOOK", "true")
+    get_settings.cache_clear()
+    with caplog.at_level(logging.WARNING):
+        svc = cli.build_services(get_settings())
+    assert isinstance(svc.publishers[Platform.instagram], ManualPublisher)
+    assert isinstance(svc.publishers[Platform.facebook], ManualPublisher)
+    text = caplog.text
+    assert "Instagram: ENABLE_INSTAGRAM=true pero Meta no está conectado" in text
+    assert "Facebook: ENABLE_FACEBOOK=true pero Meta no está conectado" in text
+
+
+def test_meta_client_factory_loads_token_per_call_and_maps_missing(monkeypatch):
+    from bscode_studio.publish.base import PublishError
+
+    get_settings.cache_clear()
+    settings = get_settings()
+    factory = cli._meta_client_factory(settings)
+    with pytest.raises(PublishError) as exc:
+        factory()
+    assert exc.value.retryable is False
+    assert "Meta no conectado" in str(exc.value)
+    _write_meta_token(settings)  # connecting later needs no restart for the factory
+    client, token = factory()
+    assert token.page_name == "BSCode" and client is not None

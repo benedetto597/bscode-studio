@@ -107,3 +107,42 @@ def test_playwright_chromium_check(tmp_path, monkeypatch):
     (tmp_path / "ms-playwright" / "chromium-1234").mkdir(parents=True)
     found = next(c for c in doctor.run_checks(s) if c.name == "playwright chromium")
     assert found.ok
+
+
+def _meta_check(settings):
+    return {c.name: c for c in doctor.run_checks(settings)}["Meta"]
+
+
+def test_meta_check_not_connected(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    c = _meta_check(Settings(_env_file=None, secrets_dir=tmp_path / "s"))
+    assert not c.ok and not c.required and "no conectado" in c.detail
+
+
+def test_meta_check_required_when_flag_on(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    s = Settings(_env_file=None, secrets_dir=tmp_path / "s", enable_facebook=True)
+    c = _meta_check(s)
+    assert not c.ok and c.required
+
+
+def test_meta_check_connected_shows_page_and_ig_without_token(monkeypatch, tmp_path):
+    from bscode_studio.publish.meta_auth import TOKEN_FILE
+    from bscode_studio.publish.token_store import save_json_atomic
+
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    sec = tmp_path / "s"
+    sec.mkdir()
+    save_json_atomic(
+        sec / TOKEN_FILE,
+        {
+            "page_id": "1",
+            "page_name": "BSCode",
+            "page_token": "SECRET-TOKEN",
+            "ig_user_id": "2",
+            "ig_username": "bscode.dev",
+        },
+    )
+    c = _meta_check(Settings(_env_file=None, secrets_dir=sec, enable_instagram=True))
+    assert c.ok and c.required
+    assert c.detail == "BSCode · @bscode.dev" and "SECRET" not in c.detail

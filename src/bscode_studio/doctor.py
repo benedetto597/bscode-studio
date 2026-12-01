@@ -10,7 +10,8 @@ from pathlib import Path
 
 from bscode_studio.brand import DEFAULT_BRAND_DIR
 from bscode_studio.config import Settings
-from bscode_studio.publish.youtube_auth import TOKEN_FILE
+from bscode_studio.publish.meta_auth import load_meta_token
+from bscode_studio.publish.youtube_auth import TOKEN_FILE, AuthMissing
 from bscode_studio.voice.clean import FFmpegError, _resolve
 
 GB = 1024**3
@@ -108,6 +109,16 @@ def run_checks(settings: Settings) -> list[Check]:
             required=False,
         )
     )
+
+    meta_required = settings.enable_instagram or settings.enable_facebook
+    try:
+        mt = load_meta_token(settings.secrets_dir)
+        detail = f"{mt.page_name} · @{mt.ig_username}" if mt.ig_username else mt.page_name
+        checks.append(Check("Meta", True, detail, meta_required))
+    except AuthMissing:
+        checks.append(
+            Check("Meta", False, "no conectado: usa Conectar Meta en el panel", meta_required)
+        )
 
     pw = settings.playwright_browsers_path
     found = pw is not None and pw.is_dir() and any(pw.glob("chromium*"))

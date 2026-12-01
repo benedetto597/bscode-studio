@@ -25,8 +25,12 @@ from bscode_studio.examples.repo import ExamplesRepo
 from bscode_studio.ideas.radar import RadarRepo
 from bscode_studio.logging_setup import setup_logging
 from bscode_studio.pipeline.services import Services
-from bscode_studio.publish.base import Publisher
+from bscode_studio.publish.base import Publisher, PublishError
+from bscode_studio.publish.facebook import FacebookReelsPublisher
+from bscode_studio.publish.instagram import InstagramReelsPublisher
 from bscode_studio.publish.manual import ManualPublisher
+from bscode_studio.publish.meta_auth import load_meta_token
+from bscode_studio.publish.meta_graph import GraphClient
 from bscode_studio.publish.youtube import YouTubePublisher
 from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service, run_youtube_auth
 from bscode_studio.thumbnail.render import render_thumbnail
@@ -90,6 +94,41 @@ def _build_author(settings: Settings, brand: Brand) -> Author:
     return ChainAuthor(authors)
 
 
+def _meta_client_factory(settings: Settings):
+    """Loads the Meta token on EACH call, so reconnecting from the panel needs no restart."""
+
+    def factory():
+        try:
+            token = load_meta_token(settings.secrets_dir)
+        except AuthMissing as exc:
+            raise PublishError(
+                "Meta no conectado: usa Conectar Meta en el panel", retryable=False
+            ) from exc
+        return GraphClient(settings.meta_graph_version, token.page_token), token
+
+    return factory
+
+
+def _meta_connected(settings: Settings) -> bool:
+    try:
+        load_meta_token(settings.secrets_dir)
+    except AuthMissing:
+        return False
+    return True
+
+
+def _meta_publisher(settings: Settings, platform: Platform) -> Publisher:
+    flag, label, cls = (
+        ("ENABLE_INSTAGRAM", "Instagram", InstagramReelsPublisher)
+        if platform is Platform.instagram
+        else ("ENABLE_FACEBOOK", "Facebook", FacebookReelsPublisher)
+    )
+    if _meta_connected(settings):
+        return cls(_meta_client_factory(settings))
+    log.warning("%s: %s=true pero Meta no está conectado; se usa el paquete manual", label, flag)
+    return ManualPublisher(platform)
+
+
 def build_services(settings: Settings) -> Services:
     sf = _session_factory(settings)
     brand = _load_brand()
@@ -102,6 +141,10 @@ def build_services(settings: Settings) -> Services:
             publishers[platform] = YouTubePublisher(
                 lambda: load_youtube_service(settings.secrets_dir)
             )
+        elif platform is Platform.instagram and settings.enable_instagram:
+            publishers[platform] = _meta_publisher(settings, platform)
+        elif platform is Platform.facebook and settings.enable_facebook:
+            publishers[platform] = _meta_publisher(settings, platform)
         else:
             publishers[platform] = ManualPublisher(platform)
     return Services(

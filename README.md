@@ -113,6 +113,18 @@ bscode-studio doctor              # checks ffmpeg, Manim, fonts, tokens, data di
 
 The panel task runs hidden (no console window) and is restarted up to 3 times, 1 minute apart, if it exits. `bscode-studio auth youtube` always asks for offline consent so Google returns a refresh token; if it does not, the command fails instead of saving a token that would expire in an hour.
 
+### Connect Instagram & Facebook (Meta)
+
+Instagram Reels and Facebook Reels publish through the Graph API from the Facebook Page `BSCode` and its linked Instagram professional account.
+
+1. In the Meta developer app (**Development mode** is enough; you must have a role on the app, e.g. admin) add the Facebook Login product and register the redirect URI. Strict mode: it must equal `META_REDIRECT_URI` byte for byte, e.g. `https://<host>.ts.net/auth/meta/callback`.
+2. Scopes requested: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
+3. Set in `.env`: `META_APP_ID`, `META_APP_SECRET` (only here, never committed), `META_REDIRECT_URI`, `META_PAGE_NAME` (default `BSCode`) or `META_PAGE_ID`, `META_GRAPH_VERSION`, and `ENABLE_INSTAGRAM=true` / `ENABLE_FACEBOOK=true`.
+4. From a device on your tailnet open `https://<host>.ts.net/auth/meta/start` (or press *Conectar Meta* in the panel) and approve. It works over the tailnet because the callback is a browser redirect: the browser that approves is on the tailnet, Meta never has to reach the panel.
+5. **Restart the panel after connecting Meta the first time**: with a token present at startup the Instagram/Facebook platforms switch from the manual kit to the API publisher; if the flag is on but Meta is not connected, startup logs a warning and keeps the manual kit. Reconnecting later (token refresh) needs no restart. `bscode-studio doctor` shows the connected page and `@username`.
+
+IG/FB posts are not scheduled natively: the publisher loop sends them at `scheduled_at`. Each stage (container created, publish requested) is checkpointed, so after a crash or restart the loop resumes the same container and never re-publishes an already published id.
+
 ## CLI reference
 
 | Command | Purpose |
