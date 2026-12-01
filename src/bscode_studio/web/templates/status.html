@@ -36,6 +36,16 @@
 </section>
 
 <section class="group">
+  <h2>Meta</h2>
+  {% if meta_page %}
+  <p id="meta-status">Meta: conectado ({{ meta_page }}{% if meta_ig %} · @{{ meta_ig }}{% endif %})</p>
+  {% else %}
+  <p id="meta-status">Meta: no conectado</p>
+  {% endif %}
+  <p><a href="/auth/meta/start">Conectar Meta</a></p>
+</section>
+
+<section class="group">
   <h2>Plataformas</h2>
   <ul class="checks">
     {% for name, mode in adapters %}

@@ -1,0 +1,206 @@
+"""Meta (Facebook/Instagram) OAuth: authorize URL, code exchange, token file, CSRF state.
+
+Meta's token endpoint takes ``client_secret`` and ``code`` as query params by design, so the
+request URL is a secret: it is never logged and transport errors are mapped to fixed messages.
+"""
+
+from __future__ import annotations
+
+import logging
+import secrets
+import threading
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlencode
+
+import httpx
+
+from bscode_studio.config import Settings
+from bscode_studio.publish.meta_graph import GRAPH_HOST, GraphClient
+from bscode_studio.publish.token_store import load_json, save_json_atomic
+from bscode_studio.publish.youtube_auth import AuthMissing
+
+# httpx logs every request URL at INFO; ours carry client_secret and the code.
+for _name in ("httpx", "httpcore"):
+    logging.getLogger(_name).setLevel(logging.WARNING)
+
+TOKEN_FILE = "meta_token.json"
+SCOPES = (
+    "instagram_basic,instagram_content_publish,pages_show_list,"
+    "pages_read_engagement,pages_manage_posts,business_management"
+)
+STATE_TTL_SECONDS = 600
+_NETWORK_MESSAGE = "No se pudo contactar con Meta; inténtalo de nuevo"
+
+
+@dataclass
+class MetaToken:
+    page_id: str
+    page_name: str
+    page_token: str
+    ig_user_id: str | None
+    ig_username: str | None
+    user_token_expires_at: datetime | None
+
+
+def auth_url(settings: Settings, state: str) -> str:
+    query = urlencode(
+        {
+            "client_id": settings.meta_app_id or "",
+            "redirect_uri": settings.meta_redirect_uri or "",
+            "state": state,
+            "scope": SCOPES,
+            "response_type": "code",
+        }
+    )
+    return f"https://www.facebook.com/{settings.meta_graph_version}/dialog/oauth?{query}"
+
+
+def _token_request(settings: Settings, http: httpx.Client, **params: str) -> dict:
+    assert settings.meta_app_secret is not None
+    query = {
+        "client_id": settings.meta_app_id or "",
+        "client_secret": settings.meta_app_secret.get_secret_value(),
+        **params,
+    }
+    url = f"{GRAPH_HOST}/{settings.meta_graph_version}/oauth/access_token"
+    try:
+        resp = http.get(url, params=query)
+    except httpx.HTTPError:
+        raise AuthMissing(_NETWORK_MESSAGE) from None  # exception text may embed the URL
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    token = body.get("access_token") if isinstance(body, dict) else None
+    if resp.status_code != 200 or not token:
+        raise AuthMissing(
+            "Meta rechazó la autorización (código caducado o credenciales de la app inválidas); "
+            "vuelve a pulsar «Conectar Meta»"
+        )
+    return body
+
+
+def exchange_code(settings: Settings, code: str, http: httpx.Client | None = None) -> MetaToken:
+    if not settings.meta_app_id or settings.meta_app_secret is None:
+        raise AuthMissing("Falta META_APP_ID o META_APP_SECRET en .env")
+    own = http is None
+    client = http or httpx.Client(timeout=30)
+    try:
+        short = _token_request(
+            settings, client, redirect_uri=settings.meta_redirect_uri or "", code=code
+        )
+        long = _token_request(
+            settings,
+            client,
+            grant_type="fb_exchange_token",
+            fb_exchange_token=short["access_token"],
+        )
+        user_token = long["access_token"]
+        expires_in = long.get("expires_in")
+        expires_at = (
+            datetime.now(UTC) + timedelta(seconds=int(expires_in))
+            if isinstance(expires_in, int | float) and expires_in > 0
+            else None
+        )
+        version = settings.meta_graph_version
+        accounts = GraphClient(version, user_token, http=client).get(
+            "me/accounts", fields="id,name,access_token"
+        )
+        pages = [p for p in accounts.get("data") or [] if isinstance(p, dict)]
+        if settings.meta_page_id:
+            page = next((p for p in pages if p.get("id") == settings.meta_page_id), None)
+            wanted = settings.meta_page_id
+        else:
+            page = next((p for p in pages if p.get("name") == settings.meta_page_name), None)
+            wanted = settings.meta_page_name
+        if page is None or not page.get("access_token"):
+            raise AuthMissing(
+                f"Página '{wanted}' no encontrada en tu cuenta de Meta; revisa META_PAGE_NAME "
+                "o META_PAGE_ID y que concediste acceso a esa página"
+            )
+        page_token = page["access_token"]
+        info = GraphClient(version, page_token, http=client).get(
+            str(page["id"]), fields="instagram_business_account{id,username}"
+        )
+        ig = info.get("instagram_business_account") or {}
+        return MetaToken(
+            page_id=str(page["id"]),
+            page_name=str(page.get("name") or ""),
+            page_token=page_token,
+            ig_user_id=str(ig["id"]) if ig.get("id") else None,
+            ig_username=ig.get("username") or None,
+            user_token_expires_at=expires_at,
+        )
+    finally:
+        if own:
+            client.close()
+
+
+def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
+    secrets_dir.mkdir(parents=True, exist_ok=True)
+    expires = token.user_token_expires_at
+    save_json_atomic(
+        secrets_dir / TOKEN_FILE,
+        {
+            "page_id": token.page_id,
+            "page_name": token.page_name,
+            "page_token": token.page_token,
+            "ig_user_id": token.ig_user_id,
+            "ig_username": token.ig_username,
+            "user_token_expires_at": expires.isoformat() if expires else None,
+        },
+    )
+
+
+def load_meta_token(secrets_dir: Path) -> MetaToken:
+    missing = AuthMissing("Meta no está conectado: pulsa «Conectar Meta» en la página Estado")
+    data = load_json(secrets_dir / TOKEN_FILE)
+    if not data:
+        raise missing
+    try:
+        raw = data.get("user_token_expires_at")
+        expires = datetime.fromisoformat(raw) if raw else None
+        if expires is not None and expires.tzinfo is None:
+            expires = expires.replace(tzinfo=UTC)
+        page_id, page_name, page_token = data["page_id"], data["page_name"], data["page_token"]
+    except (KeyError, TypeError, ValueError):
+        raise missing from None
+    if not (page_id and page_token):
+        raise missing
+    return MetaToken(
+        page_id=str(page_id),
+        page_name=str(page_name),
+        page_token=str(page_token),
+        ig_user_id=data.get("ig_user_id"),
+        ig_username=data.get("ig_username"),
+        user_token_expires_at=expires,
+    )
+
+
+class StateStore:
+    """In-memory CSRF states: single use, expire after ``ttl`` seconds."""
+
+    def __init__(
+        self, ttl: float = STATE_TTL_SECONDS, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self._ttl = ttl
+        self._clock = clock
+        self._issued: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def issue(self) -> str:
+        state = secrets.token_urlsafe(24)
+        with self._lock:
+            now = self._clock()
+            self._issued = {s: t for s, t in self._issued.items() if now - t <= self._ttl}
+            self._issued[state] = now
+        return state
+
+    def consume(self, state: str) -> bool:
+        with self._lock:
+            issued = self._issued.pop(state, None)
+        return issued is not None and self._clock() - issued <= self._ttl

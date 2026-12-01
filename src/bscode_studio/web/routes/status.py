@@ -10,6 +10,8 @@ from sqlalchemy import select
 
 from bscode_studio.db.models import Event, Job
 from bscode_studio.domain.enums import JobStatus
+from bscode_studio.publish.meta_auth import load_meta_token
+from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.web.common import JOB_LABELS, render, svc_of
 
 router = APIRouter()
@@ -99,10 +101,16 @@ def status_page(request: Request):
     svc = svc_of(request)
     checks = request.app.state.checks(svc.settings)
     usable = usable_ideas(svc)
+    try:
+        meta = load_meta_token(svc.settings.secrets_dir)
+    except AuthMissing:
+        meta = None
     return render(
         request,
         "status.html",
         nav="status",
+        meta_page=meta.page_name if meta else None,
+        meta_ig=meta.ig_username if meta else None,
         checks=checks,
         failing=sum(1 for c in checks if not c.ok and c.required),
         quota=quota_today(svc),
