@@ -69,7 +69,8 @@ Tasks 4 and 9 are done.
   - Instagram: https://www.instagram.com/reel/Dga2gg7xOFt/
 - The first Instagram attempt failed on the pre-fix code. Its orphan container id was cleared by hand with Edgar's approval (studio.db backed up first), and the retry published.
 
-Follow-up: an `igc:` container stuck in `IN_PROGRESS` without bytes should be treated as dead and recreated, rather than waited on.
+- Option B (e46490f, reviewed, CI green): on an `igc:` resume, a container stuck in `IN_PROGRESS` for more than 120 s is abandoned and recreated. This cannot duplicate a post, because `media_publish` was never sent for it; `igp:` is never abandoned.
+- 2026-12-01, 21:10–21:20 UTC: 4 more Reels went out, Instagram and Facebook for each of the two drafts from 11-30. Each account now has 3 Reels, all different (no duplicates).
 
 To verify in the spike:
 - Graph version v23.0.
