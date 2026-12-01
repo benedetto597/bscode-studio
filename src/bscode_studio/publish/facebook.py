@@ -9,6 +9,8 @@ Assumed shape of ``GET /{video_id}?fields=status,permalink_url`` (UNVERIFIED):
                 "processing_phase": {"status": "not_started|in_progress|complete|error"},
                 "publishing_phase": {"status": "not_started|in_progress|complete|error"}},
      "permalink_url": "/reel/<id>/"}
+"ready" == done and the treatment of phase "error" statuses (done is always evaluated before
+dead, so a published video with a stale phase error is never reported dead) are spike-dependent.
 TODO: confirm against the real response in the Task 4 spike; all reads below are defensive.
 """
 
@@ -102,21 +104,21 @@ class FacebookReelsPublisher:
         if resume.startswith(FINISH_PREFIX):
             video_id = resume[len(FINISH_PREFIX) :]
             state = self._fetch(client, video_id)
-            self._raise_if_dead(state)
             if state.done:
                 return self._result(video_id, state)
-            if not (state.upload_complete and state.processing == "complete") or (
-                state.finish_registered
-            ):
-                # finish may already have reached Meta: never blindly repeat it.
+            self._raise_if_dead(state)
+            if state.finish_registered:
+                pass  # finish already reached Meta: just wait, never repeat it
+            elif state.upload_complete:
+                self._finish(client, page, video_id, ctx)  # crashed before the finish POST
+            else:
                 raise PublishError(PUBLISHED_MESSAGE, retryable=False)
-            self._finish(client, page, video_id, ctx)
         elif resume.startswith(VIDEO_PREFIX):
             video_id = resume[len(VIDEO_PREFIX) :]
             state = self._fetch(client, video_id)
-            self._raise_if_dead(state)
             if state.done:
                 return self._result(video_id, state)
+            self._raise_if_dead(state)
             if not state.upload_complete:
                 self._upload(client, video_id, ctx)
             self._finish(client, page, video_id, ctx)
@@ -169,9 +171,9 @@ class FacebookReelsPublisher:
         deadline = self._clock() + self._timeout
         while True:
             state = self._fetch(client, video_id)
-            self._raise_if_dead(state)
             if state.done:
                 return state
+            self._raise_if_dead(state)
             if self._clock() + self._interval > deadline:
                 raise PublishError("Facebook sigue procesando el vídeo (timeout)", retryable=True)
             self._sleep(self._interval)

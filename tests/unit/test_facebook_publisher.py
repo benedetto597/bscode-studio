@@ -263,3 +263,51 @@ def test_check_other_failure_becomes_retryable():
     with pytest.raises(PublishError) as e:
         pub.check("V1")
     assert e.value.retryable is True
+
+
+def test_resume_fbf_publishing_in_progress_waits_without_finish(tmp_path):
+    g = FakeGraph(
+        statuses=[
+            st("processing", "complete", "complete", "in_progress"),
+            st("processing", "complete", "complete", "in_progress"),
+            READY,
+        ]
+    )
+    pub, clock = make(g, poll_interval=5)
+    res = pub.submit(ctx(tmp_path, resume_id="fbf:V1"))
+    assert res.status is PubStatus.published
+    assert "post:finish" not in g.kinds() and clock.sleeps == [5]
+
+
+def test_timeout_then_fbf_retry_finish_called_once_in_total(tmp_path):
+    g = FakeGraph(statuses=[st("processing", "complete", "in_progress", "in_progress")])
+    pub, _ = make(g, poll_interval=5, poll_timeout=6)
+    with pytest.raises(PublishError) as e:
+        pub.submit(ctx(tmp_path))
+    assert e.value.retryable is True
+    g.statuses = [st("processing", "complete", "complete", "in_progress"), READY]
+    pub.submit(ctx(tmp_path, resume_id="fbf:V1"))
+    assert g.kinds().count("post:finish") == 1
+
+
+def test_resume_fbf_crash_before_finish_post_calls_finish_once(tmp_path):
+    g = FakeGraph(statuses=[st("processing", "complete", "not_started", "not_started"), READY])
+    pub, _ = make(g)
+    pub.submit(ctx(tmp_path, resume_id="fbf:V1"))
+    assert g.kinds().count("post:finish") == 1
+    assert "rupload" not in g.kinds()
+
+
+@pytest.mark.parametrize("resume", ["fbv:V1", "fbf:V1"])
+def test_published_wins_over_stale_phase_error(tmp_path, resume):
+    g = FakeGraph(statuses=[st("published", "complete", "error", "complete")])
+    pub, _ = make(g)
+    res = pub.submit(ctx(tmp_path, resume_id=resume))
+    assert res.status is PubStatus.published
+    assert not any(k.startswith("post") for k in g.kinds())
+
+
+def test_poll_published_wins_over_stale_phase_error(tmp_path):
+    g = FakeGraph(statuses=[st("ready", "complete", "error", "complete")])
+    pub, _ = make(g)
+    assert pub.submit(ctx(tmp_path)).status is PubStatus.published
