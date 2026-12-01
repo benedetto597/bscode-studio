@@ -270,14 +270,14 @@ def test_retry_exhausted_message_has_no_uri(tmp_path):
 
 def test_save_token_atomic_keeps_old_on_failure(tmp_path):
     tok = tmp_path / "youtube_token.json"
-    tok.write_text("OLD")
-    with patch("bscode_studio.publish.youtube_auth.os.fdopen", side_effect=OSError("disk")):
+    tok.write_text('{"v": "OLD"}')
+    with patch("bscode_studio.publish.token_store.os.fdopen", side_effect=OSError("disk")):
         with pytest.raises(OSError):
-            _save_token(tok, "NEW")
-    assert tok.read_text() == "OLD"
+            _save_token(tok, '{"v": "NEW"}')
+    assert tok.read_text() == '{"v": "OLD"}'
     assert not list(tmp_path.glob("*.tmp"))
-    _save_token(tok, "NEW")
-    assert tok.read_text() == "NEW"
+    _save_token(tok, '{"v": "NEW"}')
+    assert json.loads(tok.read_text()) == {"v": "NEW"}
 
 
 def test_corrupt_token_raises_auth_missing(tmp_path):
@@ -328,10 +328,10 @@ def test_save_token_uses_unique_temp_names(tmp_path):
         seen.append(str(path))
         return real(path, *a, **k)
 
-    with patch("bscode_studio.publish.youtube_auth.os.open", spy):
-        _save_token(tok, "A")
-        _save_token(tok, "B")
-    assert len(set(seen)) == 2 and tok.read_text() == "B"
+    with patch("bscode_studio.publish.token_store.os.open", spy):
+        _save_token(tok, '{"v": "A"}')
+        _save_token(tok, '{"v": "B"}')
+    assert len(set(seen)) == 2 and json.loads(tok.read_text()) == {"v": "B"}
 
 
 def test_auth_missing_from_factory_becomes_publish_error(tmp_path):

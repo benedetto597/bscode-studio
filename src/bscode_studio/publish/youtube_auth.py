@@ -5,15 +5,15 @@ Files live only in ``secrets_dir``. Tokens are never logged or put in messages.
 
 from __future__ import annotations
 
-import contextlib
-import os
-import uuid
+import json
 from pathlib import Path
 
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import Resource, build
+
+from bscode_studio.publish.token_store import save_json_atomic
 
 SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
@@ -28,22 +28,8 @@ class AuthMissing(Exception):
 
 
 def _save_token(path: Path, payload: str) -> None:
-    """Atomic write: temp file in the same dir (0600 where supported), then os.replace."""
-    tmp = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
-    try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            fh = os.fdopen(fd, "w", encoding="utf-8")
-        except BaseException:
-            os.close(fd)
-            raise
-        with fh:
-            fh.write(payload)
-        os.replace(tmp, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            tmp.unlink()
-        raise
+    """Atomic write via the shared token store."""
+    save_json_atomic(path, json.loads(payload))
 
 
 def run_youtube_auth(secrets_dir: Path) -> None:

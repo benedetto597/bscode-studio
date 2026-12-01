@@ -87,6 +87,14 @@ class Settings(BaseSettings):
     )
 
     enable_youtube: bool = False
+    enable_instagram: bool = False
+    enable_facebook: bool = False
+    meta_app_id: str | None = None
+    meta_app_secret: SecretStr | None = None
+    meta_redirect_uri: str | None = None
+    meta_graph_version: str = "v23.0"
+    meta_page_name: str = "BSCode"
+    meta_page_id: str | None = None
     manual_idea_boost: float = 20.0
     min_free_disk_gb: int = 5
 
@@ -99,6 +107,13 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_secrets_dir(cls, v: object) -> object:
         return _default_secrets_dir() if _is_blank(v) else v
+
+    @field_validator(
+        "meta_app_id", "meta_app_secret", "meta_redirect_uri", "meta_page_id", mode="before"
+    )
+    @classmethod
+    def _blank_meta(cls, v: object) -> object:
+        return None if _is_blank(v) else v
 
     @field_validator("gitleaks_path", mode="before")
     @classmethod

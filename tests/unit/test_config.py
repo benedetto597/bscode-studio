@@ -113,3 +113,45 @@ def test_playwright_browsers_path_blank_and_override(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", str(tmp_path / "pw"))
     assert Settings(_env_file=None).playwright_browsers_path == tmp_path / "pw"
+
+
+def test_meta_settings_defaults(tmp_path, monkeypatch):
+    monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path))
+    for name in ("META_APP_ID", "META_APP_SECRET", "META_REDIRECT_URI", "META_PAGE_ID"):
+        monkeypatch.setenv(name, "  ")
+    s = Settings(_env_file=None)
+    assert s.enable_instagram is False and s.enable_facebook is False
+    assert s.meta_graph_version == "v23.0"
+    assert s.meta_page_name == "BSCode"
+    assert s.meta_app_id is None
+    assert s.meta_app_secret is None
+    assert s.meta_redirect_uri is None
+    assert s.meta_page_id is None
+
+
+def test_meta_secret_is_secretstr_and_redacted(tmp_path, monkeypatch):
+    import logging
+
+    from pydantic import SecretStr
+
+    from bscode_studio.logging_setup import setup_logging
+
+    monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path))
+    s = Settings(_env_file=None, meta_app_secret="fake-meta-secret-value-123")
+    assert isinstance(s.meta_app_secret, SecretStr)
+    assert "fake-meta-secret-value-123" not in repr(s)
+    root = logging.getLogger()
+    before = list(root.handlers)
+    try:
+        setup_logging(s)
+        added = [h for h in root.handlers if h not in before]
+        record = logging.LogRecord(
+            "x", logging.INFO, __file__, 1, "leak fake-meta-secret-value-123", None, None
+        )
+        assert all(f.filter(record) for h in added for f in h.filters)
+        assert "fake-meta-secret-value-123" not in record.getMessage()
+    finally:
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()
