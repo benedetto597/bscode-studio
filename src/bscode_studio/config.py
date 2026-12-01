@@ -69,7 +69,7 @@ class Settings(BaseSettings):
 
     default_repo_url: str = "https://github.com/benedetto597"
     examples_repo: str = "benedetto597/bscode-examples"
-    handle: str = "@bscode9711"
+    handle: str = "@bscodedev"
 
     git_author_name: str | None = None
     git_author_email: str | None = None

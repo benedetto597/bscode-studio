@@ -27,7 +27,7 @@ class Brand:
     warn: str = "#f0883e"
     font_sans: str = "Inter"
     font_mono: str = "JetBrains Mono NL"
-    handle: str = "@bscode9711"
+    handle: str = "@bscodedev"
 
     def __post_init__(self) -> None:
         for name in _COLOR_FIELDS:

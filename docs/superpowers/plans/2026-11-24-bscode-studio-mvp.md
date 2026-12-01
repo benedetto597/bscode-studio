@@ -93,7 +93,7 @@ Pytest markers: `render` (needs Manim + ffmpeg), `browser` (needs Playwright chr
     - `bind_host="127.0.0.1"`, `port=8765`, `allow_all_interfaces=False`
     - `drafts_per_batch=2`, `enabled_lines=["educacion"]`, `author_order=["claude","gemini"]`
     - `claude_bin="claude"`, `gemini_api_key: SecretStr|None`, `gemini_model: str|None`
-    - `default_repo_url="https://github.com/benedetto597"`, `examples_repo="benedetto597/bscode-examples"`, `handle="@bscode9711"`
+    - `default_repo_url="https://github.com/benedetto597"`, `examples_repo="benedetto597/bscode-examples"`, `handle="@bscodedev"`
     - `git_author_name: str|None`, `git_author_email: str|None`, `gitleaks_path: Path|None`
     - `timezone="America/Tegucigalpa"`, `schedule_defaults={"youtube":"18:00","instagram":"19:00","facebook":"19:00","tiktok":"20:00"}`
     - `enable_youtube=False`, `manual_idea_boost=20.0`, `min_free_disk_gb=5`
@@ -583,7 +583,7 @@ force t[0].start = 0, t[-1].end = total, end_i = start_{i+1}; assign each spoken
 
 ```python
 def test_caption_layout_and_order():
-    c = build_caption(Platform.instagram, T, "https://github.com/x/y", "@bscode9711", False)
+    c = build_caption(Platform.instagram, T, "https://github.com/x/y", "@bscodedev", False)
     es, en, link = c.index(T.body_es[:20]), c.index(T.body_en[:20]), c.index("https://github.com/x/y")
     assert es < en < link and c.count("#") <= 5
 

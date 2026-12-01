@@ -19,7 +19,7 @@ def test_repo_brand_toml_has_the_defaults_and_handle():
         warn="#f0883e",
         font_sans="Inter",
         font_mono="JetBrains Mono NL",
-        handle="@bscode9711",
+        handle="@bscodedev",
     )
 
 
@@ -71,3 +71,10 @@ def test_register_fonts_is_idempotent(monkeypatch, tmp_path: Path):
     register_fonts(tmp_path)
     register_fonts(tmp_path)
     assert sorted(Path(c).name for c in calls) == ["a.ttf", "b.otf"]
+
+
+def test_channel_handle_is_bscodedev():
+    from bscode_studio.brand import DEFAULT_BRAND_DIR
+
+    assert Brand().handle == "@bscodedev"
+    assert load_brand(DEFAULT_BRAND_DIR / "brand.toml").handle == "@bscodedev"

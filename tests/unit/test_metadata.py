@@ -11,7 +11,7 @@ from bscode_studio.metadata.build import (
 from bscode_studio.storyboard.schema import PlatformTextDraft
 
 URL = "https://github.com/x/y"
-H = "@bscode9711"
+H = "@bscodedev"
 T = PlatformTextDraft(
     title_es="Qué es un índice",
     title_en="What is an index",
@@ -22,7 +22,7 @@ T = PlatformTextDraft(
 
 
 def test_caption_layout_and_order():
-    c = build_caption(Platform.instagram, T, "https://github.com/x/y", "@bscode9711", False)
+    c = build_caption(Platform.instagram, T, "https://github.com/x/y", "@bscodedev", False)
     es, en, link = (
         c.index(T.body_es[:20]),
         c.index(T.body_en[:20]),

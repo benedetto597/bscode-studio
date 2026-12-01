@@ -163,7 +163,7 @@ def test_index_readme_has_links_license_and_is_idempotent(tmp_path, origin):
     assert text.startswith("# BSCode examples\n")
     assert "Runnable code examples from the BSCode Shorts channel" in text
     assert "https://github.com/benedetto597/bscode-studio" in text
-    assert "https://www.youtube.com/@bscode9711" in text
+    assert "https://www.youtube.com/@bscodedev" in text
     assert "How to run" in text and "[demo-one](2026/demo-one)" in text
     assert "MIT" in text
     regenerate_index(clone)

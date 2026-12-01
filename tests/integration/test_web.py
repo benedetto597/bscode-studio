@@ -395,7 +395,7 @@ def test_manual_package_and_mark_published(env):
     names = zipfile.ZipFile(io.BytesIO(z.content)).namelist()
     assert sorted(names) == ["caption.txt", "final.mp4", "thumb.png"]
     caption = zipfile.ZipFile(io.BytesIO(z.content)).read("caption.txt").decode("utf-8")
-    assert "@bscode9711" in caption
+    assert "@bscodedev" in caption
     r = client.post(
         f"/publications/{pub.id}/mark-published", data={"url": "https://instagram.com/p/x"}
     )
