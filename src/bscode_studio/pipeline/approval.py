@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import Counter
 from datetime import datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -52,6 +53,14 @@ log = logging.getLogger(__name__)
 BACKOFF_SECONDS = (60, 600, 3600)
 LOCKED_PRIVATE = "Locked private: needs API audit (flip visibility in YouTube Studio)"
 _EXAMPLE_LOCK = threading.Lock()  # one example push at a time, across platforms
+_INFLIGHT: Counter[str] = Counter()  # publications executing in THIS process right now
+_INFLIGHT_LOCK = threading.Lock()
+
+
+def is_inflight(pub_id: str) -> bool:
+    """True while a thread of this process is inside ``execute_publication`` for the row."""
+    with _INFLIGHT_LOCK:
+        return _INFLIGHT[pub_id] > 0
 
 
 class ExampleBlocked(Exception):
@@ -143,8 +152,9 @@ def approve(
                 return winner
             pub_id = pub.id
 
-    if publisher.native_schedule and claim_publication(svc, pub_id, svc.clock()):
-        execute_publication(svc, pub_id)
+    token = claim_publication(svc, pub_id, svc.clock()) if publisher.native_schedule else 0
+    if token:
+        execute_publication(svc, pub_id, token=token)
     resolve_draft(svc, draft_id)
     with svc.session_factory() as session:
         result = session.get(Publication, pub_id)
@@ -206,9 +216,11 @@ def reschedule(svc: Services, publication_id: str, scheduled_at: datetime) -> No
             raise InvalidTransition(
                 "already uploaded with a publish date; change it in the platform's own studio"
             )
-        reopen = status is PubStatus.failed and not pub.external_id
         publisher = svc.publishers.get(Platform(pub.platform))
         loop_scheduled = publisher is not None and not publisher.native_schedule
+        reopen = status is PubStatus.failed and (
+            not pub.external_id or (publisher is not None and publisher.can_resume(pub.external_id))
+        )
         if not reopen and status not in (PubStatus.pending, PubStatus.manual, PubStatus.scheduled):
             raise InvalidTransition(f"cannot reschedule a {status.value} publication")
         if pub.platform == Platform.youtube and youtube_too_close(scheduled_at, svc.clock()):
@@ -291,8 +303,9 @@ def _on_published(svc: Services, session: Session, pub: Publication) -> None:
 # --- publication execution ---------------------------------------------------
 
 
-def claim_publication(svc: Services, pub_id: str, now: datetime) -> bool:
-    """Atomic ``pending -> publishing``; True only for the single caller that won the row."""
+def claim_publication(svc: Services, pub_id: str, now: datetime) -> int:
+    """Atomic ``pending -> publishing``. Returns the new ``claim_token`` (>= 1) for the single
+    caller that won the row, else 0. The token fences superseded attempts."""
     with svc.session_factory() as session:
         res = session.execute(
             update(Publication)
@@ -304,12 +317,17 @@ def claim_publication(svc: Services, pub_id: str, now: datetime) -> bool:
             .values(
                 status=PubStatus.publishing,
                 attempts=Publication.attempts + 1,
+                claim_token=Publication.claim_token + 1,
                 next_attempt_at=None,
                 updated_at=now,
             )
         )
+        if res.rowcount != 1:
+            session.commit()
+            return 0
+        token = session.scalar(select(Publication.claim_token).where(Publication.id == pub_id))
         session.commit()
-        return res.rowcount == 1
+        return int(token or 0)
 
 
 def _ensure_example(svc: Services, draft_id: str, now: datetime) -> None:
@@ -392,12 +410,28 @@ def _build_ctx(svc: Services, session: Session, draft: Draft, pub: Publication) 
     )
 
 
-def execute_publication(svc: Services, pub_id: str, now: datetime | None = None) -> None:
-    """Run a claimed (``publishing``) publication: example -> metadata -> submit/reconcile."""
-    now = now or svc.clock()
+def execute_publication(
+    svc: Services, pub_id: str, now: datetime | None = None, token: int | None = None
+) -> None:
+    """Run a claimed (``publishing``) publication: example -> metadata -> submit/reconcile.
+    ``token`` is the claim token this attempt owns; every write below is fenced by it."""
+    with _INFLIGHT_LOCK:
+        _INFLIGHT[pub_id] += 1
+    try:
+        _execute(svc, pub_id, now or svc.clock(), token)
+    finally:
+        with _INFLIGHT_LOCK:
+            _INFLIGHT[pub_id] -= 1
+            if _INFLIGHT[pub_id] <= 0:
+                del _INFLIGHT[pub_id]
+
+
+def _execute(svc: Services, pub_id: str, now: datetime, token: int | None) -> None:
     with svc.session_factory() as session:
         pub = session.get(Publication, pub_id)
         assert pub is not None
+        if token is None:
+            token = pub.claim_token
         draft = session.get(Draft, pub.draft_id)
         assert draft is not None
         platform = Platform(pub.platform)
@@ -413,15 +447,22 @@ def execute_publication(svc: Services, pub_id: str, now: datetime | None = None)
 
     resume_id = external_id if external_id and publisher.can_resume(external_id) else None
     if external_id and resume_id is None:  # R20: already uploaded; reconcile, never resubmit
-        _settle(svc, pub_id, lambda: publisher.check(external_id), now)
+        _settle(svc, pub_id, lambda: publisher.check(external_id), now, token)
         return
     try:
         _ensure_example(svc, draft.id, now)
     except ExampleBlocked as exc:
-        _fail(svc, pub_id, str(exc), retryable=False, now=now)
+        _fail(svc, pub_id, str(exc), retryable=False, now=now, token=token)
         return
     except Exception as exc:
-        _fail(svc, pub_id, f"example push failed: {short_error(exc)}", retryable=False, now=now)
+        _fail(
+            svc,
+            pub_id,
+            f"example push failed: {short_error(exc)}",
+            retryable=False,
+            now=now,
+            token=token,
+        )
         return
 
     try:
@@ -431,14 +472,21 @@ def execute_publication(svc: Services, pub_id: str, now: datetime | None = None)
             assert pub is not None and draft is not None
             ctx = _build_ctx(svc, session, draft, pub)
     except Exception as exc:
-        _fail(svc, pub_id, f"could not build publish context: {short_error(exc)}", False, now)
+        _fail(
+            svc,
+            pub_id,
+            f"could not build publish context: {short_error(exc)}",
+            False,
+            now,
+            token=token,
+        )
         return
     ctx.resume_id = resume_id
-    ctx.checkpoint = _make_checkpoint(svc, pub_id)
-    _settle(svc, pub_id, lambda: publisher.submit(ctx), now)
+    ctx.checkpoint = _make_checkpoint(svc, pub_id, token)
+    _settle(svc, pub_id, lambda: publisher.submit(ctx), now, token)
 
 
-def _make_checkpoint(svc: Services, pub_id: str):  # noqa: ANN202
+def _make_checkpoint(svc: Services, pub_id: str, token: int):  # noqa: ANN202
     """Persist a resumable id the moment the platform hands one out (own short session).
     Raises when the row is no longer ours so the publisher aborts before uploading more."""
 
@@ -446,38 +494,57 @@ def _make_checkpoint(svc: Services, pub_id: str):  # noqa: ANN202
         with svc.session_factory() as session:
             res = session.execute(
                 update(Publication)
-                .where(Publication.id == pub_id, Publication.status == PubStatus.publishing)
+                .where(
+                    Publication.id == pub_id,
+                    Publication.status == PubStatus.publishing,
+                    Publication.claim_token == token,
+                )
                 .values(external_id=external_id, updated_at=svc.clock())
             )
             session.commit()
             if res.rowcount != 1:
-                raise RuntimeError("checkpoint not stored: publication is no longer publishing")
+                raise RuntimeError(
+                    "checkpoint not stored: this attempt no longer owns the publication"
+                )
 
     return checkpoint
 
 
-def _settle(svc: Services, pub_id: str, call, now: datetime) -> None:  # noqa: ANN001
+def _settle(svc: Services, pub_id: str, call, now: datetime, token: int) -> None:  # noqa: ANN001
     try:
         result = call()
     except PublishError as exc:
         if exc.clear_resume:  # the stored resume id is dead: drop it, a retry starts fresh
-            _fail(svc, pub_id, str(exc), retryable=False, now=now, clear_external=True)
+            _fail(svc, pub_id, str(exc), False, now, clear_external=True, token=token)
         else:
-            _fail(svc, pub_id, str(exc), retryable=exc.retryable, now=now)
+            _fail(svc, pub_id, str(exc), exc.retryable, now, token=token)
         return
     except Exception as exc:  # unknown outcome: do not risk a duplicate upload by retrying
-        _fail(svc, pub_id, f"unexpected publisher error: {type(exc).__name__}", False, now)
+        _fail(
+            svc,
+            pub_id,
+            f"unexpected publisher error: {type(exc).__name__}",
+            False,
+            now,
+            token=token,
+        )
         return
-    apply_result(svc, pub_id, result, now)
+    apply_result(svc, pub_id, result, now, token=token)
 
 
-def apply_result(svc: Services, pub_id: str, res: PublishResult, now: datetime) -> bool:
-    """Store a publisher result. Returns True when something changed (events only then)."""
+def apply_result(
+    svc: Services, pub_id: str, res: PublishResult, now: datetime, token: int | None = None
+) -> bool:
+    """Store a publisher result. Returns True when something changed (events only then).
+    With a ``token`` the result of a superseded attempt is dropped, except that a published
+    result is never lost (a live post exists)."""
     with svc.session_factory() as session:
         pub = session.get(Publication, pub_id)
         assert pub is not None
         new = PubStatus(res.status)
         current = PubStatus(pub.status)
+        if token is not None and pub.claim_token != token:
+            return _apply_superseded(svc, session, pub, res, now)
         if res.external_id:
             pub.external_id = res.external_id  # never lose an uploaded id, whatever happens next
         if res.url:
@@ -523,6 +590,36 @@ def apply_result(svc: Services, pub_id: str, res: PublishResult, now: datetime) 
         return True
 
 
+def _apply_superseded(
+    svc: Services, session: Session, pub: Publication, res: PublishResult, now: datetime
+) -> bool:
+    """A newer attempt owns the row. Drop the result, but never lose a published post."""
+    live = PubStatus(res.status) is PubStatus.published
+    record_event(
+        session,
+        pub.draft_id,
+        "publish_superseded",
+        {
+            "platform": Platform(pub.platform).value,
+            "status": PubStatus(res.status).value,
+            "external_id": res.external_id,
+            "url": res.url,
+        },
+    )
+    changed = True
+    if live and PubStatus(pub.status) is not PubStatus.published:
+        pub.status = PubStatus.published  # a live post exists: record it whatever the row says
+        pub.external_id = res.external_id or pub.external_id
+        pub.url = res.url or pub.url
+        pub.published_at, pub.next_attempt_at, pub.last_error = now, None, None
+        _on_published(svc, session, pub)
+    else:
+        log.info("publication %s: result of a superseded attempt dropped", pub.id)
+        changed = False
+    session.commit()
+    return changed
+
+
 def retry_publication(svc: Services, publication_id: str, now: datetime) -> Publication:
     """failed -> pending (guarded), then run it. With an external_id the run reconciles via
     check() (R20) instead of submitting again."""
@@ -562,8 +659,9 @@ def retry_publication(svc: Services, publication_id: str, now: datetime) -> Publ
             raise KeyError(publication_id)
         draft_id = pub.draft_id
         won = res.rowcount == 1
-    if won and claim_publication(svc, publication_id, now):
-        execute_publication(svc, publication_id, now)
+    token = claim_publication(svc, publication_id, now) if won else 0
+    if token:
+        execute_publication(svc, publication_id, now, token=token)
         resolve_draft(svc, draft_id)
     with svc.session_factory() as session:
         out = session.get(Publication, publication_id)
@@ -578,6 +676,7 @@ def _fail(
     retryable: bool,
     now: datetime,
     clear_external: bool = False,
+    token: int | None = None,
 ) -> None:
     """Non-retryable -> failed; retryable -> back to pending at +60/600/3600 s, then failed.
     ``clear_external`` drops a dead resume id (never combined with a retry)."""
@@ -585,9 +684,11 @@ def _fail(
     with svc.session_factory() as session:
         pub = session.get(Publication, pub_id)
         assert pub is not None
-        if PubStatus(pub.status) is not PubStatus.publishing:
+        if PubStatus(pub.status) is not PubStatus.publishing or (
+            token is not None and pub.claim_token != token
+        ):
             log.info("publication %s is %s; late failure ignored", pub_id, pub.status)
-            return  # e.g. fail_stuck already settled it
+            return  # e.g. fail_stuck settled it, or a newer attempt owns the row
         transition_pub(pub, PubStatus.failed)
         if clear_external:
             pub.external_id = None
@@ -649,6 +750,8 @@ def requeue_resumable(
             .where(*cond)
             .values(
                 status=PubStatus.pending,
+                # the dead attempt must not eat the retry budget: the next claim re-adds it
+                attempts=case((Publication.attempts > 0, Publication.attempts - 1), else_=0),
                 next_attempt_at=now,
                 last_error="Interrupted while publishing; resuming",
                 updated_at=now,

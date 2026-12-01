@@ -121,3 +121,9 @@ def test_regenerate_blocked_once_scheduled_or_published():
     assert not can_regenerate([PubStatus.scheduled])
     assert not can_regenerate([PubStatus.publishing])
     assert not can_regenerate([PubStatus.published])
+
+
+def test_pub_publishing_can_be_requeued_to_pending_after_a_dead_attempt():
+    p = Publication(status=PubStatus.publishing)
+    transition_pub(p, PubStatus.pending)
+    assert p.status == PubStatus.pending

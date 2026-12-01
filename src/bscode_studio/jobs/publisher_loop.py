@@ -15,6 +15,7 @@ from bscode_studio.pipeline.approval import (
     claim_publication,
     execute_publication,
     fail_stuck,
+    is_inflight,
     requeue_resumable,
     resolve_draft,
 )
@@ -38,6 +39,8 @@ def _recover(svc: Services, now: datetime, older_than: timedelta | None) -> int:
         stuck = list(session.scalars(stmt))
     count = 0
     for pub in stuck:
+        if is_inflight(pub.id):  # a live thread of this process still owns it
+            continue
         publisher = svc.publishers.get(Platform(pub.platform))
         if pub.external_id and publisher is not None and publisher.can_resume(pub.external_id):
             if requeue_resumable(svc, pub, now, cutoff):
@@ -81,8 +84,9 @@ def _run_due_attempts(svc: Services, now: datetime) -> None:
         )
     for pub_id, draft_id in due:
         try:
-            if claim_publication(svc, pub_id, now):
-                execute_publication(svc, pub_id, now)
+            token = claim_publication(svc, pub_id, now)
+            if token:
+                execute_publication(svc, pub_id, now, token=token)
             resolve_draft(svc, draft_id)
         except Exception:
             log.exception("publisher tick: attempt for %s failed", pub_id)

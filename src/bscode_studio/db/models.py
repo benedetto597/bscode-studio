@@ -156,7 +156,9 @@ class Publication(Base):
     adapter: Mapped[str | None] = mapped_column(String(16))  # api | manual
     external_id: Mapped[str | None] = mapped_column(String(128))
     url: Mapped[str | None] = mapped_column(Text)
-    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)  # retry/backoff budget
+    # Monotonic ownership token, bumped on every claim; fences superseded attempts.
+    claim_token: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_error: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     next_attempt_at: Mapped[datetime | None] = mapped_column(UtcDateTime)

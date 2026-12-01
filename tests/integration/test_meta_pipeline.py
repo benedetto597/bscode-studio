@@ -12,12 +12,14 @@ import pytest
 from conftest import NOW
 from sqlalchemy import select, update
 
-from bscode_studio.db.models import Draft, Publication
+from bscode_studio.db.models import Draft, Event, Publication
 from bscode_studio.domain.enums import DraftState, Platform, PubStatus
 from bscode_studio.jobs.publisher_loop import publisher_tick, recover_publications
 from bscode_studio.pipeline.approval import (
+    apply_result,
     approve,
     claim_publication,
+    reschedule,
     retry_publication,
 )
 from bscode_studio.pipeline.batch import run_batch
@@ -134,10 +136,10 @@ def test_tick_after_laptop_slept_submits_once(ready):
 def test_double_tick_and_double_claim_submit_once(ready):
     svc, draft_id, ig, _ = ready
     pub = approve(svc, draft_id, Platform.instagram, WHEN)
-    assert [claim_publication(svc, pub.id, WHEN), claim_publication(svc, pub.id, WHEN)] == [
-        True,
-        False,
-    ]
+    assert [
+        bool(claim_publication(svc, pub.id, WHEN)),
+        bool(claim_publication(svc, pub.id, WHEN)),
+    ] == [True, False]
     with svc.session_factory() as s:  # undo the manual claim, then double tick
         s.execute(
             update(Publication)
@@ -333,3 +335,110 @@ def test_manual_approve_is_unchanged(ready):
     pub = approve(svc, draft_id, Platform.tiktok, WHEN)
     assert pub.status == PubStatus.manual and pub.adapter == "manual"
     assert pub.next_attempt_at is None
+
+
+# --- fix round 1: fence concurrent submits -----------------------------------
+
+
+def _during_submit_tick(svc, ig, later):
+    """Script step: checkpoint, then run a periodic tick from inside the running submit."""
+    seen = {}
+
+    def step(ctx):
+        ctx.checkpoint("igc:A")
+        publisher_tick(svc, later)
+        seen["after_tick"] = True
+        return PublishResult(PubStatus.published, "media1", "u")
+
+    return step, seen
+
+
+def test_tick_inside_running_submit_never_requeues_it(ready):
+    svc, draft_id, ig, _ = ready
+    step, seen = _during_submit_tick(svc, ig, WHEN + timedelta(minutes=31))
+    ig.script = [step]
+    approve(svc, draft_id, Platform.instagram, WHEN)
+    publisher_tick(svc, WHEN)
+    assert seen == {"after_tick": True}
+    assert len(ig.submits) == 1  # in-flight registry: no second concurrent submit
+    row = _pub(svc, draft_id, Platform.instagram)
+    assert row.status == PubStatus.published and row.external_id == "media1"
+
+
+def test_superseded_attempt_is_fenced_when_registry_is_bypassed(ready, monkeypatch):
+    import bscode_studio.jobs.publisher_loop as loop
+
+    monkeypatch.setattr(loop, "is_inflight", lambda pub_id: False)
+    svc, draft_id, ig, _ = ready
+    late = {}
+
+    def outer(ctx):
+        ctx.checkpoint("igc:A")
+        publisher_tick(svc, WHEN + timedelta(minutes=31))  # requeues + runs attempt 2 inline
+        with pytest.raises(RuntimeError):
+            ctx.checkpoint("igc:B")  # superseded: checkpoint must refuse
+        late["row"] = _pub(svc, draft_id, Platform.instagram)
+        raise PublishError("late failure", retryable=False)  # must not touch the winner
+
+    ig.script = [outer, PublishResult(PubStatus.published, "media2", "u2")]
+    approve(svc, draft_id, Platform.instagram, WHEN)
+    publisher_tick(svc, WHEN)
+    assert ig.resume_ids == [None, "igc:A"]
+    row = _pub(svc, draft_id, Platform.instagram)
+    assert row.status == PubStatus.published and row.external_id == "media2"
+    assert row.last_error is None
+
+
+def test_superseded_published_result_is_never_lost(ready):
+    svc, draft_id, _, _ = ready
+    pub_id = _insert(
+        svc, draft_id, Platform.instagram, PubStatus.pending, claim_token=2, attempts=1
+    )
+    stale = PublishResult(PubStatus.scheduled, "igc:Q", None)
+    assert apply_result(svc, pub_id, stale, WHEN, token=1) is False  # dropped
+    with svc.session_factory() as s:
+        assert s.get(Publication, pub_id).external_id is None
+    live = PublishResult(PubStatus.published, "media7", "https://ig/p/7")
+    apply_result(svc, pub_id, live, WHEN, token=1)
+    with svc.session_factory() as s:
+        row = s.get(Publication, pub_id)
+        assert row.status == PubStatus.published
+        assert row.external_id == "media7" and row.url == "https://ig/p/7"
+        kinds = [e.type for e in s.scalars(select(Event))]
+        assert "publish_superseded" in kinds
+
+
+def test_requeue_does_not_consume_retry_budget_and_token_keeps_growing(ready):
+    svc, draft_id, _, fb = ready
+    pub_id = _insert(
+        svc,
+        draft_id,
+        Platform.facebook,
+        PubStatus.publishing,
+        external_id="fbv:Y",
+        attempts=2,
+        claim_token=5,
+    )
+    recover_publications(svc)
+    with svc.session_factory() as s:
+        row = s.get(Publication, pub_id)
+        assert row.status == PubStatus.pending and row.attempts == 1
+    publisher_tick(svc, NOW)
+    with svc.session_factory() as s:
+        row = s.get(Publication, pub_id)
+        assert row.attempts == 2 and row.claim_token == 6
+
+
+def test_reschedule_failed_row_with_resumable_id_keeps_the_id(ready):
+    svc, draft_id, ig, _ = ready
+    pub_id = _insert(
+        svc, draft_id, Platform.instagram, PubStatus.failed, external_id="igc:K", attempts=1
+    )
+    later = WHEN + timedelta(days=1)
+    reschedule(svc, pub_id, later)
+    with svc.session_factory() as s:
+        row = s.get(Publication, pub_id)
+        assert row.status == PubStatus.pending and row.external_id == "igc:K"
+        assert _naive(row.next_attempt_at) == _naive(later)
+    publisher_tick(svc, later)
+    assert ig.resume_ids == ["igc:K"]

@@ -47,7 +47,14 @@ PUB_TRANSITIONS: dict[PubStatus, frozenset[PubStatus]] = {
         {PubStatus.scheduled, PubStatus.publishing, PubStatus.rejected, PubStatus.manual}
     ),
     PubStatus.publishing: frozenset(
-        {PubStatus.scheduled, PubStatus.published, PubStatus.failed, PubStatus.manual}
+        {
+            PubStatus.scheduled,
+            PubStatus.published,
+            PubStatus.failed,
+            PubStatus.manual,
+            # requeue after a dead attempt (crash/restart) whose resume id is still usable
+            PubStatus.pending,
+        }
     ),
     PubStatus.scheduled: frozenset(
         {PubStatus.publishing, PubStatus.published, PubStatus.pending, PubStatus.failed}
