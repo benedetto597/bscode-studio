@@ -169,3 +169,41 @@ def test_rupload_offset_sends_remaining_bytes(client, tmp_path):
     req = route.calls.last.request
     assert req.headers["offset"] == "4" and req.headers["file_size"] == "10"
     assert req.content == b"456789"
+
+
+@respx.mock
+def test_graph_error_exposes_code_subcode_http_status(client):
+    respx.get(f"{BASE}/x").mock(
+        return_value=httpx.Response(
+            400, json={"error": {"code": 100, "error_subcode": 33, "message": "gone"}}
+        )
+    )
+    with pytest.raises(PublishError) as e:
+        client.get("x")
+    assert (e.value.code, e.value.subcode, e.value.http_status) == (100, 33, 400)
+
+
+@respx.mock
+def test_http_error_without_body_exposes_http_status(client):
+    respx.get(f"{BASE}/x").mock(return_value=httpx.Response(404))
+    with pytest.raises(PublishError) as e:
+        client.get("x")
+    assert e.value.http_status == 404 and e.value.code is None
+
+
+@respx.mock
+def test_auth_error_exposes_code(client):
+    respx.get(f"{BASE}/x").mock(
+        return_value=httpx.Response(401, json={"error": {"code": 190, "message": "m"}})
+    )
+    with pytest.raises(MetaAuthError) as e:
+        client.get("x")
+    assert e.value.code == 190 and e.value.http_status == 401
+
+
+@respx.mock
+def test_post_never_auto_retries(client):
+    route = respx.post(f"{BASE}/1/media_publish").mock(return_value=httpx.Response(500))
+    with pytest.raises(PublishError):
+        client.post("1/media_publish", data={"creation_id": "C"})
+    assert route.call_count == 1

@@ -24,9 +24,23 @@ def youtube_too_close(when: datetime, now: datetime) -> bool:
 class PublishError(Exception):
     """Publishing failed; ``retryable`` tells the scheduler whether to back off and retry."""
 
-    def __init__(self, message: str, retryable: bool = False) -> None:
+    def __init__(
+        self,
+        message: str,
+        retryable: bool = False,
+        *,
+        code: int | None = None,
+        subcode: int | None = None,
+        http_status: int | None = None,
+        clear_resume: bool = False,
+    ) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.code = code
+        self.subcode = subcode
+        self.http_status = http_status
+        # True: the stored resume id (igc:/igp:) is dead and must be dropped by the caller.
+        self.clear_resume = clear_resume
 
 
 @dataclass

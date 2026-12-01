@@ -23,8 +23,8 @@ AUTH_MESSAGE = "Reconecta Meta en el panel (token inválido o revocado)"
 class MetaAuthError(PublishError):
     """Token invalid or revoked; a human must reconnect Meta."""
 
-    def __init__(self, message: str = AUTH_MESSAGE) -> None:
-        super().__init__(message, retryable=False)
+    def __init__(self, message: str = AUTH_MESSAGE, http_status: int | None = None) -> None:
+        super().__init__(message, retryable=False, code=AUTH_CODE, http_status=http_status)
 
 
 def _read_chunks(file: Path, offset: int) -> Iterator[bytes]:
@@ -91,15 +91,23 @@ class GraphClient:
         if isinstance(error, dict):
             raise self._graph_error(error, resp.status_code)
         if resp.status_code == 429 or resp.status_code >= 500:
-            raise PublishError(f"Meta respondió HTTP {resp.status_code}", retryable=True)
+            raise PublishError(
+                f"Meta respondió HTTP {resp.status_code}",
+                retryable=True,
+                http_status=resp.status_code,
+            )
         if resp.status_code >= 400:
-            raise PublishError(f"Meta respondió HTTP {resp.status_code}", retryable=False)
+            raise PublishError(
+                f"Meta respondió HTTP {resp.status_code}",
+                retryable=False,
+                http_status=resp.status_code,
+            )
         return body if isinstance(body, dict) else {}
 
     def _graph_error(self, error: dict, status: int) -> PublishError:
         code = error.get("code")
         if code == AUTH_CODE:
-            return MetaAuthError()
+            return MetaAuthError(http_status=status)
         message = str(error.get("message") or "error desconocido").replace(self._token, "***")
         retryable = (
             code in RETRYABLE_CODES
@@ -107,4 +115,11 @@ class GraphClient:
             or status == 429
             or status >= 500
         )
-        return PublishError(f"Meta (código {code}): {message}", retryable=retryable)
+        subcode = error.get("error_subcode")
+        return PublishError(
+            f"Meta (código {code}): {message}",
+            retryable=retryable,
+            code=code if isinstance(code, int) else None,
+            subcode=subcode if isinstance(subcode, int) else None,
+            http_status=status,
+        )

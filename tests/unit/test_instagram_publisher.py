@@ -91,7 +91,7 @@ def test_happy_path(tmp_path):
     res = pub.submit(ctx(tmp_path, checkpoint=marks.append))
     assert res.status is PubStatus.published
     assert res.external_id == "M1" and res.url == "https://instagram.com/reel/abc/"
-    assert marks == ["igc:C1"]
+    assert marks == ["igc:C1", "igp:C1"]
     kinds = [c[0] + ":" + c[1] for c in g.calls]
     assert kinds[0] == "post:IG1/media" and kinds[1].startswith("rupload:")
     assert g.calls[0][2] == {
@@ -122,7 +122,7 @@ def test_no_checkpoint_ok(tmp_path):
     assert pub.submit(ctx(tmp_path)).status is PubStatus.published
 
 
-@pytest.mark.parametrize("state", ["ERROR", "EXPIRED"])
+@pytest.mark.parametrize("state", ["ERROR"])
 def test_error_status_non_retryable(tmp_path, state):
     pub, _ = make(FakeGraph(statuses=[state]))
     with pytest.raises(PublishError) as ei:
@@ -169,13 +169,145 @@ def test_check_published():
     assert res.status is PubStatus.published and res.url.endswith("/abc/")
 
 
-@pytest.mark.parametrize("msg", ["Meta (código 100): nope", "Meta respondió HTTP 404"])
-def test_check_missing_failed(msg):
-    pub, _ = make(FakeGraph(fail_get=PublishError(msg)))
-    assert pub.check("M1").status is PubStatus.failed
+def test_check_not_found_http_404():
+    err = PublishError("Meta respondió HTTP 404", http_status=404)
+    assert make(FakeGraph(fail_get=err))[0].check("M1").status is PubStatus.failed
 
 
-def test_check_other_error_propagates():
-    pub, _ = make(FakeGraph(fail_get=PublishError("Meta (código 4): rate", retryable=True)))
+def test_check_not_found_code100_subcode33():
+    err = PublishError("Meta (código 100): x", code=100, subcode=33)
+    assert make(FakeGraph(fail_get=err))[0].check("M1").status is PubStatus.failed
+
+
+def test_check_generic_code100_is_retryable_error():
+    err = PublishError("Meta (código 100): bad param", code=100)
+    with pytest.raises(PublishError) as ei:
+        make(FakeGraph(fail_get=err))[0].check("M1")
+    assert ei.value.retryable is True
+
+
+def test_check_auth_error_propagates():
+    with pytest.raises(MetaAuthError):
+        make(FakeGraph(fail_get=MetaAuthError()))[0].check("M1")
+
+
+def posts(g):
+    return [c for c in g.calls if c[0] == "post"]
+
+
+def test_checkpoint_order_igc_before_upload_igp_before_publish(tmp_path):
+    g = FakeGraph()
+    pub, _ = make(g)
+    order: list[str] = []
+
+    def mark(v):
+        order.append(v)
+        g.calls.append(("mark", v))
+
+    pub.submit(ctx(tmp_path, checkpoint=mark))
+    assert order == ["igc:C1", "igp:C1"]
+    idx = {c[1] if c[0] == "mark" else c[0] + ":" + c[1]: n for n, c in enumerate(g.calls)}
+    assert idx["igc:C1"] < next(n for n, c in enumerate(g.calls) if c[0] == "rupload")
+    assert idx["igp:C1"] < idx["post:IG1/media_publish"]
+
+
+def test_checkpoint_raising_aborts_before_upload(tmp_path):
+    g = FakeGraph()
+    pub, _ = make(g)
+
+    def boom(_):
+        raise RuntimeError("db down")
+
+    with pytest.raises(RuntimeError):
+        pub.submit(ctx(tmp_path, checkpoint=boom))
+    assert not any(c[0] == "rupload" for c in g.calls)
+
+
+def test_can_resume_igp():
+    assert make(FakeGraph())[0].can_resume("igp:C1")
+
+
+def test_published_during_poll_non_retryable_no_publish(tmp_path):
+    g = FakeGraph(statuses=["PUBLISHED"])
+    pub, clock = make(g)
+    with pytest.raises(PublishError) as ei:
+        pub.submit(ctx(tmp_path))
+    assert ei.value.retryable is False and "posible publicación ya hecha" in str(ei.value)
+    assert clock.sleeps == []
+    assert not any(c[1] == "IG1/media_publish" for c in g.calls)
+
+
+def test_resume_igp_published_never_publishes(tmp_path):
+    g = FakeGraph(statuses=["PUBLISHED"])
+    pub, _ = make(g)
+    with pytest.raises(PublishError) as ei:
+        pub.submit(ctx(tmp_path, resume_id="igp:C1"))
+    assert ei.value.retryable is False and "verifica en la app" in str(ei.value)
+    assert not any(c[1] == "IG1/media_publish" for c in g.calls)
+
+
+def test_resume_igp_finished_publishes_once(tmp_path):
+    g = FakeGraph(statuses=["FINISHED"])
+    pub, _ = make(g)
+    res = pub.submit(ctx(tmp_path, resume_id="igp:C1"))
+    assert res.external_id == "M1"
+    assert len([c for c in posts(g) if c[1] == "IG1/media_publish"]) == 1
+    assert not any(c[0] == "rupload" or c[1] == "IG1/media" for c in g.calls)
+
+
+def test_timeout_issues_single_post(tmp_path):
+    g = FakeGraph(statuses=["IN_PROGRESS"])
+    pub, _ = make(g, poll_interval=1, poll_timeout=1)
     with pytest.raises(PublishError):
-        pub.check("M1")
+        pub.submit(ctx(tmp_path))
+    assert len(posts(g)) == 1
+
+
+def test_resume_igc_in_progress_polls_without_reupload(tmp_path):
+    g = FakeGraph(statuses=["IN_PROGRESS", "FINISHED"])
+    pub, _ = make(g)
+    pub.submit(ctx(tmp_path, resume_id="igc:C1"))
+    assert not any(c[0] == "rupload" for c in g.calls)
+
+
+@pytest.mark.parametrize("state", ["ERROR", "MISSING"])
+def test_resume_igc_incomplete_upload_resends_to_same_container(tmp_path, state):
+    g = FakeGraph(statuses=[state, "FINISHED"])
+    pub, _ = make(g)
+    res = pub.submit(ctx(tmp_path, resume_id="igc:C1"))
+    assert res.external_id == "M1"
+    ups = [c for c in g.calls if c[0] == "rupload"]
+    assert len(ups) == 1 and ups[0][1].endswith("/C1")
+    assert ups[0][4] == {"offset": "0", "file_size": "4"}
+    assert not any(c[1] == "IG1/media" for c in g.calls)
+
+
+def test_resume_igc_reupload_then_error_raises(tmp_path):
+    pub, _ = make(FakeGraph(statuses=["ERROR"]))
+    with pytest.raises(PublishError) as ei:
+        pub.submit(ctx(tmp_path, resume_id="igc:C1"))
+    assert ei.value.retryable is False and ei.value.clear_resume is True
+
+
+def test_expired_message_and_clear_resume(tmp_path):
+    pub, _ = make(FakeGraph(statuses=["EXPIRED"]))
+    with pytest.raises(PublishError) as ei:
+        pub.submit(ctx(tmp_path))
+    assert ei.value.clear_resume is True and not ei.value.retryable
+    assert "el contenedor expiró; vuelve a aprobar la publicación" in str(ei.value)
+
+
+def test_error_keeps_status_text_and_clear_resume(tmp_path):
+    pub, _ = make(FakeGraph(statuses=["ERROR"]))
+    with pytest.raises(PublishError) as ei:
+        pub.submit(ctx(tmp_path))
+    assert "status ERROR" in str(ei.value) and ei.value.clear_resume is True
+
+
+def test_caption_omitted_when_none(tmp_path):
+    g = FakeGraph()
+    pub, _ = make(g)
+    c = ctx(tmp_path)
+    c.caption_text = None
+    pub.submit(c)
+    assert "caption" not in g.calls[0][2]
