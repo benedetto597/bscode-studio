@@ -64,7 +64,12 @@ class _State:
 
     @property
     def done(self) -> bool:
-        return self.video in _DONE or self.publishing == "complete"
+        """Published for sure (usable before the finish POST: "ready" is not enough)."""
+        return self.video == "published" or self.publishing == "complete"
+
+    @property
+    def done_after_finish(self) -> bool:
+        return self.done or self.video in _DONE
 
     @property
     def upload_complete(self) -> bool:
@@ -171,7 +176,7 @@ class FacebookReelsPublisher:
         deadline = self._clock() + self._timeout
         while True:
             state = self._fetch(client, video_id)
-            if state.done:
+            if state.done_after_finish:
                 return state
             self._raise_if_dead(state)
             if self._clock() + self._interval > deadline:

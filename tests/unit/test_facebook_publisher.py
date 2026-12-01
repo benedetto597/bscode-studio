@@ -311,3 +311,21 @@ def test_poll_published_wins_over_stale_phase_error(tmp_path):
     g = FakeGraph(statuses=[st("ready", "complete", "error", "complete")])
     pub, _ = make(g)
     assert pub.submit(ctx(tmp_path)).status is PubStatus.published
+
+
+def test_resume_fbv_ready_but_publishing_not_started_still_sends_finish(tmp_path):
+    ready_unpublished = st("ready", "complete", "complete", "not_started")
+    g = FakeGraph(statuses=[ready_unpublished, READY])
+    pub, _ = make(g)
+    res = pub.submit(ctx(tmp_path, resume_id="fbv:V1"))
+    assert res.status is PubStatus.published
+    assert g.kinds().count("post:finish") == 1
+
+
+def test_resume_fbf_ready_but_finish_not_registered_sends_finish(tmp_path):
+    ready_unpublished = st("ready", "complete", "complete", "not_started")
+    g = FakeGraph(statuses=[ready_unpublished, READY])
+    pub, _ = make(g)
+    res = pub.submit(ctx(tmp_path, resume_id="fbf:V1"))
+    assert res.status is PubStatus.published
+    assert g.kinds().count("post:finish") == 1

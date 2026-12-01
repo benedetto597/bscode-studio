@@ -47,13 +47,28 @@ class RedactingFilter(logging.Filter):
             text = pattern.sub(MASK, text)
         return text
 
+    def _redact_arg(self, arg: object) -> object:
+        if isinstance(arg, str):
+            return self.redact(arg)
+        if arg is None or isinstance(arg, bool | int | float):
+            return arg
+        text = str(arg)
+        redacted = self.redact(text)
+        return arg if redacted == text else redacted
+
     def filter(self, record: logging.LogRecord) -> bool:
+        # Keep args structurally intact (same arity/type): uvicorn's AccessFormatter unpacks
+        # record.args, so replacing it with None breaks every access line.
+        record.msg = self.redact(str(record.msg))
+        if isinstance(record.args, tuple):
+            record.args = tuple(self._redact_arg(a) for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: self._redact_arg(v) for k, v in record.args.items()}
         try:
-            message = record.getMessage()
-        except Exception:  # noqa: BLE001 - e.g. TypeError on mismatched %-args
-            message = str(record.msg)
-        record.msg = self.redact(message)
-        record.args = None
+            record.getMessage()
+        except Exception:  # noqa: BLE001 - mismatched %-args: keep the record loggable
+            record.msg = self.redact(f"{record.msg} {record.args!r}")
+            record.args = None
         if record.exc_info and not record.exc_text:
             # Pre-render the traceback so Formatter reuses the redacted text.
             record.exc_text = self.redact(logging.Formatter().formatException(record.exc_info))

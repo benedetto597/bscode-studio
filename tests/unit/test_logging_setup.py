@@ -165,3 +165,30 @@ def test_oauth_libraries_do_not_log_at_info(tmp_path, monkeypatch):
             if h not in before:
                 root.removeHandler(h)
                 h.close()
+
+
+def test_filter_keeps_args_usable_by_uvicorn_access_formatter():
+    from uvicorn.logging import AccessFormatter
+
+    f = RedactingFilter(secrets=[])
+    rec = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("127.0.0.1:5", "GET", "/auth/meta/callback?code=X&state=Y", "1.1", 200),
+        None,
+    )
+    assert f.filter(rec)
+    assert isinstance(rec.args, tuple) and len(rec.args) == 5
+    out = AccessFormatter(use_colors=False).format(rec)
+    assert "code=X" not in out and "state=Y" not in out
+    assert "GET" in out and "200" in out
+
+
+def test_filter_redacts_dict_args():
+    f = RedactingFilter(secrets=["topsecret"])
+    rec = logging.LogRecord("x", logging.INFO, __file__, 1, "%(a)s", ({"a": "topsecret"},), None)
+    assert f.filter(rec)
+    assert rec.getMessage() == "***"
