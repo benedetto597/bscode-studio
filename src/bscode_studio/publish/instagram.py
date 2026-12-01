@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from collections.abc import Callable
 from typing import Literal
@@ -10,6 +11,8 @@ from bscode_studio.domain.enums import Platform, PubStatus
 from bscode_studio.publish.base import PublishContext, PublishError, PublishResult
 from bscode_studio.publish.meta_auth import MetaToken
 from bscode_studio.publish.meta_graph import GraphClient, MetaAuthError
+
+log = logging.getLogger(__name__)
 
 RUPLOAD_HOST = "https://rupload.facebook.com"
 THUMB_OFFSET_MS = 1000
@@ -21,6 +24,17 @@ PUBLISHED_MESSAGE = (
 )
 EXPIRED_MESSAGE = "Instagram: el contenedor expiró; vuelve a aprobar la publicación"
 MISSING_OBJECT_SUBCODE = 33
+STALL_WARNING = (
+    "Instagram: el contenedor {old} no avanzó (sin vídeo); se creó uno nuevo y el anterior "
+    "se descartó sin publicar"
+)
+
+
+class StillProcessing(PublishError):
+    """The container is still IN_PROGRESS when the poll window ends (retryable)."""
+
+    def __init__(self) -> None:
+        super().__init__("Instagram sigue procesando el vídeo (timeout)", retryable=True)
 
 
 class InstagramReelsPublisher:
@@ -33,12 +47,14 @@ class InstagramReelsPublisher:
         client_factory: Callable[[], tuple[GraphClient, MetaToken]],
         poll_interval: float = 5,
         poll_timeout: float = 600,
+        resume_stall_timeout: float = 120,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._factory = client_factory
         self._interval = poll_interval
         self._timeout = poll_timeout
+        self._stall = resume_stall_timeout
         self._sleep = sleep
         self._clock = clock
 
@@ -57,13 +73,14 @@ class InstagramReelsPublisher:
         if not ig:
             raise PublishError("No hay cuenta de Instagram conectada", retryable=False)
         resume = ctx.resume_id or ""
+        warnings: list[str] = []
         if resume.startswith(PUBLISH_PREFIX):
             # media_publish may already have reached Meta: never blindly repeat it.
             container = resume[len(PUBLISH_PREFIX) :]
             self._wait_finished(client, container)
         elif resume.startswith(CONTAINER_PREFIX):
             container = resume[len(CONTAINER_PREFIX) :]
-            self._resume_container(client, container, ctx)
+            container = self._resume_container(client, ig, container, ctx, warnings)
         else:
             container = self._create_and_upload(client, ig, ctx)
             self._wait_finished(client, container)
@@ -80,10 +97,13 @@ class InstagramReelsPublisher:
                 status=PubStatus.published,
                 external_id=media_id,
                 url=None,
-                warnings=["Instagram: publicado, pero no se pudo obtener el enlace"],
+                warnings=[*warnings, "Instagram: publicado, pero no se pudo obtener el enlace"],
             )
         return PublishResult(
-            status=PubStatus.published, external_id=media_id, url=info.get("permalink")
+            status=PubStatus.published,
+            external_id=media_id,
+            url=info.get("permalink"),
+            warnings=warnings,
         )
 
     def _create_and_upload(self, client: GraphClient, ig: str, ctx: PublishContext) -> str:
@@ -110,20 +130,48 @@ class InstagramReelsPublisher:
             extra_headers={"offset": "0", "file_size": str(ctx.video.stat().st_size)},
         )
 
-    def _resume_container(self, client: GraphClient, container: str, ctx: PublishContext) -> None:
+    def _resume_container(
+        self,
+        client: GraphClient,
+        ig: str,
+        container: str,
+        ctx: PublishContext,
+        warnings: list[str],
+    ) -> str:
+        """Resume an ``igc:`` container; returns the container id to publish.
+
+        ``igc:`` means media_publish was never sent for this container, so abandoning it
+        cannot duplicate a post. A container whose bytes never arrived stays IN_PROGRESS
+        forever: if it does not finish within the stall window, create a fresh one.
+        """
         info = client.get(container, fields="status_code,status")
         code = info.get("status_code")
-        if code in ("FINISHED", "IN_PROGRESS", "PUBLISHED", "EXPIRED"):
+        if code == "IN_PROGRESS":
+            try:
+                self._wait_finished(client, container, first=info, timeout=self._stall)
+                return container
+            except StillProcessing:
+                log.warning("Instagram container %s stalled IN_PROGRESS; recreating", container)
+                warnings.append(STALL_WARNING.format(old=container))
+                fresh = self._create_and_upload(client, ig, ctx)
+                self._wait_finished(client, fresh)
+                return fresh
+        if code in ("FINISHED", "PUBLISHED", "EXPIRED"):
             self._wait_finished(client, container, first=info)
-            return
+            return container
         # ERROR or no/unknown status: the upload most likely never completed.
         self._upload(client, container, ctx)
         self._wait_finished(client, container)
+        return container
 
     def _wait_finished(
-        self, client: GraphClient, container: str, first: dict | None = None
+        self,
+        client: GraphClient,
+        container: str,
+        first: dict | None = None,
+        timeout: float | None = None,
     ) -> None:
-        deadline = self._clock() + self._timeout
+        deadline = self._clock() + (self._timeout if timeout is None else timeout)
         info = first
         while True:
             if info is None:
@@ -143,7 +191,7 @@ class InstagramReelsPublisher:
                     clear_resume=True,
                 )
             if self._clock() + self._interval > deadline:
-                raise PublishError("Instagram sigue procesando el vídeo (timeout)", retryable=True)
+                raise StillProcessing
             self._sleep(self._interval)
             info = None
 

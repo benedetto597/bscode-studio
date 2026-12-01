@@ -338,3 +338,59 @@ def test_client_is_closed_after_submit_check_and_on_error(tmp_path):
     with pytest.raises(PublishError):
         make(g3)[0].submit(ctx(tmp_path))
     assert g3.closed
+
+
+class PerContainerGraph(FakeGraph):
+    """Status per container id: the stale one never progresses, the new one finishes."""
+
+    def __init__(self, by_container):
+        super().__init__()
+        self.by_container = {k: list(v) for k, v in by_container.items()}
+
+    def get(self, path, **params):
+        if "status_code" in params.get("fields", ""):
+            self.calls.append(("get", path, params))
+            seq = self.by_container[path]
+            code = seq.pop(0) if len(seq) > 1 else seq[0]
+            return {"status_code": code, "status": f"status {code}"}
+        return super().get(path, **params)
+
+
+def test_resume_igc_stuck_in_progress_recreates_container_safely(tmp_path):
+    # The container never received bytes (e.g. upload failed before the Content-Length fix):
+    # it stays IN_PROGRESS forever. media_publish was never called for it (igc:, not igp:),
+    # so abandoning it and creating a fresh container cannot duplicate a post.
+    g = PerContainerGraph({"OLD": ["IN_PROGRESS"], "C1": ["FINISHED"]})
+    pub, _ = make(g, poll_interval=5, poll_timeout=600, resume_stall_timeout=60)
+    marks: list[str] = []
+    res = pub.submit(ctx(tmp_path, resume_id="igc:OLD", checkpoint=marks.append))
+    assert res.status is PubStatus.published
+    publishes = [c for c in g.calls if c[0] == "post" and c[1].endswith("/media_publish")]
+    assert publishes == [("post", "IG1/media_publish", {"creation_id": "C1"})]
+    assert [c for c in g.calls if c[0] == "post" and c[1] == "IG1/media"]  # new container
+    assert [c[1] for c in g.calls if c[0] == "rupload"] == [
+        "https://rupload.facebook.com/ig-api-upload/v23.0/C1"
+    ]
+    assert marks == ["igc:C1", "igp:C1"]
+    assert any("OLD" in w for w in res.warnings)
+
+
+def test_resume_igc_in_progress_that_finishes_within_stall_window_publishes_old(tmp_path):
+    g = PerContainerGraph({"OLD": ["IN_PROGRESS", "IN_PROGRESS", "FINISHED"]})
+    pub, _ = make(g, poll_interval=5, resume_stall_timeout=60)
+    res = pub.submit(ctx(tmp_path, resume_id="igc:OLD"))
+    assert res.status is PubStatus.published
+    assert not [c for c in g.calls if c[0] == "post" and c[1] == "IG1/media"]
+    assert not [c for c in g.calls if c[0] == "rupload"]
+    publishes = [c for c in g.calls if c[1].endswith("/media_publish")]
+    assert publishes == [("post", "IG1/media_publish", {"creation_id": "OLD"})]
+
+
+def test_resume_igp_in_progress_never_recreates(tmp_path):
+    # igp: means media_publish may have reached Meta: never abandon that container.
+    g = PerContainerGraph({"OLD": ["IN_PROGRESS"]})
+    pub, _ = make(g, poll_interval=5, poll_timeout=20, resume_stall_timeout=10)
+    with pytest.raises(PublishError) as e:
+        pub.submit(ctx(tmp_path, resume_id="igp:OLD"))
+    assert e.value.retryable is True
+    assert not [c for c in g.calls if c[0] == "post"]
