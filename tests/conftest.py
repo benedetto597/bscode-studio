@@ -76,6 +76,10 @@ def radar_status(radar: RadarRepo, idea_id: str) -> str:
 class FakeYouTube:
     platform = Platform.youtube
     mode = "api"
+    native_schedule = True
+
+    def can_resume(self, external_id):
+        return False
 
     def __init__(self) -> None:
         self.submits: list = []

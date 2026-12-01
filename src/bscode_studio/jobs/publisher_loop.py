@@ -15,6 +15,7 @@ from bscode_studio.pipeline.approval import (
     claim_publication,
     execute_publication,
     fail_stuck,
+    requeue_resumable,
     resolve_draft,
 )
 from bscode_studio.pipeline.services import Services
@@ -26,8 +27,9 @@ STUCK_AFTER = timedelta(minutes=30)
 
 
 def _recover(svc: Services, now: datetime, older_than: timedelta | None) -> int:
-    """Publications stuck in ``publishing``: reconcile with check() when an external id is
-    known (R20), otherwise fail them so a human verifies the platform. Never resubmitted."""
+    """Publications stuck in ``publishing``: a resumable external id goes back to ``pending``
+    (resumed on the next tick); any other external id is reconciled with check() (R20);
+    without one they fail so a human verifies the platform. Never blindly resubmitted."""
     cutoff = None if older_than is None else now - older_than
     with svc.session_factory() as session:
         stmt = select(Publication).where(Publication.status == PubStatus.publishing)
@@ -36,6 +38,11 @@ def _recover(svc: Services, now: datetime, older_than: timedelta | None) -> int:
         stuck = list(session.scalars(stmt))
     count = 0
     for pub in stuck:
+        publisher = svc.publishers.get(Platform(pub.platform))
+        if pub.external_id and publisher is not None and publisher.can_resume(pub.external_id):
+            if requeue_resumable(svc, pub, now, cutoff):
+                count += 1
+            continue
         if pub.external_id:
             try:
                 result = svc.publishers[Platform(pub.platform)].check(pub.external_id)

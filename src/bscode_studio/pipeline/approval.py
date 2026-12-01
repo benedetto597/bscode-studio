@@ -106,7 +106,7 @@ def approve(
                     status=PubStatus.pending,
                     scheduled_at=scheduled_at,
                     adapter=publisher.mode,
-                    next_attempt_at=None,
+                    next_attempt_at=None if publisher.native_schedule else scheduled_at,
                     last_error=None,
                 )
             )
@@ -124,6 +124,8 @@ def approve(
                 status=PubStatus.pending,
                 scheduled_at=scheduled_at,
                 adapter=publisher.mode,
+                # loop-scheduled platforms (no native schedule) wait for the publisher loop
+                next_attempt_at=None if publisher.native_schedule else scheduled_at,
             )
             session.add(pub)
             record_event(
@@ -141,7 +143,7 @@ def approve(
                 return winner
             pub_id = pub.id
 
-    if claim_publication(svc, pub_id, svc.clock()):
+    if publisher.native_schedule and claim_publication(svc, pub_id, svc.clock()):
         execute_publication(svc, pub_id)
     resolve_draft(svc, draft_id)
     with svc.session_factory() as session:
@@ -205,6 +207,8 @@ def reschedule(svc: Services, publication_id: str, scheduled_at: datetime) -> No
                 "already uploaded with a publish date; change it in the platform's own studio"
             )
         reopen = status is PubStatus.failed and not pub.external_id
+        publisher = svc.publishers.get(Platform(pub.platform))
+        loop_scheduled = publisher is not None and not publisher.native_schedule
         if not reopen and status not in (PubStatus.pending, PubStatus.manual, PubStatus.scheduled):
             raise InvalidTransition(f"cannot reschedule a {status.value} publication")
         if pub.platform == Platform.youtube and youtube_too_close(scheduled_at, svc.clock()):
@@ -216,7 +220,7 @@ def reschedule(svc: Services, publication_id: str, scheduled_at: datetime) -> No
                 .values(
                     status=PubStatus.pending,
                     scheduled_at=scheduled_at,
-                    next_attempt_at=None,
+                    next_attempt_at=scheduled_at if loop_scheduled else None,
                     last_error=None,
                 )
             )
@@ -224,6 +228,8 @@ def reschedule(svc: Services, publication_id: str, scheduled_at: datetime) -> No
                 raise InvalidTransition("publication is no longer failed")
         else:
             pub.scheduled_at = scheduled_at
+            if loop_scheduled and status is PubStatus.pending and not pub.external_id:
+                pub.next_attempt_at = scheduled_at
         record_event(
             session,
             pub.draft_id,
@@ -405,7 +411,8 @@ def execute_publication(svc: Services, pub_id: str, now: datetime | None = None)
         session.commit()
     publisher = svc.publishers[platform]
 
-    if external_id:  # R20: already uploaded; reconcile, never submit again
+    resume_id = external_id if external_id and publisher.can_resume(external_id) else None
+    if external_id and resume_id is None:  # R20: already uploaded; reconcile, never resubmit
         _settle(svc, pub_id, lambda: publisher.check(external_id), now)
         return
     try:
@@ -426,14 +433,37 @@ def execute_publication(svc: Services, pub_id: str, now: datetime | None = None)
     except Exception as exc:
         _fail(svc, pub_id, f"could not build publish context: {short_error(exc)}", False, now)
         return
+    ctx.resume_id = resume_id
+    ctx.checkpoint = _make_checkpoint(svc, pub_id)
     _settle(svc, pub_id, lambda: publisher.submit(ctx), now)
+
+
+def _make_checkpoint(svc: Services, pub_id: str):  # noqa: ANN202
+    """Persist a resumable id the moment the platform hands one out (own short session).
+    Raises when the row is no longer ours so the publisher aborts before uploading more."""
+
+    def checkpoint(external_id: str) -> None:
+        with svc.session_factory() as session:
+            res = session.execute(
+                update(Publication)
+                .where(Publication.id == pub_id, Publication.status == PubStatus.publishing)
+                .values(external_id=external_id, updated_at=svc.clock())
+            )
+            session.commit()
+            if res.rowcount != 1:
+                raise RuntimeError("checkpoint not stored: publication is no longer publishing")
+
+    return checkpoint
 
 
 def _settle(svc: Services, pub_id: str, call, now: datetime) -> None:  # noqa: ANN001
     try:
         result = call()
     except PublishError as exc:
-        _fail(svc, pub_id, str(exc), retryable=exc.retryable, now=now)
+        if exc.clear_resume:  # the stored resume id is dead: drop it, a retry starts fresh
+            _fail(svc, pub_id, str(exc), retryable=False, now=now, clear_external=True)
+        else:
+            _fail(svc, pub_id, str(exc), retryable=exc.retryable, now=now)
         return
     except Exception as exc:  # unknown outcome: do not risk a duplicate upload by retrying
         _fail(svc, pub_id, f"unexpected publisher error: {type(exc).__name__}", False, now)
@@ -511,10 +541,20 @@ def retry_publication(svc: Services, publication_id: str, now: datetime) -> Publ
             session.refresh(cur)
             session.expunge(cur)
             return cur
+        next_at = None
+        publisher = svc.publishers.get(Platform(cur.platform)) if cur is not None else None
+        if (
+            cur is not None
+            and publisher is not None
+            and not publisher.native_schedule
+            and cur.scheduled_at is not None
+            and (not cur.external_id or publisher.can_resume(cur.external_id))
+        ):  # loop-scheduled and about to (re)submit: never earlier than the chosen slot
+            next_at = cur.scheduled_at
         res = session.execute(
             update(Publication)
             .where(Publication.id == publication_id, Publication.status == PubStatus.failed)
-            .values(status=PubStatus.pending, next_attempt_at=None, last_error=None)
+            .values(status=PubStatus.pending, next_attempt_at=next_at, last_error=None)
         )
         session.commit()
         pub = session.get(Publication, publication_id)
@@ -531,8 +571,16 @@ def retry_publication(svc: Services, publication_id: str, now: datetime) -> Publ
         return out
 
 
-def _fail(svc: Services, pub_id: str, message: str, retryable: bool, now: datetime) -> None:
-    """Non-retryable -> failed; retryable -> back to pending at +60/600/3600 s, then failed."""
+def _fail(
+    svc: Services,
+    pub_id: str,
+    message: str,
+    retryable: bool,
+    now: datetime,
+    clear_external: bool = False,
+) -> None:
+    """Non-retryable -> failed; retryable -> back to pending at +60/600/3600 s, then failed.
+    ``clear_external`` drops a dead resume id (never combined with a retry)."""
     message = message[:ERR_LIMIT]
     with svc.session_factory() as session:
         pub = session.get(Publication, pub_id)
@@ -541,6 +589,8 @@ def _fail(svc: Services, pub_id: str, message: str, retryable: bool, now: dateti
             log.info("publication %s is %s; late failure ignored", pub_id, pub.status)
             return  # e.g. fail_stuck already settled it
         transition_pub(pub, PubStatus.failed)
+        if clear_external:
+            pub.external_id = None
         retry = retryable and pub.attempts <= len(BACKOFF_SECONDS)
         if retry:
             transition_pub(pub, PubStatus.pending)  # failed -> pending: waits for next_attempt_at
@@ -580,6 +630,36 @@ def fail_stuck(svc: Services, pub: Publication, now: datetime, cutoff: datetime 
                 pub.draft_id,
                 "publish_failed",
                 {"platform": Platform(pub.platform).value, "error": message, "interrupted": True},
+            )
+        session.commit()
+        return res.rowcount == 1
+
+
+def requeue_resumable(
+    svc: Services, pub: Publication, now: datetime, cutoff: datetime | None
+) -> bool:
+    """Guarded ``publishing -> pending`` (attempt on the next tick) for an interrupted submit
+    whose external_id is resumable; True if this call did it."""
+    cond = [Publication.id == pub.id, Publication.status == PubStatus.publishing]
+    if cutoff is not None:
+        cond.append(Publication.updated_at <= cutoff)
+    with svc.session_factory() as session:
+        res = session.execute(
+            update(Publication)
+            .where(*cond)
+            .values(
+                status=PubStatus.pending,
+                next_attempt_at=now,
+                last_error="Interrupted while publishing; resuming",
+                updated_at=now,
+            )
+        )
+        if res.rowcount == 1:
+            record_event(
+                session,
+                pub.draft_id,
+                "publish_resume_queued",
+                {"platform": Platform(pub.platform).value, "external_id": pub.external_id},
             )
         session.commit()
         return res.rowcount == 1
