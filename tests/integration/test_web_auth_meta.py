@@ -39,9 +39,21 @@ def make_client(make_svc):
     return _make
 
 
+@pytest.fixture(autouse=True)
+def _quiet_http_loggers():
+    """Mirror setup_logging: httpx/httpcore stay at WARNING (their INFO lines carry URLs)."""
+    names = ("httpx", "httpcore")
+    old = {n: logging.getLogger(n).level for n in names}
+    for n in names:
+        logging.getLogger(n).setLevel(logging.WARNING)
+    yield
+    for n, lvl in old.items():
+        logging.getLogger(n).setLevel(lvl)
+
+
 def _app_log(caplog) -> str:
     """Log text minus the test client's own echo (httpx logs the callback URL it sends)."""
-    return "\n".join(r.getMessage() for r in caplog.records if not r.name.startswith("httpx"))
+    return "\n".join(r.getMessage() for r in caplog.records if r.name != "httpx2")
 
 
 def _issue_state(client) -> str:
@@ -82,6 +94,21 @@ def test_start_without_config_is_400_spanish(make_client):
     r = client.get("/auth/meta/start")
     assert r.status_code == 400
     assert "META_APP_ID" in r.text
+
+
+def test_start_without_secret_is_400(make_client):
+    svc, client = make_client()
+    svc.settings.meta_app_secret = None
+    r = client.get("/auth/meta/start")
+    assert r.status_code == 400 and "META_APP_SECRET" in r.text
+
+
+def test_callback_error_consumes_state(make_client):
+    _svc, client = make_client()
+    state = _issue_state(client)
+    r = client.get("/auth/meta/callback", params={"error": "access_denied", "state": state})
+    assert r.status_code == 400
+    assert client.app.state.meta_states.consume(state) is False
 
 
 def test_callback_unknown_state_is_400_and_writes_nothing(make_client):

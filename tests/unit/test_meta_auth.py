@@ -25,6 +25,18 @@ SECRET = "fake-secret"
 CODE = "fake-code-123"
 
 
+@pytest.fixture(autouse=True)
+def _quiet_http_loggers():
+    """Mirror setup_logging: httpx/httpcore stay at WARNING (their INFO lines carry URLs)."""
+    names = ("httpx", "httpcore")
+    old = {n: logging.getLogger(n).level for n in names}
+    for n in names:
+        logging.getLogger(n).setLevel(logging.WARNING)
+    yield
+    for n, lvl in old.items():
+        logging.getLogger(n).setLevel(lvl)
+
+
 def _settings(**kw) -> Settings:
     return Settings(
         _env_file=None,
@@ -85,6 +97,7 @@ def test_exchange_code_happy_path_four_calls():
     oauth = _mock_happy()
     token = exchange_code(_settings(), CODE)
     assert len(respx.calls) == 4
+    assert respx.calls[2].request.url.params["limit"] == "100"
     first, second = (c.request.url.params for c in oauth.calls)
     assert first["code"] == CODE and first["redirect_uri"] == REDIRECT
     assert first["client_secret"] == SECRET and first["client_id"] == "111"
@@ -113,7 +126,7 @@ def test_exchange_code_selects_page_by_id_over_name():
 @respx.mock
 def test_page_not_found_raises_auth_missing():
     _mock_happy(pages=[{"id": "9", "name": "Otra", "access_token": "x"}])
-    with pytest.raises(AuthMissing, match="Página 'BSCode' no encontrada"):
+    with pytest.raises(AuthMissing, match="Página 'BSCode' no encontrada entre las primeras 100"):
         exchange_code(_settings(), CODE)
 
 

@@ -97,6 +97,43 @@ def test_setup_logging_masks_secrets_in_tracebacks(tmp_path):
                 h.close()
 
 
+def test_uvicorn_access_log_is_redacted(tmp_path):
+    s = Settings(_env_file=None, data_dir=tmp_path)
+    access = logging.getLogger("uvicorn.access")
+    before_filters = list(access.filters)
+    root = logging.getLogger()
+    before = list(root.handlers)
+    setup_logging(s)
+    try:
+        assert len(access.filters) == len(before_filters) + 1
+        rec = logging.LogRecord(
+            "uvicorn.access",
+            logging.INFO,
+            "",
+            0,
+            '%s - "%s %s HTTP/%s" %d',
+            (
+                "1.2.3.4:5",
+                "GET",
+                "/auth/meta/callback?code=SECRETCODE&state=SECRETSTATE",
+                "1.1",
+                302,
+            ),
+            None,
+        )
+        for f in access.filters:
+            f.filter(rec)
+        msg = rec.getMessage()
+        assert "SECRETCODE" not in msg and "SECRETSTATE" not in msg
+        assert "/auth/meta/callback" in msg
+    finally:
+        access.filters[:] = before_filters
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()
+
+
 def test_oauth_authorization_code_is_redacted():
     f = RedactingFilter(secrets=[])
     line = '"GET /?state=xyzSTATE&code=4/0AbCdEf-123_x&scope=https://example/auth HTTP/1.1"'

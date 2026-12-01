@@ -29,8 +29,8 @@ def _error(message: str, status_code: int) -> HTMLResponse:
 @router.get("/auth/meta/start")
 def start(request: Request):
     settings = svc_of(request).settings
-    if not settings.meta_app_id or not settings.meta_redirect_uri:
-        return _error("Falta META_APP_ID o META_REDIRECT_URI en .env.", 400)
+    if not (settings.meta_app_id and settings.meta_app_secret and settings.meta_redirect_uri):
+        return _error("Falta META_APP_ID, META_APP_SECRET o META_REDIRECT_URI en .env.", 400)
     state = request.app.state.meta_states.issue()
     return RedirectResponse(auth_url(settings, state), status_code=302)
 
@@ -44,6 +44,8 @@ def callback(
 ):
     settings = svc_of(request).settings
     if error:
+        if state:
+            request.app.state.meta_states.consume(state)
         return _error("Conexión con Meta cancelada. Puedes intentarlo de nuevo.", 400)
     if not state or not request.app.state.meta_states.consume(state):
         return _error("Solicitud inválida o caducada. Pulsa «Conectar Meta» otra vez.", 400)

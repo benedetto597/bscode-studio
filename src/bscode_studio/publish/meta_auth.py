@@ -6,7 +6,6 @@ request URL is a secret: it is never logged and transport errors are mapped to f
 
 from __future__ import annotations
 
-import logging
 import secrets
 import threading
 import time
@@ -23,16 +22,13 @@ from bscode_studio.publish.meta_graph import GRAPH_HOST, GraphClient
 from bscode_studio.publish.token_store import load_json, save_json_atomic
 from bscode_studio.publish.youtube_auth import AuthMissing
 
-# httpx logs every request URL at INFO; ours carry client_secret and the code.
-for _name in ("httpx", "httpcore"):
-    logging.getLogger(_name).setLevel(logging.WARNING)
-
 TOKEN_FILE = "meta_token.json"
 SCOPES = (
     "instagram_basic,instagram_content_publish,pages_show_list,"
     "pages_read_engagement,pages_manage_posts,business_management"
 )
 STATE_TTL_SECONDS = 600
+ACCOUNTS_LIMIT = 100
 _NETWORK_MESSAGE = "No se pudo contactar con Meta; inténtalo de nuevo"
 
 
@@ -108,7 +104,7 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
         )
         version = settings.meta_graph_version
         accounts = GraphClient(version, user_token, http=client).get(
-            "me/accounts", fields="id,name,access_token"
+            "me/accounts", fields="id,name,access_token", limit=ACCOUNTS_LIMIT
         )
         pages = [p for p in accounts.get("data") or [] if isinstance(p, dict)]
         if settings.meta_page_id:
@@ -119,7 +115,8 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
             wanted = settings.meta_page_name
         if page is None or not page.get("access_token"):
             raise AuthMissing(
-                f"Página '{wanted}' no encontrada en tu cuenta de Meta; revisa META_PAGE_NAME "
+                f"Página '{wanted}' no encontrada entre las primeras {ACCOUNTS_LIMIT} páginas de "
+                "tu cuenta de Meta; revisa META_PAGE_NAME "
                 "o META_PAGE_ID y que concediste acceso a esa página"
             )
         page_token = page["access_token"]

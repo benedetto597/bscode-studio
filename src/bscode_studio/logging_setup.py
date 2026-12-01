@@ -22,7 +22,14 @@ _PATTERNS: list[re.Pattern[str]] = [
 ]
 
 # Libraries that log OAuth redirect URLs (with the authorization code) at INFO.
-_QUIET_LOGGERS = ("google_auth_oauthlib", "oauthlib", "requests_oauthlib")
+# httpx/httpcore log request URLs at INFO; Meta's token calls carry client_secret and code.
+_QUIET_LOGGERS = (
+    "google_auth_oauthlib",
+    "oauthlib",
+    "requests_oauthlib",
+    "httpx",
+    "httpcore",
+)
 
 
 class RedactingFilter(logging.Filter):
@@ -82,6 +89,9 @@ def setup_logging(settings: Settings) -> None:
 
     for name in _QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
+
+    # uvicorn's access log has its own handlers and prints OAuth callback query strings.
+    logging.getLogger("uvicorn.access").addFilter(redactor)
 
     root = logging.getLogger()
     root.setLevel(logging.INFO)
