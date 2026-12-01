@@ -1,6 +1,6 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-11-30 · Branch: `feat/mvp` (local only, no remote yet) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-01 · Branch: `feat/mvp` (local only, no remote yet) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
@@ -39,18 +39,40 @@ Known limits that were accepted:
 - The preview has no placeholder captions.
 - Deferred minor items are listed in the ledger.
 
-## Meta publishers (in progress)
+## Meta publishers (merged to main 2026-12-01)
 
-Branch `feat/meta-publishers`, worktree `../bscode-studio-meta`; the live panel stays on `main`. Plan: `docs/superpowers/plans/2026-11-30-meta-publishers.md`.
+Code is complete and reviewed. Branch `feat/meta-publishers` was fast-forwarded to `main` (ec807d9); CI is green. studio.db was backed up to `bscode-data/backups/` before Alembic 0002 (`claim_token`) applied on the panel restart.
 
-- Tasks 1–2 done: 3e565da, 755410e.
-- Task 3 done: Meta OAuth `/auth/meta/start|callback`, 53d4455 and d3e6eee.
-- Task 5 done and reviewed: c87f2a8 resumable protocol, 87cdb46 InstagramReelsPublisher, 9a66ff5 resume safety (igc:/igp: checkpoints, PUBLISHED/EXPIRED handling).
-- Task 6 done and reviewed: 6e9c1b2 FacebookReelsPublisher and 41fbbd4 resume decisions (fbv:/fbf: checkpoints; done is checked before dead).
-- Task 7 done and reviewed: 59a8ac9 loop-scheduled publishing, resume and clear_resume; 128a646 concurrency fence (in-flight registry + `claim_token`, Alembic 0002).
-- Task 8 done: wiring (`build_services`, per-call token factory), doctor Meta check, README section.
-- Next step: CI, a fast-forward to main, a studio.db backup and a panel restart (applies migration 0002).
-- Tasks 4 and 9 need Edgar: connect Meta and run the real test.
+What it includes:
+- OAuth at `/auth/meta/start` and `/auth/meta/callback`.
+- GraphClient with Meta error mapping.
+- InstagramReelsPublisher and FacebookReelsPublisher, with resumable checkpoints `igc:/igp:/fbv:/fbf:`.
+- Loop-scheduled publishing.
+- Concurrency fence: in-flight registry + `claim_token`.
+- A revoked token shows as "desconectado".
+- ruff pinned to 0.17.6.
+
+Rulings taken during execution:
+- R1: protocol fields added in Task 5.
+- R2: IG `thumb_offset` = 1000 ms.
+- R3: reuse `AuthMissing`.
+- R4: Tasks 4 and 9 run with Edgar after Task 8.
+- R5: separate worktree.
+- R6: ruff pin.
+- R7 (parked): `mark_meta_revoked` can mark a just-reconnected token as revoked in a rare race. Effect: a false "desconectado"; reconnecting fixes it. Fix later with a compare-and-set under a lock.
+- Task 6's re-review was skipped because each fix has its own test.
+
+Pending, needs Edgar:
+- Task 4: connect Meta and spike the endpoints without publishing.
+- Task 9: real Reel on IG and FB.
+
+To verify in the spike:
+- Graph version v23.0.
+- Facebook status payload: what "ready" means.
+- IG reports PUBLISHED right after `media_publish`.
+- Whether `thumb_offset` is accepted.
+
+Also seen: the nightly batch on 2026-11-30 at 02:00 failed with "claude exited with code 1" (empty stderr, possibly the usage limit). Those 2 drafts are `failed`; regenerate them from the panel.
 
 ## Exact next step
 
