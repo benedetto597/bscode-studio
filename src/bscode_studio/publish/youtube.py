@@ -60,12 +60,16 @@ UPLOAD_FAILED = {"failed", "rejected", "deleted"}
 class YouTubePublisher:
     platform = Platform.youtube
     mode: Literal["api", "manual"] = "api"
+    native_schedule = True
 
     def __init__(
         self, service_factory: Callable[[], Any], sleep: Callable[[float], None] = time.sleep
     ):
         self._factory = service_factory
         self._sleep = sleep
+
+    def can_resume(self, external_id: str) -> bool:
+        return False
 
     def _service(self) -> Any:
         try:

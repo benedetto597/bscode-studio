@@ -10,9 +10,13 @@ from bscode_studio.publish.base import PublishContext, PublishResult
 
 class ManualPublisher:
     mode: Literal["api", "manual"] = "manual"
+    native_schedule = True
 
     def __init__(self, platform: Platform) -> None:
         self.platform = platform
+
+    def can_resume(self, external_id: str) -> bool:
+        return False
 
     def submit(self, ctx: PublishContext) -> PublishResult:
         return PublishResult(status=PubStatus.manual)

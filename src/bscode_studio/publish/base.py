@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -38,6 +39,8 @@ class PublishContext:
     caption_text: str | None
     scheduled_at: datetime  # timezone-aware
     synthetic: bool
+    checkpoint: Callable[[str], None] | None = None
+    resume_id: str | None = None
 
 
 @dataclass
@@ -53,6 +56,9 @@ class PublishResult:
 class Publisher(Protocol):
     platform: Platform
     mode: Literal["api", "manual"]
+    native_schedule: bool
+
+    def can_resume(self, external_id: str) -> bool: ...
 
     def submit(self, ctx: PublishContext) -> PublishResult: ...
 
