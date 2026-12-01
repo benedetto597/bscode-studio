@@ -39,6 +39,14 @@ Known limits that were accepted:
 - The preview has no placeholder captions.
 - Deferred minor items are listed in the ledger.
 
+## Meta publishers (in progress)
+
+Branch `feat/meta-publishers`, worktree `../bscode-studio-meta`; the live panel stays on `main`. Plan: `docs/superpowers/plans/2026-11-30-meta-publishers.md`.
+
+- Tasks 1–2 done: 3e565da, 755410e.
+- Task 3 done: Meta OAuth `/auth/meta/start|callback`, 53d4455 and d3e6eee.
+- Tasks 4 and 9 need Edgar: connect Meta and run the real test.
+
 ## Exact next step
 
 History squashed into one commit on `main` (d4b95fc). The public repo https://github.com/benedetto597/bscode-studio was created and `main` pushed. CI is green on d6e82f8, after making the WinGet-fallback test portable to Linux.
