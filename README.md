@@ -125,6 +125,8 @@ Instagram Reels and Facebook Reels publish through the Graph API from the Facebo
 
 IG/FB posts are not scheduled natively: the publisher loop sends them at `scheduled_at`. Each stage (container created, publish requested) is checkpointed, so after a crash or restart the loop resumes the same container and never re-publishes an already published id.
 
+**Turning a flag off mid-flight.** If you set `ENABLE_INSTAGRAM`/`ENABLE_FACEBOOK` to `false` (or remove/revoke the Meta token) while a publication is in progress, it is left as a manual package: the API publisher no longer runs, but the container or video may already exist on Meta, or even be published. Check Instagram/Facebook before posting by hand to avoid a duplicate. If Meta rejects the token (error 190) the panel and `doctor` show "Meta: desconectado — reconecta"; press *Conectar Meta* again.
+
 ## CLI reference
 
 | Command | Purpose |

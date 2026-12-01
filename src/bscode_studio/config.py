@@ -115,6 +115,16 @@ class Settings(BaseSettings):
     def _blank_meta(cls, v: object) -> object:
         return None if _is_blank(v) else v
 
+    @field_validator("meta_graph_version", mode="before")
+    @classmethod
+    def _blank_graph_version(cls, v: object) -> object:
+        return "v23.0" if _is_blank(v) else v
+
+    @field_validator("meta_page_name", mode="before")
+    @classmethod
+    def _blank_page_name(cls, v: object) -> object:
+        return "BSCode" if _is_blank(v) else v
+
     @field_validator("gitleaks_path", mode="before")
     @classmethod
     def _blank_gitleaks(cls, v: object) -> object:

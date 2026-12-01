@@ -155,3 +155,10 @@ def test_meta_secret_is_secretstr_and_redacted(tmp_path, monkeypatch):
             if h not in before:
                 root.removeHandler(h)
                 h.close()
+
+
+def test_blank_graph_version_and_page_name_use_defaults(monkeypatch):
+    monkeypatch.setenv("META_GRAPH_VERSION", "")
+    monkeypatch.setenv("META_PAGE_NAME", "  ")
+    s = Settings(_env_file=None)
+    assert s.meta_graph_version == "v23.0" and s.meta_page_name == "BSCode"
