@@ -223,3 +223,31 @@ def test_context_manager_closes_owned_client():
     with GraphClient("v23.0", TOKEN) as gc:
         http = gc._http
     assert http.is_closed
+
+
+@respx.mock
+def test_rupload_sends_content_length_not_chunked(client, tmp_path):
+    # Meta's rupload rejects chunked bodies: "expected either both Content-Length and
+    # X-Entity-Length, or Transfer-Encoding alone" (real API, spike 2026-12-01).
+    f = tmp_path / "v.mp4"
+    f.write_bytes(b"0123456789")
+    url = "https://rupload.facebook.com/ig-api-upload/v23.0/777"
+    route = respx.post(url).mock(return_value=httpx.Response(200, json={"success": True}))
+    client.rupload(url, f, offset=4)
+    req = route.calls.last.request
+    assert req.headers["Content-Length"] == "6"
+    assert "Transfer-Encoding" not in req.headers
+
+
+@respx.mock
+def test_rupload_debug_info_message_is_surfaced(client, tmp_path):
+    f = tmp_path / "v.mp4"
+    f.write_bytes(b"x")
+    url = "https://rupload.facebook.com/x"
+    body = {
+        "debug_info": {"retriable": False, "type": "ParameterValidationError", "message": "bad hdr"}
+    }
+    respx.post(url).mock(return_value=httpx.Response(400, json=body))
+    with pytest.raises(PublishError) as e:
+        client.rupload(url, f)
+    assert "bad hdr" in str(e.value) and e.value.retryable is False and e.value.http_status == 400

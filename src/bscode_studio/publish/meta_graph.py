@@ -6,7 +6,6 @@ or URLs with query strings.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
 from pathlib import Path
 
 import httpx
@@ -16,7 +15,6 @@ from bscode_studio.publish.base import PublishError
 GRAPH_HOST = "https://graph.facebook.com"
 AUTH_CODE = 190
 RETRYABLE_CODES = frozenset({1, 2, 4, 17, 32, 341, 368, 613})
-CHUNK = 1024 * 1024
 AUTH_MESSAGE = "Reconecta Meta en el panel (token inválido o revocado)"
 
 
@@ -27,11 +25,12 @@ class MetaAuthError(PublishError):
         super().__init__(message, retryable=False, code=AUTH_CODE, http_status=http_status)
 
 
-def _read_chunks(file: Path, offset: int) -> Iterator[bytes]:
+def _read_from(file: Path, offset: int) -> bytes:
+    # rupload rejects chunked bodies (needs Content-Length); Shorts are a few MB, so a
+    # single in-memory body is fine.
     with file.open("rb") as fh:
         fh.seek(offset)
-        while chunk := fh.read(CHUNK):
-            yield chunk
+        return fh.read()
 
 
 class GraphClient:
@@ -81,7 +80,7 @@ class GraphClient:
             "file_size": str(file.stat().st_size),
             **(extra_headers or {}),
         }
-        return self._request("POST", url, headers=headers, content=_read_chunks(file, offset))
+        return self._request("POST", url, headers=headers, content=_read_from(file, offset))
 
     def _request(self, method: str, url: str, **kwargs: object) -> dict:
         headers = kwargs.pop("headers", None) or {"Authorization": f"Bearer {self._token}"}
@@ -102,6 +101,14 @@ class GraphClient:
         error = body.get("error") if isinstance(body, dict) else None
         if isinstance(error, dict):
             raise self._graph_error(error, resp.status_code)
+        # rupload reports failures as {"debug_info": {"message", "retriable", ...}}.
+        debug = body.get("debug_info") if isinstance(body, dict) else None
+        if isinstance(debug, dict) and resp.status_code >= 400:
+            raise PublishError(
+                f"Meta respondió HTTP {resp.status_code}: {str(debug.get('message', ''))[:300]}",
+                retryable=bool(debug.get("retriable")) or resp.status_code >= 500,
+                http_status=resp.status_code,
+            )
         if resp.status_code == 429 or resp.status_code >= 500:
             raise PublishError(
                 f"Meta respondió HTTP {resp.status_code}",
