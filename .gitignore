@@ -1,6 +1,7 @@
 .env
 .venv/
 media/
+!docs/media/
 *.db
 __pycache__/
 .pytest_cache/
@@ -11,3 +12,4 @@ dist/
 youtube_*.json
 secrets/
 *.token.json
+.demo-tmp/

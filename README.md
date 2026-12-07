@@ -5,7 +5,9 @@
 
 A local content factory that turns ideas into faceless, bilingual (ES/EN) vertical short videos narrated by the author's own voice, with human review from a phone and scheduled publishing through official APIs.
 
-<!-- demo GIF placeholder: docs/media/demo.gif -->
+![Panel demo: adding an idea, preview video, teleprompter, beats and bilingual platform texts from a phone](docs/media/demo.gif)
+
+Regenerate with `python scripts/make_demo_gif.py` (fictional data, isolated temp data dir).
 
 Stack: Python 3.13, FastAPI + HTMX, SQLAlchemy 2 + Alembic (SQLite), Manim CE, ffmpeg, faster-whisper, Playwright, Typer, pytest.
 
