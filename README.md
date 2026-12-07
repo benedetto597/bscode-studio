@@ -1,183 +1,273 @@
-# bscode-studio
+# BSCode Studio
 
 [![CI](https://github.com/benedetto597/bscode-studio/actions/workflows/ci.yml/badge.svg)](https://github.com/benedetto597/bscode-studio/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Nightly](https://github.com/benedetto597/bscode-studio/actions/workflows/nightly.yml/badge.svg)](https://github.com/benedetto597/bscode-studio/actions/workflows/nightly.yml)
+![Python](https://img.shields.io/badge/python-3.13-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-HTMX-009688)
+![Manim](https://img.shields.io/badge/Manim-CE%200.22-orange)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A local content factory that turns ideas into faceless, bilingual (ES/EN) vertical short videos narrated by the author's own voice, with human review from a phone and scheduled publishing through official APIs.
+A local, self-hosted content factory that turns programming and data topics into faceless, bilingual (ES/EN) vertical short videos narrated in the author's own voice. An overnight batch generates validated storyboards and Manim previews; during the day, the author records a single voice take and approves per-platform schedules from a mobile FastAPI + HTMX panel over Tailscale, triggering word-level alignment, final rendering, and scheduled publishing through official YouTube and Meta APIs.
 
 ![Panel demo: adding an idea, preview video, teleprompter, beats and bilingual platform texts from a phone](docs/media/demo.gif)
 
-Regenerate with `python scripts/make_demo_gif.py` (fictional data, isolated temp data dir).
+*Regenerate the demo GIF with `python scripts/make_demo_gif.py` (uses fictional data in an isolated temporary directory).*
 
-Stack: Python 3.13, FastAPI + HTMX, SQLAlchemy 2 + Alembic (SQLite), Manim CE, ffmpeg, faster-whisper, Playwright, Typer, pytest.
+## Overview
 
-## How it works
+Producing technical short-form videos daily usually stalls on repetitive editing, caption timing, cover generation, and cross-posting. BSCode Studio keeps creative control and voice authenticity with the human author while automating everything else on a single local machine:
+
+- **Overnight preparation:** A scheduled nightly batch picks top-scoring ideas (from an external trend-radar SQLite database or manual entries), generates a structured bilingual storyboard via Claude Code CLI (with Gemini API fallback), validates any companion code example, and renders a silent Manim preview.
+- **Phone-first human review:** From a phone on a private Tailscale tailnet, the author watches the preview, reads the teleprompter script, and records a single continuous voice take.
+- **Unattended finishing & publishing:** A serial job queue cleans audio, aligns spoken words to storyboard beats with `faster-whisper`, re-renders the final `1080x1920@30` video with burned karaoke captions and a Playwright cover thumbnail, pushes validated code examples to a public GitHub repo, and publishes to YouTube Shorts, Instagram Reels, and Facebook Reels (with manual packages for TikTok or disabled platforms).
+
+### Daily workflow
+
+Target human effort: **30–60 minutes per day** for 2 finished videos.
+
+| Step | Actor | Typical time |
+|---|---|---|
+| Nightly batch prepares 2 drafts with previews (`02:00`) | Task Scheduler | Unattended |
+| Watch previews and read the script on the phone | Author | ~2 min |
+| Record one voice take per video in the browser | Author | ~10 min (with retakes) |
+| Audio cleanup, word alignment, final render, captions, cover | Serial CPU queue | ~10 min total, unattended |
+| Review final video, nudge beat timings, edit texts, approve | Author | ~10 min |
+| Post TikTok (or any disabled platform) from manual package | Author | ~5 min |
+
+Measured on the development laptop (CPU-only; see [2026-11-24-cpu-and-cli.md](docs/spikes/2026-11-24-cpu-and-cli.md)): a final `1080x1920@30` Manim render of a 45 s video takes **~48.5 s**, and `faster-whisper` (`small`) transcribes 46 s of audio in **~16.6 s**.
+
+Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authoring](docs/adr/0001-hybrid-authoring.md), [0002 single-take voice](docs/adr/0002-single-take-voice.md), [0003 Windows Task Scheduler](docs/adr/0003-windows-task-scheduler.md), [0004 Manim-only MVP](docs/adr/0004-manim-only-mvp.md)) and the full specifications ([studio design](docs/superpowers/specs/2026-11-23-bscode-studio-design.md), [social publishers design](docs/superpowers/specs/2026-11-30-social-publishers-design.md)).
+
+## Features
+
+- **Dual idea ingestion & ranking:** Reads ideas from a shared trend-radar SQLite database (`bscode.db`, WAL mode) and manual ideas added via CLI or panel (`studio.db`), applying a priority boost to manual entries and avoiding keyword repeats from the last 30 days.
+- **Hybrid LLM authoring chain:** Generates Pydantic-validated bilingual storyboards via Claude Code CLI (`claude` subprocess with structured JSON output) and falls back automatically to the Google GenAI SDK (`GeminiAuthor`).
+- **Built-in & AST-guarded Manim scenes:** Ships 5 deterministic scene builders (`title_card`, `concept_flow`, `code_reveal`, `array_steps`, `cta`) using bundled OFL fonts (`Inter`, `JetBrains Mono NL`), plus LLM-authored `custom` scenes filtered by an AST allowlist (`manim`, `math`, `numpy`, `random`) and test-rendered in a scrubbed-environment subprocess.
+- **Single-take voice pipeline:** Cleans browser-recorded audio with `ffmpeg` 2-pass `loudnorm` (`-14 LUFS`, mono 48 kHz), extracts word timestamps with `faster-whisper` (`small`), aligns spoken narration to storyboard beats via fuzzy anchor matching, and lets the author nudge beat boundaries and re-render without re-recording.
+- **Captions, muxing & cover thumbnails:** Burns karaoke-style ASS captions directly into the final vertical video, generates Spanish and English `.srt`/`.vtt` tracks, and renders a `1080x1920` cover image with Playwright Chromium.
+- **Mobile approval panel (FastAPI + HTMX):** Phone-friendly UI served over loopback and exposed privately via `tailscale serve` (HTTPS), hardened with `TrustedHostMiddleware` (DNS rebinding guard), same-origin `Origin`/`Referer` checks on state-changing requests, and log redaction for tokens and OAuth query strings.
+- **Crash-safe multi-platform publishing:**
+  - **YouTube Shorts:** Uploads privately with native `publishAt` scheduling (≥15 min lead), thumbnail, and ES/EN captions via YouTube Data API v3.
+  - **Instagram & Facebook Reels:** Publishes via Meta Graph API (`v23.0`) at the scheduled slot with resumable stage checkpoints (`igc:`/`igp:`/`fbv:`/`fbf:`), stalled-container recovery, and `claim_token` concurrency fencing so crashes never duplicate posts.
+  - **Manual packages:** Generates ready-to-post bundles (video, cover, bilingual caption) for TikTok and any platform whose API flag is disabled or disconnected.
+- **Companion code examples:** Validates code snippets in isolation, scans for secrets (built-in regex + optional `gitleaks`), and commits them to a public GitHub examples repository (`EXAMPLES_REPO`) on first platform approval.
+- **Environment diagnostics:** `bscode-studio doctor` verifies `ffmpeg`/`ffprobe`, Manim, bundled fonts, writable data/secrets directories, Playwright Chromium, `gh` auth, `claude` CLI, YouTube/Meta OAuth tokens, Tailscale, and free disk space.
+
+## Architecture
 
 ```mermaid
 flowchart LR
-    radar[(Trend radar<br/>bscode.db)] -- "read ideas, update status" --> sel
-    manual[Manual ideas<br/>CLI / panel] --> studio[(studio.db)]
-    studio --> sel[Idea selection]
-    sched[Task Scheduler<br/>02:00 batch] --> sel
-    sel --> auth[Authors<br/>Claude Code, Gemini fallback]
-    auth --> sb[Validated storyboard<br/>+ guarded custom scenes]
-    sb --> prev[Preview render<br/>Manim]
-    prev --> panel[Panel<br/>FastAPI + HTMX]
-    phone[Phone] <-- "Tailscale serve (HTTPS, tailnet only)" --> panel
-    panel -- "voice upload" --> jobs[Serial job queue<br/>clean, align, final render,<br/>captions, thumbnail]
-    jobs --> panel
-    panel -- "approve per platform" --> io[IO queue<br/>uploads on approve]
-    io --> yt[YouTube Data API]
-    io -.-> meta[IG / FB / TikTok<br/>phase 2: API adapters]
-    io --> man[Manual publish package<br/>IG / FB / TikTok today]
-    loop[Publisher loop<br/>every 60 s: retries, status checks] --> yt
+    radar[("Trend radar<br/>bscode.db (SQLite WAL)")] -->|"fetch new ideas,<br/>update status"| sel
+    manual["Manual ideas<br/>(CLI / panel)"] --> studiodb[("studio.db<br/>(SQLite + Alembic)")]
+    studiodb --> sel["Idea selection<br/>(30-day dedup + boost)"]
+    sched["Windows Task Scheduler<br/>(02:00 nightly batch)"] --> sel
+    sel --> auth["LLM Authors<br/>(Claude Code, Gemini fallback)"]
+    auth --> val["Storyboard validation<br/>(Pydantic + AST guard + example check)"]
+    val --> prev["Manim CE preview<br/>(silent, est_seconds)"]
+    prev --> panel["Approval panel<br/>(FastAPI + HTMX)"]
+    phone["Phone browser"] <-->|"Tailscale serve<br/>(HTTPS, tailnet only)"| panel
+    panel -->|"voice upload /<br/>beat nudge / regen"| cpuq["Serial CPU job queue<br/>(ffmpeg loudnorm, faster-whisper align,<br/>Manim 1080x1920, ASS captions, Playwright cover)"]
+    cpuq -->|"ready_for_review"| panel
+    panel -->|"approve per platform"| ioq["IO queue<br/>(immediate uploads and scheduling)"]
+    ioq -->|"first publish"| exrepo["Companion examples<br/>(secret scan + GitHub push)"]
+    ioq -->|"native schedule"| yt["YouTube Data API v3<br/>(private + publishAt)"]
+    ioq -->|"TikTok / disabled"| manpkg["Manual publish package<br/>(video + cover + copy kit)"]
+    ioq -->|"queue for slot"| publoop["Publisher loop (60 s)<br/>(due Meta slots, retries, status checks)"]
+    publoop -->|"first publish"| exrepo
+    publoop --> yt
+    publoop --> meta["Meta Graph API v23.0<br/>(IG and FB Reels, resumable checkpoints)"]
 ```
 
-1. `batch` (scheduled 02:00) selects the highest-scoring ideas, asks an author for a storyboard, validates it and renders a preview.
-2. From the phone, the author opens the panel, reads the teleprompter text and records one take.
-3. The job queue (one render at a time) cleans the audio, aligns words with faster-whisper, renders the final video, burns captions, builds the thumbnail and per-platform metadata.
-4. Approving a platform queues the upload on the IO queue, which runs it right away (YouTube is uploaded private with a `publishAt`, so it needs at least 15 minutes of lead). The publisher loop (every 60 s) only retries failures and checks the status of what was already uploaded. Instagram, Facebook and TikTok are phase 2: today they get a manual publish package.
+| Component | Responsibility |
+|---|---|
+| **Idea selection** (`ideas/`) | Merges trend-radar rows (`bscode.db`) with manual ideas (`studio.db`), applies `MANUAL_IDEA_BOOST`, filters by `ENABLED_LINES`, and avoids recent keyword overlap. |
+| **Authoring & guard** (`authoring/`, `storyboard/`) | Runs `ChainAuthor` (`ClaudeCodeAuthor` → `GeminiAuthor`) to emit a validated `Storyboard`; statically checks `custom` scene ASTs before sandboxed test-rendering. |
+| **Render & media** (`render/`, `voice/`, `captions/`, `thumbnail/`) | Runs Manim CE in a scrubbed-env subprocess worker, cleans audio with `ffmpeg`, aligns words with `faster-whisper`, burns ASS karaoke captions, and renders Playwright thumbnails. |
+| **Web panel & queues** (`web/`, `jobs/`) | FastAPI + HTMX UI backed by two SQLite-persisted `JobQueue` workers: a serial CPU queue for voice/render/regenerate jobs and a light `io_queue` so network uploads never block behind renders. |
+| **Publishers & loop** (`publish/`, `pipeline/approval.py`) | Pushes companion code examples once on first approval, uploads YouTube Shorts immediately (`native_schedule=True`), and schedules Instagram/Facebook Reels via the 60 s publisher loop with `claim_token` fencing and resumable checkpoints (`igc:`/`igp:`/`fbv:`/`fbf:`). |
 
-Design decisions are recorded in [`docs/adr/`](docs/adr/):
-[0001 hybrid authoring](docs/adr/0001-hybrid-authoring.md),
-[0002 single-take voice](docs/adr/0002-single-take-voice.md),
-[0003 Windows Task Scheduler](docs/adr/0003-windows-task-scheduler.md),
-[0004 Manim-only MVP](docs/adr/0004-manim-only-mvp.md).
-Full design: [`docs/superpowers/specs/`](docs/superpowers/specs/2026-11-23-bscode-studio-design.md).
+## Tech stack
 
-## Daily workflow
+| Layer | Technology |
+|---|---|
+| Language & runtime | Python 3.13 |
+| Web panel & UI | FastAPI, Uvicorn, Jinja2, HTMX, vanilla JS (`recorder.js`) |
+| Persistence & migrations | SQLite (WAL mode), SQLAlchemy 2, Alembic |
+| Configuration & validation | Pydantic v2, `pydantic-settings` |
+| CLI & automation | Typer, PowerShell scripts, Windows Task Scheduler |
+| LLM authoring | Claude Code CLI (primary), Google GenAI SDK / Gemini (fallback) |
+| Video, audio & thumbnails | Manim CE (`0.22.x`), `ffmpeg` / `ffprobe`, `faster-whisper`, PyAV, Playwright (Chromium) |
+| Platform integrations | YouTube Data API v3 (`google-api-python-client`, `google-auth-oauthlib`), Meta Graph API (`v23.0`, `httpx`), GitHub CLI (`gh`), Tailscale |
+| Testing & quality | `pytest`, `pytest-cov`, `respx`, Ruff (`0.17.6`), `gitleaks` |
 
-Target: 30 to 60 minutes of human time per day for 2 videos.
+## Getting started
 
-| Step | Who | Typical time |
-|---|---|---|
-| Batch prepares 2 drafts with previews overnight | scheduler | unattended |
-| Watch previews, read the script on the phone | you | ~2 min |
-| Record one take per video | you | ~10 min with retakes |
-| Cleanup, alignment, final render, captions, thumbnail | queue | ~10 min total, unattended |
-| Review, edit texts, approve per platform | you | ~10 min |
-| Post IG / FB / TikTok manually from the package | you | ~5 min |
+### Prerequisites
 
-Measured on the development laptop (CPU only, see [`docs/spikes/`](docs/spikes/2026-11-24-cpu-and-cli.md)): a final 1080x1920@30 render of a 45 s video takes about 48.5 s; faster-whisper `small` transcribes 46 s of audio in about 16.6 s.
+- **OS:** Windows 11 with PowerShell (for scheduled tasks and `tailscale-serve.ps1`; core pipeline and CI tests also run on Linux/Ubuntu)
+- **Runtime & tools:** Python 3.13, Git, `ffmpeg` / `ffprobe`, [GitHub CLI](https://cli.github.com/) (`gh`, authenticated via `gh auth login`), [Claude Code](https://claude.com/claude-code) logged in (default author), [Tailscale](https://tailscale.com/) (for phone access)
+- **Optional:** [gitleaks](https://github.com/gitleaks/gitleaks) for deeper secret scanning of companion examples (`GITLEAKS_PATH`)
 
-## Setup (Windows)
+### Installation
 
-Requirements: Windows 11, PowerShell, Python 3.13, Git, the [GitHub CLI](https://cli.github.com/) (`gh`, then run `gh auth login`; it creates and pushes the examples repo), [Claude Code](https://claude.com/claude-code) logged in (default author), [Tailscale](https://tailscale.com/) for phone access. Optional: [gitleaks](https://github.com/gitleaks/gitleaks) for a deeper secret scan of examples (`GITLEAKS_PATH`).
-
-```powershell
+```bash
 git clone https://github.com/benedetto597/bscode-studio.git
 cd bscode-studio
-py -3.13 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: py -3.13 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-winget install Gyan.FFmpeg
 python -m playwright install chromium
-Copy-Item .env.example .env
+cp .env.example .env               # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-Edit `.env`. Main variables (all in `.env.example`):
+On Windows, install `ffmpeg` via WinGet (`winget install Gyan.FFmpeg`). On Debian/Ubuntu (matching CI), install system dependencies first: `sudo apt-get install -y ffmpeg libcairo2-dev libpango1.0-dev pkg-config` and run `playwright install --with-deps chromium`.
 
-| Variable | Meaning |
-|---|---|
-| `BSCODE_DATA_DIR` | Directory holding `bscode.db`, `studio.db`, `media/` and `logs/` (outside git) |
-| `BSCODE_SECRETS_DIR` | OAuth client JSON and tokens (outside git). Default: `$BSCODE_DATA_DIR/secrets`. Avoid `%APPDATA%`: processes launched from MSIX-packaged apps see a virtualized AppData that the terminal and Task Scheduler cannot see. |
-| `BIND_HOST`, `PORT`, `ALLOW_ALL_INTERFACES` | Panel binding; refuses `0.0.0.0` unless explicitly allowed |
-| `DRAFTS_PER_BATCH`, `ENABLED_LINES` | Drafts per night and enabled content lines |
-| `AUTHOR_ORDER`, `CLAUDE_BIN`, `GEMINI_API_KEY`, `GEMINI_MODEL` | Author chain and credentials |
-| `ENABLE_YOUTUBE`, `SCHEDULE_DEFAULTS`, `TIMEZONE` | Publishing flag and default slots |
-| `ALLOWED_HOSTS` | JSON list of extra `Host` headers the panel accepts, on top of `127.0.0.1`, `localhost` and `*.ts.net` (blocks DNS rebinding) |
-| `EXAMPLES_REPO`, `DEFAULT_REPO_URL`, `GIT_AUTHOR_*`, `GITLEAKS_PATH` | Per-video code example repo and its secret scan (`GITLEAKS_PATH` unset or blank = regex scan only) |
-| `PLAYWRIGHT_BROWSERS_PATH` | Optional. Where Playwright Chromium lives (thumbnail render). Default: `$BSCODE_DATA_DIR/ms-playwright`; install with `$env:PLAYWRIGHT_BROWSERS_PATH=...; python -m playwright install chromium` |
-| `HANDLE` | Optional. Single source for the handle: if set it wins everywhere (captions, video, thumbnail); otherwise `brand/brand.toml` is used |
+Edit `.env` to point `BSCODE_DATA_DIR` to a local folder outside git, then verify the environment:
 
-Never commit `.env`. Logs pass through a redaction filter (tokens, API keys, OAuth `code`/`state` query values), and the OAuth libraries are kept at WARNING so `auth youtube` never logs the authorization code. Keep secrets out of examples anyway.
+```bash
+bscode-studio doctor
+```
 
-### YouTube
+### YouTube setup
 
-1. In Google Cloud Console create a project and enable **YouTube Data API v3**.
-2. Create an **OAuth client ID** of type **Desktop app** and save the JSON in `$BSCODE_SECRETS_DIR`.
-3. Set the OAuth consent screen to **In production**. In "Testing" mode refresh tokens expire after 7 days; unverified is fine for a single user.
-4. Set `ENABLE_YOUTUBE=true` and authorize once (opens a browser):
+1. In Google Cloud Console, create a project and enable **YouTube Data API v3**.
+2. Create an **OAuth client ID** of type **Desktop app** and place the JSON file in `$BSCODE_SECRETS_DIR`.
+3. Set the OAuth consent screen to **In production** (in "Testing" mode, refresh tokens expire after 7 days; unverified is sufficient for single-user use). For reference, the static consent-screen homepage, privacy policy, and terms of service for the author's deployment are published from this repository's `gh-pages` branch at [benedetto597.github.io/bscode-studio](https://benedetto597.github.io/bscode-studio/) (a static informational/legal page required by Google OAuth, not a hosted app or live demo).
+4. Set `ENABLE_YOUTUBE=true` in `.env` and authorize once (requests offline consent so Google returns a refresh token):
 
-```powershell
+```bash
 bscode-studio auth youtube
 ```
 
-5. Request the free **YouTube API compliance audit** for the project. Until it passes, YouTube locks uploads from unverified API projects as private (see Known limitations).
+5. Request the free **YouTube API compliance audit** for the project; until approved, YouTube locks uploads from unverified API projects as private (see [Known limitations](#known-limitations)).
 
-### Phone access and scheduling
+### Instagram & Facebook (Meta) setup
+
+Instagram Reels and Facebook Reels publish through the Meta Graph API (`v23.0`) using a Facebook Page and its linked Instagram professional account:
+
+1. In your Meta developer app (**Development mode** is enough when you hold a role such as Admin), add **Facebook Login** and register an exact redirect URI matching `META_REDIRECT_URI` byte for byte (e.g. `https://<machine>.<tailnet>.ts.net/auth/meta/callback`).
+2. Requested scopes: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
+3. Set `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_PAGE_NAME` (or `META_PAGE_ID`), `META_GRAPH_VERSION`, and `ENABLE_INSTAGRAM=true` / `ENABLE_FACEBOOK=true` in `.env`.
+4. Open `https://<machine>.<tailnet>.ts.net/auth/meta/start` (or click *Conectar Meta* in the panel) from a device on your tailnet and approve. Because the OAuth callback is a browser redirect, Meta never needs direct network access to the panel.
+5. **Restart the panel once after the initial Meta connection** so Instagram and Facebook switch from manual packages to API publishers. Subsequent token refreshes do not require a restart, and `bscode-studio doctor` displays the connected Page and `@username`.
+
+> If you disable `ENABLE_INSTAGRAM`/`ENABLE_FACEBOOK` or revoke the Meta token mid-flight, in-progress items fall back to manual packages, though a container or Reel may already exist on Meta — check Instagram/Facebook before posting manually to avoid duplicates. On token revocation (error 190), both the panel and `doctor` prompt you to reconnect.
+
+### Phone access & Windows scheduling
 
 ```powershell
-.\scripts\tailscale-serve.ps1     # exposes the panel to your tailnet over HTTPS, prints the URL
-powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-tasks.ps1   # 02:00 batch + at-logon panel tasks
-bscode-studio doctor              # checks ffmpeg, Manim, fonts, tokens, data dir, Tailscale
+.\scripts\tailscale-serve.ps1                                                       # exposes 127.0.0.1:8765 over HTTPS on your tailnet
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-tasks.ps1    # registers 02:00 batch + at-logon hidden panel tasks
+bscode-studio doctor
 ```
 
-The panel task runs hidden (no console window) and is restarted up to 3 times, 1 minute apart, if it exits. `bscode-studio auth youtube` always asks for offline consent so Google returns a refresh token; if it does not, the command fails instead of saving a token that would expire in an hour.
+The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit.
 
-### Connect Instagram & Facebook (Meta)
+## Configuration
 
-Instagram Reels and Facebook Reels publish through the Graph API from the Facebook Page `BSCode` and its linked Instagram professional account.
+All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.example)). Never commit `.env`.
 
-1. In the Meta developer app (**Development mode** is enough; you must have a role on the app, e.g. admin) add the Facebook Login product and register the redirect URI. Strict mode: it must equal `META_REDIRECT_URI` byte for byte, e.g. `https://<host>.ts.net/auth/meta/callback`.
-2. Scopes requested: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
-3. Set in `.env`: `META_APP_ID`, `META_APP_SECRET` (only here, never committed), `META_REDIRECT_URI`, `META_PAGE_NAME` (default `BSCode`) or `META_PAGE_ID`, `META_GRAPH_VERSION`, and `ENABLE_INSTAGRAM=true` / `ENABLE_FACEBOOK=true`.
-4. From a device on your tailnet open `https://<host>.ts.net/auth/meta/start` (or press *Conectar Meta* in the panel) and approve. It works over the tailnet because the callback is a browser redirect: the browser that approves is on the tailnet, Meta never has to reach the panel.
-5. **Restart the panel after connecting Meta the first time**: with a token present at startup the Instagram/Facebook platforms switch from the manual kit to the API publisher; if the flag is on but Meta is not connected, startup logs a warning and keeps the manual kit. Reconnecting later (token refresh) needs no restart. `bscode-studio doctor` shows the connected page and `@username`.
+| Variable | Default | Purpose |
+|---|---|---|
+| `BSCODE_DATA_DIR` | `~/Documents/Repositorios/bscode-data` | Outside-git directory for `bscode.db`, `studio.db`, `media/`, `logs/`, and `examples/` |
+| `BSCODE_SECRETS_DIR` | `<BSCODE_DATA_DIR>/secrets` | Absolute path for OAuth client JSON and tokens (kept out of `%APPDATA%` due to Windows MSIX virtualization) |
+| `PLAYWRIGHT_BROWSERS_PATH` | `<BSCODE_DATA_DIR>/ms-playwright` | Optional Playwright Chromium directory (also kept out of MSIX-virtualized AppData) |
+| `BIND_HOST`, `PORT`, `ALLOW_ALL_INTERFACES` | `127.0.0.1`, `8765`, `false` | Panel bind settings; refuses `0.0.0.0` / `::` unless `ALLOW_ALL_INTERFACES=true` |
+| `ALLOWED_HOSTS` | `[]` | JSON list of extra `Host` headers accepted beyond `127.0.0.1`, `localhost`, and `*.ts.net` |
+| `DRAFTS_PER_BATCH`, `ENABLED_LINES` | `2`, `["educacion"]` | Nightly draft count and active content lines |
+| `MANUAL_IDEA_BOOST`, `MIN_FREE_DISK_GB` | `20.0`, `5` | Priority boost for manual ideas and minimum free disk space before skipping preview renders |
+| `AUTHOR_ORDER`, `CLAUDE_BIN` | `["claude","gemini"]`, `claude` | Ordered LLM author chain and Claude Code CLI binary |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | unset | Fallback Gemini API credentials (leave unset to disable Gemini) |
+| `HANDLE`, `DEFAULT_REPO_URL`, `EXAMPLES_REPO` | `@bscodedev`, `https://github.com/benedetto597`, `benedetto597/bscode-examples` | Brand handle override (`HANDLE` wins over `brand/brand.toml`) and companion code examples repository |
+| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GITLEAKS_PATH` | unset | Commit identity for `EXAMPLES_REPO` and optional path to `gitleaks` binary (unset = regex scan only) |
+| `TIMEZONE`, `SCHEDULE_DEFAULTS` | `America/Tegucigalpa`, YT `18:00` / IG & FB `19:00` / TT `20:00` | Default scheduling timezone and per-platform time slots |
+| `ENABLE_YOUTUBE`, `ENABLE_INSTAGRAM`, `ENABLE_FACEBOOK` | `false` | Enable official API publishers per platform (disabled platforms produce manual packages) |
+| `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_PAGE_NAME`, `META_PAGE_ID`, `META_GRAPH_VERSION` | `BSCode`, `v23.0` | Meta Graph API credentials, OAuth callback URI, and target Page configuration |
 
-IG/FB posts are not scheduled natively: the publisher loop sends them at `scheduled_at`. Each stage (container created, publish requested) is checkpointed, so after a crash or restart the loop resumes the same container and never re-publishes an already published id.
+Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `code`/`state` query parameters, and Google OAuth loggers are clamped to `WARNING` so authorization codes are never logged.
 
-**Turning a flag off mid-flight.** If you set `ENABLE_INSTAGRAM`/`ENABLE_FACEBOOK` to `false` (or remove/revoke the Meta token) while a publication is in progress, it is left as a manual package: the API publisher no longer runs, but the container or video may already exist on Meta, or even be published. Check Instagram/Facebook before posting by hand to avoid a duplicate. If Meta rejects the token (error 190) the panel and `doctor` show "Meta: desconectado — reconecta"; press *Conectar Meta* again.
+## Usage
 
-## CLI reference
+### CLI reference
 
 | Command | Purpose |
 |---|---|
-| `bscode-studio batch` | Nightly batch: pick ideas, author storyboards, render previews |
-| `bscode-studio serve [--host] [--port]` | Panel, serial job queue and publisher loop |
-| `bscode-studio doctor` | Check the local environment |
-| `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea (gets a priority boost) |
-| `bscode-studio draft render <draft_id> [--preset preview\|final]` | Silent render of a draft's storyboard for inspection |
-| `bscode-studio auth youtube` | Authorize the YouTube channel |
-| `bscode-studio examples sync` | Sync the examples repo description/topics, regenerate its index README and push it if it changed (`docs: update index`) |
+| `bscode-studio batch` | Run the nightly batch: select ideas, author storyboards, validate examples, render previews |
+| `bscode-studio serve [--host] [--port]` | Start the FastAPI + HTMX review panel, serial CPU job queue, IO queue, and 60 s publisher loop |
+| `bscode-studio doctor` | Run environment and credential diagnostics |
+| `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea to `studio.db` (receives `MANUAL_IDEA_BOOST`) |
+| `bscode-studio draft render <draft_id> [--preset preview\|final]` | Render a draft's storyboard silently using `est_seconds` for local inspection |
+| `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
+| `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
 
-## Windows notes / lessons learned
+### Radar database contract
 
-- **Secrets and browsers live under the data dir.** OAuth files go in `<BSCODE_DATA_DIR>\secrets` (default) and Playwright Chromium in `<BSCODE_DATA_DIR>\ms-playwright`. Apps packaged as MSIX (e.g. Claude Desktop) see a virtualized `%APPDATA%`/`%LOCALAPPDATA%` that the terminal and Task Scheduler cannot see, so anything installed or saved there from such an app is invisible to `bscode-studio serve`.
-- **YouTube OAuth app** is in "production" (unverified, single user). Its consent-screen home, privacy and terms URLs are served from this repo's `gh-pages` branch (https://benedetto597.github.io/bscode-studio/): do not delete that branch.
-- **Examples repo upkeep:** `bscode-studio examples sync` refreshes the GitHub description/topics and the index README of the examples repo.
+Ideas from the external trend-radar project flow through a shared SQLite file at `$BSCODE_DATA_DIR/bscode.db`. Both processes open it with `journal_mode=WAL` and `busy_timeout=5000`. BSCode Studio only reads ideas and updates `ideas.status` (`new` → `selected` → `used`, or back to `new` if authoring fails or the draft is rejected), while the radar only upserts rows still marked `new`. `evidence` is treated as opaque JSON (see section 5.4 of [2026-11-23-bscode-studio-design.md](docs/superpowers/specs/2026-11-23-bscode-studio-design.md)).
 
-## Radar contract
+### Cost
 
-Ideas come from a separate trend-radar project through a shared SQLite file, `$BSCODE_DATA_DIR/bscode.db`. Both sides open it with `journal_mode=WAL` and `busy_timeout=5000`. The studio only reads ideas and updates `ideas.status`; the radar upserts only rows still `new`, so status changes are never overwritten. `evidence` is treated as opaque JSON. Semantics are defined in section 7 of the parent BSCode relaunch design and summarized in section 5.4 of the [studio design](docs/superpowers/specs/2026-11-23-bscode-studio-design.md).
+Everything runs locally for free except the optional Gemini fallback author (which uses Google Cloud credits when Claude Code fails; keep a budget alert configured if enabled). YouTube Data API usage is budgeted to stay within the default free daily quota (~3 Shorts/day).
+
+### Known limitations
+
+- **YouTube unverified API lock:** Uploads from unverified Google API projects remain locked private until the compliance audit passes; the panel flags `Locked private` so visibility can be flipped in YouTube Studio in the meantime.
+- **TikTok is manual-only:** TikTok currently outputs a manual publish package; YouTube, Instagram Reels, and Facebook Reels have official API publishers.
+- **No placeholder captions in preview:** The silent preview omits captions; the mobile panel displays the full teleprompter script alongside it.
+- **Custom scene guard scope:** LLM-authored `custom` Manim scenes are AST-filtered and run in a scrubbed-env subprocess with a timeout, which is a defense-in-depth guard for self-authored prompts rather than a full untrusted-code sandbox.
+- **Windows-first scripts:** Task Scheduler and Tailscale helper scripts are written in PowerShell; the Python package and CI test suite run on Linux.
 
 ## Testing
 
-```powershell
+```bash
 ruff check .
-pytest -m "not slow" -q   # what CI runs on every push: includes the render (Manim, ffmpeg) and browser (Playwright chromium) tests
-pytest -m "not render and not browser and not slow" -q   # quicker local subset
-pytest -m slow          # downloads a faster-whisper model (nightly in CI)
+ruff format --check .
+pytest -m "not slow" -q                             # matches CI: includes Manim/ffmpeg render and Playwright browser tests
+pytest -m "not render and not browser and not slow" -q  # fast unit + core integration subset
+pytest -m slow                                      # downloads a faster-whisper model (run in nightly CI)
 ```
 
-Publishers are tested against mocked HTTP and local bare git repos; no test touches a real platform.
+Publishers are tested against mocked HTTP (`respx` / fakes) and local bare Git repositories — no test contacts a live social platform. CI ([ci.yml](.github/workflows/ci.yml)) runs Ruff, `pytest -m "not slow"`, and `gitleaks` on every push and pull request; [nightly.yml](.github/workflows/nightly.yml) runs `pytest -m slow` daily.
 
-## Cost
+## Project structure
 
-Everything runs free on the local machine. Claude Code is the default author. Gemini is only the fallback author when Claude fails and spends Google Cloud credits, so keep a budget alert on that project. YouTube Data API usage is designed to stay within the default free quota (about 3 Shorts per day).
+```text
+bscode-studio/
+├── brand/                    # Brand palette/fonts config (brand.toml), cover template, OFL fonts
+├── docs/
+│   ├── adr/                  # Architecture Decision Records (0001–0004)
+│   ├── media/                # Panel demo GIF
+│   ├── spikes/               # CPU/CLI and Meta Graph API spike notes
+│   └── superpowers/          # Design specifications and implementation plans
+├── migrations/               # Alembic database migrations for studio.db
+├── scripts/                  # PowerShell helpers (Task Scheduler, Tailscale serve) and demo GIF script
+├── src/bscode_studio/
+│   ├── authoring/            # Claude Code, Gemini, Fake, and ChainAuthor + prompt templates
+│   ├── captions/             # Burned ASS karaoke and ES/EN SRT/VTT builders
+│   ├── db/                   # SQLAlchemy 2 models and session/migration helpers
+│   ├── domain/               # Enums and draft/publication state machines
+│   ├── examples/             # Isolated snippet validation, secret scan, and GitHub repo publisher
+│   ├── ideas/                # Radar DB reader, local manual ideas, and ranking/selection
+│   ├── jobs/                 # Persisted serial JobQueue and 60 s publisher loop
+│   ├── metadata/             # Platform limits and bilingual title/caption/tag builders
+│   ├── pipeline/             # Batch orchestration, voice pipeline, approval, and service container
+│   ├── publish/              # YouTube, Instagram Reels, Facebook Reels, and manual publishers + OAuth
+│   ├── render/               # Manim CE engine, subprocess worker, fonts, and 5 built-in scene kinds
+│   ├── storyboard/           # Pydantic Storyboard schema and custom-scene AST guard
+│   ├── thumbnail/            # Playwright Chromium 1080x1920 cover renderer
+│   ├── voice/                # ffmpeg loudnorm cleanup, faster-whisper transcription, beat alignment
+│   ├── web/                  # FastAPI + HTMX mobile approval panel (routes, templates, static JS/CSS)
+│   ├── cli.py                # Typer CLI entrypoint (`bscode-studio`)
+│   ├── config.py             # pydantic-settings configuration
+│   └── doctor.py             # Local environment and credential health checks
+└── tests/                    # Unit and integration pytest suites (render, browser, slow markers)
+```
 
-## Known limitations
+## Roadmap
 
-- YouTube uploads from unverified API projects are locked private until the API compliance audit passes; the panel flags "Locked private" so visibility can be flipped in YouTube Studio meanwhile. The locked-status and quota heuristics are still to be confirmed on a real account.
-- Instagram, Facebook and TikTok are phase 2 (manual publish package today).
-- The preview has no placeholder captions; the panel shows the full teleprompter text beside it instead.
-- Custom scenes are AST-guarded and rendered in a sandboxed subprocess, but they are authored by our own LLM, not by a trusted human.
-- Windows-first: scripts are PowerShell; CI runs on Ubuntu.
+- Add an official TikTok API publisher adapter alongside YouTube, Instagram, and Facebook.
+- Harden Meta token revocation (`mark_meta_revoked`) with a locked compare-and-set to eliminate a rare reconnect race.
+- Add Linux `systemd` / cron helper scripts to complement the Windows Task Scheduler setup.
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Bundled fonts are under the SIL Open Font License.
-
-## Resumen en español
-
-`bscode-studio` es una fábrica local de videos cortos verticales, sin rostro y bilingües (ES/EN), narrados con la voz del autor. De noche genera borradores con vista previa a partir de ideas (radar de tendencias o manuales); durante el día se revisan, se graba una sola toma desde el celular (panel FastAPI + HTMX vía Tailscale), se alinea la voz con faster-whisper, se renderiza con Manim y se publica en YouTube de forma programada. Instagram, Facebook y TikTok quedan como paquete manual (API en fase 2). Todo es gratuito salvo el uso de Gemini como autor de respaldo, que consume créditos de Google Cloud. Requiere Windows 11, Python 3.13, ffmpeg y Claude Code; ver la sección Setup. Limitación principal: los videos de proyectos de YouTube sin verificar quedan privados hasta pasar la auditoría de la API.
+[MIT](LICENSE) © 2026 Edgar Benedetto. Bundled fonts (`Inter` and `JetBrains Mono NL`) are distributed under the SIL Open Font License (see `brand/fonts/*/OFL.txt`).
