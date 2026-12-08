@@ -10,7 +10,7 @@ from typing import Literal
 from bscode_studio.domain.enums import Platform, PubStatus
 from bscode_studio.publish.base import PublishContext, PublishError, PublishResult
 from bscode_studio.publish.meta_auth import MetaToken
-from bscode_studio.publish.meta_graph import GraphClient, MetaAuthError
+from bscode_studio.publish.meta_graph import GraphClient, MetaAuthError, UploadProcessingFailed
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +27,14 @@ MISSING_OBJECT_SUBCODE = 33
 STALL_WARNING = (
     "Instagram: el contenedor {old} no avanzó (sin vídeo); se creó uno nuevo y el anterior "
     "se descartó sin publicar"
+)
+SOFT_UPLOAD_WARNING = (
+    "Instagram: Meta respondió ProcessingFailedError al subir el vídeo, pero el contenedor "
+    "terminó de procesarse y se publicó"
+)
+SOFT_UPLOAD_STALLED = (
+    "Instagram: Meta respondió ProcessingFailedError al subir el vídeo y el contenedor no "
+    "avanzó; se reintentará con un contenedor nuevo"
 )
 
 
@@ -82,8 +90,8 @@ class InstagramReelsPublisher:
             container = resume[len(CONTAINER_PREFIX) :]
             container = self._resume_container(client, ig, container, ctx, warnings)
         else:
-            container = self._create_and_upload(client, ig, ctx)
-            self._wait_finished(client, container)
+            container, confirmed = self._create_and_upload(client, ig, ctx)
+            self._wait_after_upload(client, container, confirmed, warnings)
         if ctx.checkpoint is not None:
             ctx.checkpoint(f"{PUBLISH_PREFIX}{container}")
         # Exactly one POST: GraphClient never auto-retries.
@@ -106,7 +114,10 @@ class InstagramReelsPublisher:
             warnings=warnings,
         )
 
-    def _create_and_upload(self, client: GraphClient, ig: str, ctx: PublishContext) -> str:
+    def _create_and_upload(
+        self, client: GraphClient, ig: str, ctx: PublishContext
+    ) -> tuple[str, bool]:
+        """Create a container and upload; returns ``(container, upload_confirmed)``."""
         data: dict[str, object] = {
             "media_type": "REELS",
             "upload_type": "resumable",
@@ -119,16 +130,39 @@ class InstagramReelsPublisher:
         container = str(created["id"])
         if ctx.checkpoint is not None:
             ctx.checkpoint(f"{CONTAINER_PREFIX}{container}")
-        self._upload(client, container, ctx)
-        return container
+        return container, self._upload(client, container, ctx)
 
     @staticmethod
-    def _upload(client: GraphClient, container: str, ctx: PublishContext) -> None:
-        client.rupload(
-            f"{RUPLOAD_HOST}/ig-api-upload/{client.version}/{container}",
-            ctx.video,
-            extra_headers={"offset": "0", "file_size": str(ctx.video.stat().st_size)},
-        )
+    def _upload(client: GraphClient, container: str, ctx: PublishContext) -> bool:
+        """Send the video; False when Meta answered the intermittent ProcessingFailedError.
+
+        That answer does not mean the bytes were lost (seen live: the container still
+        reached FINISHED), so the caller checks the container instead of failing.
+        """
+        try:
+            client.rupload(
+                f"{RUPLOAD_HOST}/ig-api-upload/{client.version}/{container}",
+                ctx.video,
+                extra_headers={"offset": "0", "file_size": str(ctx.video.stat().st_size)},
+            )
+        except UploadProcessingFailed:
+            log.warning("Instagram rupload ProcessingFailedError for container %s", container)
+            return False
+        return True
+
+    def _wait_after_upload(
+        self, client: GraphClient, container: str, confirmed: bool, warnings: list[str]
+    ) -> None:
+        """Wait for an uploaded container; an unconfirmed upload only gets the stall window."""
+        if confirmed:
+            self._wait_finished(client, container)
+            return
+        try:
+            self._wait_finished(client, container, timeout=self._stall)
+        except StillProcessing:
+            # Keep the igc: checkpoint: the next attempt sees it stalled and recreates it.
+            raise PublishError(SOFT_UPLOAD_STALLED, retryable=True) from None
+        warnings.append(SOFT_UPLOAD_WARNING)
 
     def _resume_container(
         self,
@@ -153,15 +187,15 @@ class InstagramReelsPublisher:
             except StillProcessing:
                 log.warning("Instagram container %s stalled IN_PROGRESS; recreating", container)
                 warnings.append(STALL_WARNING.format(old=container))
-                fresh = self._create_and_upload(client, ig, ctx)
-                self._wait_finished(client, fresh)
+                fresh, confirmed = self._create_and_upload(client, ig, ctx)
+                self._wait_after_upload(client, fresh, confirmed, warnings)
                 return fresh
         if code in ("FINISHED", "PUBLISHED", "EXPIRED"):
             self._wait_finished(client, container, first=info)
             return container
         # ERROR or no/unknown status: the upload most likely never completed.
-        self._upload(client, container, ctx)
-        self._wait_finished(client, container)
+        confirmed = self._upload(client, container, ctx)
+        self._wait_after_upload(client, container, confirmed, warnings)
         return container
 
     def _wait_finished(

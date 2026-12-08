@@ -251,3 +251,27 @@ def test_rupload_debug_info_message_is_surfaced(client, tmp_path):
     with pytest.raises(PublishError) as e:
         client.rupload(url, f)
     assert "bad hdr" in str(e.value) and e.value.retryable is False and e.value.http_status == 400
+
+
+@respx.mock
+def test_rupload_processing_failed_is_a_distinct_retryable_error(client, tmp_path):
+    # Seen live 2026-12-08: Meta answers 400 ProcessingFailedError (retriable:false) even
+    # when the bytes landed and the container later reaches FINISHED.
+    from bscode_studio.publish.meta_graph import UploadProcessingFailed
+
+    f = tmp_path / "v.mp4"
+    f.write_bytes(b"x")
+    url = "https://rupload.facebook.com/x"
+    body = {
+        "debug_info": {
+            "retriable": False,
+            "type": "ProcessingFailedError",
+            "message": "Request processing failed",
+        }
+    }
+    respx.post(url).mock(return_value=httpx.Response(400, json=body))
+    with pytest.raises(UploadProcessingFailed) as e:
+        client.rupload(url, f)
+    assert isinstance(e.value, PublishError)
+    assert e.value.retryable is True and e.value.http_status == 400
+    assert "Request processing failed" in str(e.value)

@@ -15,6 +15,7 @@ from bscode_studio.publish.base import PublishError
 GRAPH_HOST = "https://graph.facebook.com"
 AUTH_CODE = 190
 RETRYABLE_CODES = frozenset({1, 2, 4, 17, 32, 341, 368, 613})
+PROCESSING_FAILED = "ProcessingFailedError"
 AUTH_MESSAGE = "Reconecta Meta en el panel (token inválido o revocado)"
 
 
@@ -23,6 +24,17 @@ class MetaAuthError(PublishError):
 
     def __init__(self, message: str = AUTH_MESSAGE, http_status: int | None = None) -> None:
         super().__init__(message, retryable=False, code=AUTH_CODE, http_status=http_status)
+
+
+class UploadProcessingFailed(PublishError):
+    """rupload answered ``ProcessingFailedError``.
+
+    Meta marks it ``retriable: false`` but it is intermittent, and the bytes often land
+    anyway: callers should check the container status instead of failing outright.
+    """
+
+    def __init__(self, message: str, http_status: int | None = None) -> None:
+        super().__init__(message, retryable=True, http_status=http_status)
 
 
 def _read_from(file: Path, offset: int) -> bytes:
@@ -104,8 +116,13 @@ class GraphClient:
         # rupload reports failures as {"debug_info": {"message", "retriable", ...}}.
         debug = body.get("debug_info") if isinstance(body, dict) else None
         if isinstance(debug, dict) and resp.status_code >= 400:
+            message = (
+                f"Meta respondió HTTP {resp.status_code}: {str(debug.get('message', ''))[:300]}"
+            )
+            if debug.get("type") == PROCESSING_FAILED:
+                raise UploadProcessingFailed(message, http_status=resp.status_code)
             raise PublishError(
-                f"Meta respondió HTTP {resp.status_code}: {str(debug.get('message', ''))[:300]}",
+                message,
                 retryable=bool(debug.get("retriable")) or resp.status_code >= 500,
                 http_status=resp.status_code,
             )

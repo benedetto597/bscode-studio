@@ -394,3 +394,64 @@ def test_resume_igp_in_progress_never_recreates(tmp_path):
         pub.submit(ctx(tmp_path, resume_id="igp:OLD"))
     assert e.value.retryable is True
     assert not [c for c in g.calls if c[0] == "post"]
+
+
+class SoftFailUploadGraph(PerContainerGraph):
+    """rupload answers ProcessingFailedError although Meta may still process the bytes."""
+
+    def __init__(self, per, exc=None):
+        super().__init__(per)
+        self.exc = exc
+
+    def rupload(self, url, file, offset=0, extra_headers=None):
+        from bscode_studio.publish.meta_graph import UploadProcessingFailed
+
+        super().rupload(url, file, offset, extra_headers)
+        raise self.exc or UploadProcessingFailed(
+            "Meta respondió HTTP 400: Request processing failed"
+        )
+
+
+def test_upload_processing_failed_but_container_finishes_publishes(tmp_path):
+    g = SoftFailUploadGraph({"C1": ["IN_PROGRESS", "FINISHED"]})
+    pub, _ = make(g, poll_interval=5, poll_timeout=600, resume_stall_timeout=60)
+    marks: list[str] = []
+    res = pub.submit(ctx(tmp_path, checkpoint=marks.append))
+    assert res.status is PubStatus.published
+    publishes = [c for c in g.calls if c[0] == "post" and c[1].endswith("/media_publish")]
+    assert publishes == [("post", "IG1/media_publish", {"creation_id": "C1"})]
+    assert marks == ["igc:C1", "igp:C1"]
+    assert any("ProcessingFailedError" in w for w in res.warnings)
+
+
+def test_upload_processing_failed_and_container_stalls_is_retryable_without_publish(tmp_path):
+    g = SoftFailUploadGraph({"C1": ["IN_PROGRESS"]})
+    clock = Clock()
+    pub, _ = make(g, clock, poll_interval=5, poll_timeout=600, resume_stall_timeout=60)
+    marks: list[str] = []
+    with pytest.raises(PublishError) as e:
+        pub.submit(ctx(tmp_path, checkpoint=marks.append))
+    assert e.value.retryable is True and e.value.clear_resume is False
+    assert "ProcessingFailedError" in str(e.value)
+    assert not [c for c in g.calls if c[1].endswith("/media_publish")]
+    assert marks == ["igc:C1"]  # next attempt resumes and recreates the stalled container
+    assert clock.t <= 60  # waited the short stall window, not the full poll timeout
+
+
+def test_resume_reupload_processing_failed_then_finished_publishes(tmp_path):
+    g = SoftFailUploadGraph({"OLD": ["ERROR", "FINISHED"]})
+    pub, _ = make(g, poll_interval=5, resume_stall_timeout=60)
+    res = pub.submit(ctx(tmp_path, resume_id="igc:OLD"))
+    assert res.status is PubStatus.published
+    publishes = [c for c in g.calls if c[1].endswith("/media_publish")]
+    assert publishes == [("post", "IG1/media_publish", {"creation_id": "OLD"})]
+
+
+def test_other_upload_errors_still_fail(tmp_path):
+    exc = PublishError("Meta respondió HTTP 400: bad hdr", retryable=False, http_status=400)
+    g = SoftFailUploadGraph({"C1": ["FINISHED"]}, exc=exc)
+    pub, _ = make(g)
+    with pytest.raises(PublishError) as e:
+        pub.submit(ctx(tmp_path))
+    assert e.value is exc
+    assert not [c for c in g.calls if c[1].endswith("/media_publish")]
