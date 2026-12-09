@@ -152,7 +152,8 @@ def _assert_in_safe_area(scene) -> None:
 def test_registry_covers_every_builtin_kind():
     from bscode_studio.render.registry import KINDS
 
-    assert set(KINDS) == set(PARAM_MODELS) - {"custom"}
+    # custom: LLM-written scenes; footage: external video, never rendered by Manim
+    assert set(KINDS) == set(PARAM_MODELS) - {"custom", "footage"}
 
 
 @pytest.mark.parametrize("kind", sorted(PARAMS))
