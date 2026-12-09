@@ -162,3 +162,39 @@ def test_blank_graph_version_and_page_name_use_defaults(monkeypatch):
     monkeypatch.setenv("META_PAGE_NAME", "  ")
     s = Settings(_env_file=None)
     assert s.meta_graph_version == "v23.0" and s.meta_page_name == "BSCode"
+
+
+def test_tiktok_settings_defaults_and_secret_redaction(tmp_path, monkeypatch):
+    import logging
+
+    from pydantic import SecretStr
+
+    from bscode_studio.logging_setup import setup_logging
+
+    monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path))
+    for name in ("TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET", "TIKTOK_REDIRECT_URI"):
+        monkeypatch.setenv(name, "  ")
+    s = Settings(_env_file=None)
+    assert s.enable_tiktok is False
+    assert s.tiktok_client_key is None
+    assert s.tiktok_client_secret is None
+    assert s.tiktok_redirect_uri is None
+
+    s2 = Settings(_env_file=None, tiktok_client_secret="fake-tiktok-secret-xyz")
+    assert isinstance(s2.tiktok_client_secret, SecretStr)
+    assert "fake-tiktok-secret-xyz" not in repr(s2)
+    root = logging.getLogger()
+    before = list(root.handlers)
+    try:
+        setup_logging(s2)
+        added = [h for h in root.handlers if h not in before]
+        record = logging.LogRecord(
+            "x", logging.INFO, __file__, 1, "leak fake-tiktok-secret-xyz", None, None
+        )
+        assert all(f.filter(record) for h in added for f in h.filters)
+        assert "fake-tiktok-secret-xyz" not in record.getMessage()
+    finally:
+        for h in list(root.handlers):
+            if h not in before:
+                root.removeHandler(h)
+                h.close()

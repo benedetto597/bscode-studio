@@ -48,6 +48,8 @@ from bscode_studio.publish.base import (
 )
 from bscode_studio.publish.meta_auth import mark_meta_revoked
 from bscode_studio.publish.meta_graph import MetaAuthError
+from bscode_studio.publish.tiktok import TikTokAuthError
+from bscode_studio.publish.tiktok_auth import mark_tiktok_revoked
 from bscode_studio.storyboard.schema import PlatformTextDraft
 
 log = logging.getLogger(__name__)
@@ -518,6 +520,8 @@ def _settle(svc: Services, pub_id: str, call, now: datetime, token: int) -> None
     except PublishError as exc:
         if isinstance(exc, MetaAuthError):
             _record_meta_revoked(svc)
+        elif isinstance(exc, TikTokAuthError):
+            _record_tiktok_revoked(svc)
         if exc.clear_resume:  # the stored resume id is dead: drop it, a retry starts fresh
             _fail(svc, pub_id, str(exc), False, now, clear_external=True, token=token)
         else:
@@ -542,6 +546,14 @@ def _record_meta_revoked(svc: Services) -> None:
         mark_meta_revoked(svc.settings.secrets_dir)
     except OSError:
         log.warning("Meta: no se pudo marcar el token como revocado")  # never log the token
+
+
+def _record_tiktok_revoked(svc: Services) -> None:
+    """Persist that TikTok rejected the token so the panel/doctor stop saying "conectado"."""
+    try:
+        mark_tiktok_revoked(svc.settings.secrets_dir)
+    except OSError:
+        log.warning("TikTok: no se pudo marcar el token como revocado")  # never log the token
 
 
 def apply_result(

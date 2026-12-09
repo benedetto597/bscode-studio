@@ -48,6 +48,19 @@
 </section>
 
 <section class="group">
+  <h2>TikTok</h2>
+  {% if tiktok_flash %}<p class="flash ok" role="status">{{ tiktok_flash }}</p>{% endif %}
+  {% if tiktok_connected %}
+  <p id="tiktok-status">TikTok: conectado</p>
+  {% elif tiktok_revoked %}
+  <p id="tiktok-status">TikTok: desconectado — reconecta</p>
+  {% else %}
+  <p id="tiktok-status">TikTok: no conectado</p>
+  {% endif %}
+  <p><a href="/auth/tiktok/start">Conectar TikTok</a></p>
+</section>
+
+<section class="group">
   <h2>Plataformas</h2>
   <ul class="checks">
     {% for name, mode in adapters %}

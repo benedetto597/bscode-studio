@@ -31,6 +31,12 @@ from bscode_studio.publish.instagram import InstagramReelsPublisher
 from bscode_studio.publish.manual import ManualPublisher
 from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.meta_graph import GraphClient
+from bscode_studio.publish.tiktok import TikTokAuthError, TikTokInboxPublisher
+from bscode_studio.publish.tiktok_auth import (
+    TikTokToken,
+    ensure_valid_tiktok_token,
+    load_tiktok_token,
+)
 from bscode_studio.publish.youtube import YouTubePublisher
 from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service, run_youtube_auth
 from bscode_studio.thumbnail.render import render_thumbnail
@@ -148,6 +154,45 @@ def _meta_publisher(settings: Settings, platform: Platform) -> Publisher:
     return ManualPublisher(platform)
 
 
+def _tiktok_token_or_none(settings: Settings):
+    try:
+        return load_tiktok_token(settings.secrets_dir)
+    except AuthMissing:
+        return None
+
+
+def _tiktok_token_provider(settings: Settings):
+    """Loads/refreshes the TikTok token on EACH call, so reconnecting needs no restart."""
+
+    def provider(force_refresh: bool = False, stale_access_token: str | None = None) -> TikTokToken:
+        try:
+            return ensure_valid_tiktok_token(
+                settings,
+                force_refresh=force_refresh,
+                stale_access_token=stale_access_token,
+            )
+        except AuthMissing as exc:
+            raise TikTokAuthError(str(exc)) from exc
+
+    return provider
+
+
+def _tiktok_publisher(settings: Settings) -> Publisher:
+    token = _tiktok_token_or_none(settings)
+    if token is None:
+        log.warning(
+            "TikTok: ENABLE_TIKTOK=true pero TikTok no está conectado; se usa el paquete manual"
+        )
+    elif token.revoked_at is not None:
+        log.warning(
+            "TikTok: ENABLE_TIKTOK=true pero el token de TikTok está revocado "
+            "(reconecta en el panel); se usa el paquete manual"
+        )
+    else:
+        return TikTokInboxPublisher(_tiktok_token_provider(settings))
+    return ManualPublisher(Platform.tiktok)
+
+
 def build_services(settings: Settings) -> Services:
     sf = _session_factory(settings)
     brand = _load_brand()
@@ -164,6 +209,8 @@ def build_services(settings: Settings) -> Services:
             publishers[platform] = _meta_publisher(settings, platform)
         elif platform is Platform.facebook and settings.enable_facebook:
             publishers[platform] = _meta_publisher(settings, platform)
+        elif platform is Platform.tiktok and settings.enable_tiktok:
+            publishers[platform] = _tiktok_publisher(settings)
         else:
             publishers[platform] = ManualPublisher(platform)
     return Services(

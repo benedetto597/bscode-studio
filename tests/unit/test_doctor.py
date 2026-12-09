@@ -176,3 +176,47 @@ def test_meta_check_instagram_not_linked_fails(monkeypatch, tmp_path):
     assert "Instagram Business no vinculado a la Página" in c.detail
     ok = _meta_check(Settings(_env_file=None, secrets_dir=sec, enable_facebook=True))
     assert ok.ok
+
+
+def _tiktok_check(settings):
+    return {c.name: c for c in doctor.run_checks(settings)}["TikTok"]
+
+
+def _tiktok_file(sec, **extra):
+    from bscode_studio.publish.tiktok_auth import TOKEN_FILE
+    from bscode_studio.publish.token_store import save_json_atomic
+
+    sec.mkdir(exist_ok=True)
+    save_json_atomic(
+        sec / TOKEN_FILE,
+        {
+            "access_token": "SECRET-TT-ACCESS",
+            "refresh_token": "SECRET-TT-REFRESH",
+            "open_id": "open-id-1234567890",
+            "scope": "user.info.basic,video.upload",
+            "expires_at": "2027-01-01T00:00:00+00:00",
+            "refresh_expires_at": "2028-01-01T00:00:00+00:00",
+            **extra,
+        },
+    )
+
+
+def test_tiktok_check_not_connected_and_required_when_flag_on(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    off = _tiktok_check(Settings(_env_file=None, secrets_dir=tmp_path / "s"))
+    assert not off.ok and not off.required and "no conectado" in off.detail
+    on = _tiktok_check(Settings(_env_file=None, secrets_dir=tmp_path / "s", enable_tiktok=True))
+    assert not on.ok and on.required
+
+
+def test_tiktok_check_connected_hides_tokens_and_revoked_prompts_reconnect(monkeypatch, tmp_path):
+    monkeypatch.setattr(doctor, "_run", _ok_run)
+    sec = tmp_path / "s"
+    _tiktok_file(sec)
+    ok = _tiktok_check(Settings(_env_file=None, secrets_dir=sec, enable_tiktok=True))
+    assert ok.ok and ok.required
+    assert "SECRET" not in ok.detail
+
+    _tiktok_file(sec, revoked_at="2026-12-01T12:00:00+00:00")
+    rev = _tiktok_check(Settings(_env_file=None, secrets_dir=sec, enable_tiktok=True))
+    assert not rev.ok and rev.required and "desconectado — reconecta" in rev.detail

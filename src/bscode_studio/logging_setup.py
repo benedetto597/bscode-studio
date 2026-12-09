@@ -17,8 +17,8 @@ _PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"ya29\.[\w-]+"),
     re.compile(r"AIza[\w-]{30,}"),  # real keys are 39 chars; lenient lower bound on purpose
     re.compile(r"(?i)(token|secret|password|api[_-]?key)=\S+"),
-    # OAuth redirect query values (authorization code and CSRF state).
-    re.compile(r"(?i)\b(code|state)=[^&\s\"']+"),
+    # OAuth redirect query values (authorization code, CSRF state, PKCE verifier).
+    re.compile(r"(?i)\b(code|state|code_verifier)=[^&\s\"']+"),
 ]
 
 # Libraries that log OAuth redirect URLs (with the authorization code) at INFO.

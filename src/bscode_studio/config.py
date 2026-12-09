@@ -89,12 +89,16 @@ class Settings(BaseSettings):
     enable_youtube: bool = False
     enable_instagram: bool = False
     enable_facebook: bool = False
+    enable_tiktok: bool = False
     meta_app_id: str | None = None
     meta_app_secret: SecretStr | None = None
     meta_redirect_uri: str | None = None
     meta_graph_version: str = "v23.0"
     meta_page_name: str = "BSCode"
     meta_page_id: str | None = None
+    tiktok_client_key: str | None = None
+    tiktok_client_secret: SecretStr | None = None
+    tiktok_redirect_uri: str | None = None
     manual_idea_boost: float = 20.0
     min_free_disk_gb: int = 5
 
@@ -109,7 +113,14 @@ class Settings(BaseSettings):
         return _default_secrets_dir() if _is_blank(v) else v
 
     @field_validator(
-        "meta_app_id", "meta_app_secret", "meta_redirect_uri", "meta_page_id", mode="before"
+        "meta_app_id",
+        "meta_app_secret",
+        "meta_redirect_uri",
+        "meta_page_id",
+        "tiktok_client_key",
+        "tiktok_client_secret",
+        "tiktok_redirect_uri",
+        mode="before",
     )
     @classmethod
     def _blank_meta(cls, v: object) -> object:

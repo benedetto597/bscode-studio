@@ -256,3 +256,75 @@ def test_meta_instagram_without_ig_account_falls_back_but_facebook_stays_api(mon
     assert isinstance(svc.publishers[Platform.instagram], ManualPublisher)
     assert isinstance(svc.publishers[Platform.facebook], FacebookReelsPublisher)
     assert "Instagram Business" in caplog.text
+
+
+# --- TikTok publisher wiring -------------------------------------------------
+
+
+def _write_tiktok_token(settings) -> None:
+    from bscode_studio.publish.tiktok_auth import TOKEN_FILE
+    from bscode_studio.publish.token_store import save_json_atomic
+
+    settings.secrets_dir.mkdir(parents=True, exist_ok=True)
+    save_json_atomic(
+        settings.secrets_dir / TOKEN_FILE,
+        {
+            "access_token": "fake-tt-access",
+            "refresh_token": "fake-tt-refresh",
+            "open_id": "fake-open-id",
+            "scope": "user.info.basic,video.upload",
+            "expires_at": "2027-01-01T00:00:00+00:00",
+            "refresh_expires_at": "2028-01-01T00:00:00+00:00",
+        },
+    )
+
+
+def test_tiktok_flag_off_keeps_manual():
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+
+    get_settings.cache_clear()
+    settings = get_settings()
+    _write_tiktok_token(settings)
+    svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.tiktok], ManualPublisher)
+
+
+def test_tiktok_flag_on_with_token_uses_api_publisher(monkeypatch):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.tiktok import TikTokInboxPublisher
+
+    monkeypatch.setenv("ENABLE_TIKTOK", "true")
+    get_settings.cache_clear()
+    settings = get_settings()
+    _write_tiktok_token(settings)
+    svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.tiktok], TikTokInboxPublisher)
+
+
+def test_tiktok_flag_on_without_token_falls_back_with_warning(monkeypatch, caplog):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+
+    monkeypatch.setenv("ENABLE_TIKTOK", "true")
+    get_settings.cache_clear()
+    with caplog.at_level(logging.WARNING):
+        svc = cli.build_services(get_settings())
+    assert isinstance(svc.publishers[Platform.tiktok], ManualPublisher)
+    assert "TikTok: ENABLE_TIKTOK=true pero TikTok no está conectado" in caplog.text
+
+
+def test_tiktok_revoked_token_falls_back_to_manual_with_warning(monkeypatch, caplog):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+    from bscode_studio.publish.tiktok_auth import mark_tiktok_revoked
+
+    monkeypatch.setenv("ENABLE_TIKTOK", "true")
+    get_settings.cache_clear()
+    settings = get_settings()
+    _write_tiktok_token(settings)
+    mark_tiktok_revoked(settings.secrets_dir)
+    with caplog.at_level(logging.WARNING):
+        svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.tiktok], ManualPublisher)
+    assert "reconecta" in caplog.text

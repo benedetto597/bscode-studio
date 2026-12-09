@@ -6,11 +6,13 @@ import importlib.util
 import shutil
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from bscode_studio.brand import DEFAULT_BRAND_DIR
 from bscode_studio.config import Settings
 from bscode_studio.publish.meta_auth import load_meta_token
+from bscode_studio.publish.tiktok_auth import load_tiktok_token
 from bscode_studio.publish.youtube_auth import TOKEN_FILE, AuthMissing
 from bscode_studio.voice.clean import FFmpegError, _resolve
 
@@ -125,6 +127,21 @@ def run_checks(settings: Settings) -> list[Check]:
     except AuthMissing:
         checks.append(
             Check("Meta", False, "no conectado: usa Conectar Meta en el panel", meta_required)
+        )
+
+    tiktok_required = settings.enable_tiktok
+    try:
+        tt = load_tiktok_token(settings.secrets_dir)
+        if tt.revoked_at is not None:
+            checks.append(Check("TikTok", False, "desconectado — reconecta", tiktok_required))
+        elif tt.refresh_expires_at is not None and tt.refresh_expires_at <= datetime.now(UTC):
+            checks.append(Check("TikTok", False, "sesión caducada — reconecta", tiktok_required))
+        else:
+            label = f"{tt.open_id[:8]}…" if len(tt.open_id) > 8 else tt.open_id
+            checks.append(Check("TikTok", True, f"conectado ({label})", tiktok_required))
+    except AuthMissing:
+        checks.append(
+            Check("TikTok", False, "no conectado: usa Conectar TikTok en el panel", tiktok_required)
         )
 
     pw = settings.playwright_browsers_path

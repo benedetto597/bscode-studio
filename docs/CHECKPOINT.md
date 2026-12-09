@@ -88,6 +88,11 @@ The old local branches `archive/pre-squash-main` and `archive/pre-squash-feat-mv
 
 MVP accepted. Next iteration: see proposal (to be decided by Edgar).
 
+## TikTok inbox publisher
+- Added Login Kit v2 + PKCE S256 OAuth (`tiktok_auth.py`, `/auth/tiktok/start|callback`), atomic `tiktok_token.json` with thread-safe auto-refresh/rotation, and Status/Doctor wiring behind `ENABLE_TIKTOK`.
+- Added `TikTokInboxPublisher` (`publish/tiktok.py`): chunked inbox upload (`FILE_UPLOAD`), `ttp:` checkpoint before first PUT (resume polls status only, never re-inits), `SEND_TO_USER_INBOX` -> `PubStatus.manual`, and 401 single-refresh handling.
+- Covered with `respx` unit tests (`test_tiktok_auth.py`, `test_tiktok_publisher.py`) and zero live network calls.
+
 ## Task 20 progress (Edgar, 2026-11-30)
 
 Done:
