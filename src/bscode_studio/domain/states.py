@@ -16,7 +16,10 @@ class InvalidTransition(Exception):
 
 
 DRAFT_TRANSITIONS: dict[DraftState, frozenset[DraftState]] = {
-    DraftState.authoring: frozenset({DraftState.awaiting_voice, DraftState.failed}),
+    # authoring -> ready_for_review: lyrics drafts have no voice step
+    DraftState.authoring: frozenset(
+        {DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed}
+    ),
     DraftState.awaiting_voice: frozenset(
         {
             DraftState.processing_voice,

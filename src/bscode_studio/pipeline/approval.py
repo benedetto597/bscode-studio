@@ -42,10 +42,12 @@ from bscode_studio.publish.base import (
     TOO_CLOSE,
     TOO_CLOSE_ES,
     PublishContext,
+    Publisher,
     PublishError,
     PublishResult,
     youtube_too_close,
 )
+from bscode_studio.publish.manual import ManualPublisher
 from bscode_studio.publish.meta_auth import mark_meta_revoked
 from bscode_studio.publish.meta_graph import MetaAuthError
 from bscode_studio.publish.tiktok import TikTokAuthError
@@ -79,6 +81,18 @@ def _check_message(platform: Platform) -> str:
 # --- approve / reject / reschedule -------------------------------------------
 
 
+# Lyrics videos are silent: the song is added in the app, so IG/FB never go through the API
+# (TikTok's inbox upload already lands in its editor, where the sound is added).
+_SOUND_IN_APP = frozenset({Platform.instagram, Platform.facebook})
+
+
+def publisher_for(svc: Services, draft: Draft, platform: Platform) -> Publisher:
+    publisher = svc.publishers[platform]
+    if draft.content_line == "lyrics" and platform in _SOUND_IN_APP and publisher.mode == "api":
+        return ManualPublisher(platform)
+    return publisher
+
+
 def _publication(session: Session, draft_id: str, platform: Platform) -> Publication | None:
     return session.scalars(
         select(Publication).where(
@@ -95,11 +109,11 @@ def approve(
         raise ValueError("scheduled_at must be timezone-aware")
     if platform not in svc.publishers:
         raise ValueError(f"platform {platform.value} is not enabled")
-    publisher = svc.publishers[platform]
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         if draft is None:
             raise KeyError(draft_id)
+        publisher = publisher_for(svc, draft, platform)
         existing = _publication(session, draft_id, platform)
         if existing is not None and PubStatus(existing.status) is not PubStatus.rejected:
             return existing
@@ -447,7 +461,7 @@ def _execute(svc: Services, pub_id: str, now: datetime, token: int | None) -> No
             {"platform": platform.value, "attempt": pub.attempts},
         )
         session.commit()
-    publisher = svc.publishers[platform]
+    publisher = publisher_for(svc, draft, platform)
 
     resume_id = external_id if external_id and publisher.can_resume(external_id) else None
     if external_id and resume_id is None:  # R20: already uploaded; reconcile, never resubmit

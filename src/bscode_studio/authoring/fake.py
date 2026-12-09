@@ -7,6 +7,7 @@ from importlib import resources
 
 from bscode_studio.authoring.base import parse_storyboard
 from bscode_studio.ideas.models import Idea
+from bscode_studio.lyrics.code import CodeLine, LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 
 MINIMAL_SCENE = "from manim import *\n\n\ndef build(scene, duration):\n    scene.wait(duration)\n"
@@ -27,3 +28,22 @@ class FakeAuthor:
 
     def write_custom_scene(self, beat: Beat, error: str | None = None) -> str:
         return MINIMAL_SCENE
+
+    def write_lyrics_code(
+        self,
+        artist: str,
+        title: str,
+        lines: list[str],
+        languages: tuple[str, ...],
+        error: str | None = None,
+    ) -> LyricsCode:
+        language = languages[0]
+        comment = "--" if language == "sql" else ("#" if language == "python" else "//")
+        ext = {"sql": "sql", "python": "py", "javascript": "js"}[language]
+        return LyricsCode(
+            language=language,
+            filename=f"fake_song.{ext}",
+            lines=[
+                CodeLine(lyric=i, code=f"{comment} {text}"[:34]) for i, text in enumerate(lines)
+            ],
+        )

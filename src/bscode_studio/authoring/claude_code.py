@@ -9,12 +9,14 @@ from typing import Any
 from bscode_studio.authoring.base import (
     DEFAULT_BRAND_COLORS,
     AuthorError,
+    lyrics_prompt,
     parse_storyboard,
     scene_prompt,
     storyboard_prompt,
     strip_code_fences,
 )
 from bscode_studio.ideas.models import Idea
+from bscode_studio.lyrics.code import LyricsCode, lyrics_code_schema
 from bscode_studio.storyboard.schema import Beat, Storyboard, storyboard_json_schema
 
 SCENE_SCHEMA: dict[str, Any] = {
@@ -104,3 +106,16 @@ class ClaudeCodeAuthor:
         if not isinstance(code, str) or not code.strip():
             raise AuthorError("claude returned no scene code")
         return strip_code_fences(code)
+
+    def write_lyrics_code(
+        self,
+        artist: str,
+        title: str,
+        lines: list[str],
+        languages: tuple[str, ...],
+        error: str | None = None,
+    ) -> LyricsCode:
+        payload = self._call(
+            lyrics_prompt(artist, title, lines, languages, error), lyrics_code_schema()
+        )
+        return LyricsCode.model_validate(payload)

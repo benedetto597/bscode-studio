@@ -222,6 +222,16 @@ class PlatformTextDraft(BaseModel):
     hashtags: list[str] = Field(min_length=3, max_length=5)
 
 
+class SoundCue(BaseModel):
+    """Song the user adds in each app (lyrics line): the video itself is silent."""
+
+    title: str
+    artist: str
+    start_seconds: float = Field(ge=0)
+    end_seconds: float = Field(gt=0)
+    style: str = ""
+
+
 # --- storyboard --------------------------------------------------------------
 
 
@@ -234,6 +244,7 @@ class Storyboard(BaseModel):
     audio_rights: Literal["original", "library_only", "none"] = "none"
     repo_url: str | None = None
     footage_path: str | None = None
+    sound: SoundCue | None = None
     beats: list[Beat]
     example: ExampleBlock | None = None
     platform_texts: dict[Platform, PlatformTextDraft]
@@ -293,6 +304,8 @@ def storyboard_json_schema() -> dict[str, Any]:
     props = schema.get("properties")
     if isinstance(props, dict):
         props.pop("footage_path", None)
+        props.pop("sound", None)
+        schema.get("$defs", {}).pop("SoundCue", None)
     beat_def = schema.get("$defs", {}).get("Beat", {})
     kind_prop = beat_def.get("properties", {}).get("kind", {})
     if isinstance(kind_prop.get("enum"), list):

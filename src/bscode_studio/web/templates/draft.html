@@ -20,6 +20,26 @@
 </section>
 {% endif %}
 
+{% if is_lyrics %}
+<section id="voice" class="voice">
+  <h2>Sonido</h2>
+  {% for job_id in jobs %}
+  <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
+  {% endfor %}
+  {% if sound %}
+  <p>El video va sin audio. Añade la canción desde cada app:</p>
+  <p class="sound-cue"><strong>«{{ sound.title }}»</strong> · {{ sound.artist }}<br>
+    Desde <strong>{{ sound_from }}</strong> hasta {{ sound_to }}</p>
+  <ul class="hint">
+    <li>TikTok: abre la notificación de la bandeja, toca «Añadir sonido», busca la canción y ajústala para que empiece en {{ sound_from }}.</li>
+    <li>Instagram y Facebook: sube el video desde la app, añade la canción de la biblioteca de música y ajústala al mismo punto.</li>
+    <li>YouTube es opcional: empieza rechazado; reábrelo solo si quieres subirlo sin música.</li>
+  </ul>
+  {% else %}
+  <p class="muted">Buscando la letra, escribiendo el código y renderizando…</p>
+  {% endif %}
+</section>
+{% else %}
 <section id="voice" class="voice">
   <h2>Tu voz</h2>
   {% for job_id in jobs %}
@@ -71,8 +91,10 @@
   {% endif %}
 </section>
 
+{% endif %}
+
 {% if sb %}
-{% include "partials/beats.html" %}
+{% if not is_lyrics %}{% include "partials/beats.html" %}{% endif %}
 
 <section class="platforms" aria-label="Plataformas">
   <h2>Plataformas</h2>
@@ -109,7 +131,12 @@
     </label>
     <button class="btn" type="submit">Regenerar borrador</button>
   </form>
-  {% elif state.value in ('approved', 'ready_for_review') %}
+  {% elif can_rebuild %}
+  <form class="stack" hx-post="/drafts/{{ draft.id }}/regenerate" hx-target="#regen-result">
+    <p class="hint">Escribe otro código para el mismo fragmento y vuelve a renderizar.</p>
+    <button class="btn" type="submit">Rehacer código</button>
+  </form>
+  {% elif state.value in ('approved', 'ready_for_review') and not is_lyrics %}
   <form class="stack" hx-post="/drafts/{{ draft.id }}/duplicate" hx-target="#regen-result">
     <label>Este video ya está programado. Crea otro con la misma idea
       <textarea name="note" rows="2" maxlength="500" placeholder="Nota para el nuevo guion (opcional)"></textarea>

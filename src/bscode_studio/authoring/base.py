@@ -77,6 +77,22 @@ def scene_prompt(beat: Beat, error: str | None, brand_colors: str = DEFAULT_BRAN
     )
 
 
+def lyrics_prompt(
+    artist: str, title: str, lines: list[str], languages: tuple[str, ...], error: str | None
+) -> str:
+    numbered = "\n".join(f"[{i}] {text}" for i, text in enumerate(lines))
+    hint = " or ".join(lang.upper() if lang == "sql" else lang.capitalize() for lang in languages)
+    return render_prompt(
+        load_template("lyrics_code.md"),
+        artist=artist,
+        title=title,
+        lines=numbered,
+        language_hint=hint,
+        languages=", ".join(languages),
+        error=f"Your previous answer was rejected: {error}. Fix it." if error else None,
+    )
+
+
 def strip_code_fences(text: str) -> str:
     m = _FENCE_RE.match(text)
     return m.group(1).strip() if m else text.strip()

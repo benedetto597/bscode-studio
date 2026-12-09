@@ -13,6 +13,8 @@ from bscode_studio.db.models import Draft
 from bscode_studio.domain.enums import DraftState, PubStatus
 from bscode_studio.ideas.local import add_local_idea, fetch_local_new
 from bscode_studio.ideas.select import count_usable
+from bscode_studio.lyrics.source import LyricsError
+from bscode_studio.pipeline import lyrics
 from bscode_studio.pipeline.batch import _recent_keywords
 from bscode_studio.pipeline.services import Services
 from bscode_studio.web.common import (
@@ -22,6 +24,7 @@ from bscode_studio.web.common import (
     flash,
     media_names,
     pubs_of,
+    queue_of,
     render,
     storyboard_of,
     svc_of,
@@ -143,3 +146,31 @@ def add_idea(request: Request, title: str = Form(""), keywords: str = Form("")):
     with svc.session_factory() as session:
         add_local_idea(session, title, kws, content_line=line)
     return RedirectResponse("/?idea=ok", status_code=303)
+
+
+@router.post("/lyrics")
+def add_lyrics(
+    request: Request,
+    artist: str = Form(""),
+    title: str = Form(""),
+    start: str = Form(""),
+    end: str = Form(""),
+    style: str = Form("auto"),
+    language: str = Form("es"),
+):
+    """New lyrics draft: the draft row exists at once, the job fetches, writes and renders."""
+    svc = svc_of(request)
+    req = lyrics.LyricsRequest(
+        artist=artist.strip()[:120],
+        title=title.strip()[:160],
+        start=start.strip() or None,
+        end=end.strip() or None,
+        style=style if style in ("auto", "sql", "editor") else "auto",
+        language="en" if language == "en" else "es",
+    )
+    try:
+        draft_id = lyrics.create_lyrics_draft(svc, req)
+    except (LyricsError, ValueError) as exc:
+        return flash(request, f"No se pudo crear: {exc}", 422)
+    queue_of(request).submit("lyrics", draft_id, lambda: lyrics.build_lyrics_draft(svc, draft_id))
+    return RedirectResponse(f"/drafts/{draft_id}", status_code=303)

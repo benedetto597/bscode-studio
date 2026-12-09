@@ -18,9 +18,10 @@ from bscode_studio.db.models import Draft, Example, Job, PlatformText
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState, ExampleValidation, JobStatus, Platform, PubStatus
 from bscode_studio.domain.states import InvalidTransition
+from bscode_studio.lyrics.fragment import clock
 from bscode_studio.metadata.build import validate_field
 from bscode_studio.metadata.limits import LIMITS
-from bscode_studio.pipeline import approval, batch, voice_job
+from bscode_studio.pipeline import approval, batch, lyrics, voice_job
 from bscode_studio.pipeline.services import ALIGNMENT, CAPTIONS, FINAL, PREVIEW, THUMB, VOICE_CLEAN
 from bscode_studio.pipeline.services import write_json as _write_json
 from bscode_studio.publish.base import TOO_CLOSE_ES, youtube_too_close
@@ -137,7 +138,7 @@ def _platform_view(
         platform=platform,
         label=PLATFORM_LABELS[platform],
         enabled=enabled,
-        adapter=svc.publishers[platform].mode if enabled else "",
+        adapter=approval.publisher_for(svc, draft, platform).mode if enabled else "",
         values=values,
         edited=bool(row and row.edited_by_user) if edited is None else edited,
         limits=LIMITS[platform],
@@ -219,7 +220,16 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
         if latest is not None and JobStatus(latest.status) is JobStatus.failed:
             jobs.append(latest)  # stays visible until a newer job exists
         example = session.get(Example, draft_id)
+        is_lyrics = draft.content_line == lyrics.LINE
+        sound = sb.sound if sb else None
         return {
+            "is_lyrics": is_lyrics,
+            "sound": sound,
+            "sound_from": clock(sound.start_seconds) if sound else "",
+            "sound_to": clock(sound.end_seconds) if sound else "",
+            "can_rebuild": is_lyrics
+            and state in (DraftState.ready_for_review, DraftState.failed)
+            and not regenerate_blocked(pubs),
             "nav": "today",
             "draft": draft,
             "title": draft_title(session, draft, sb),
@@ -230,7 +240,8 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "video": FINAL if media[FINAL] else (PREVIEW if media[PREVIEW] else None),
             "is_final": media[FINAL],
             "thumb": media[THUMB],
-            "can_record": state in (DraftState.awaiting_voice, DraftState.ready_for_review)
+            "can_record": not is_lyrics
+            and state in (DraftState.awaiting_voice, DraftState.ready_for_review)
             and not video_frozen(pubs),
             "jobs": [j.id for j in jobs],
             "platforms": [_platform_view(svc, session, draft, p, pubs) for p in Platform],
@@ -238,8 +249,8 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "example_skippable": example is not None
             and not example.commit_sha
             and ExampleValidation(example.validation) is not ExampleValidation.skipped,
-            "can_regenerate": state
-            in (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
+            "can_regenerate": not is_lyrics
+            and state in (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
             and not regenerate_blocked(pubs),
             "can_reject_draft": state in (DraftState.awaiting_voice, DraftState.ready_for_review)
             and all(PubStatus(p.status) is PubStatus.rejected for p in pubs),
@@ -593,6 +604,11 @@ def regenerate(request: Request, draft_id: str, note: str = Form("")):
         return render(
             request, "partials/regen_blocked.html", 409, draft_id=draft_id, reason=reason, note=note
         )
+    if draft.content_line == lyrics.LINE:  # new code + render for the same song fragment
+        job_id = queue_of(request).submit(
+            "lyrics", draft_id, lambda: lyrics.rebuild_lyrics_draft(svc, draft_id)
+        )
+        return job_response(request, job_id, 202)
     job_id = queue_of(request).submit(
         "regenerate", draft_id, lambda: batch.regenerate(svc, draft_id, note or "regenerate")
     )

@@ -387,6 +387,41 @@ def draft_import(
     typer.echo(draft_id)
 
 
+@draft_app.command("lyrics")
+def draft_lyrics(
+    artist: Annotated[str, typer.Option("--artist", help="Song artist.")],
+    title: Annotated[str, typer.Option("--title", help="Song title.")],
+    start: Annotated[
+        str | None, typer.Option("--from", help="Fragment start (m:ss); default: the chorus.")
+    ] = None,
+    end: Annotated[str | None, typer.Option("--to", help="Fragment end (m:ss).")] = None,
+    style: Annotated[str, typer.Option("--style", help="auto | sql | editor")] = "auto",
+    language: Annotated[str, typer.Option("--language", help="Caption language: es | en")] = ("es"),
+    lrc: Annotated[
+        Path | None, typer.Option("--lrc", help="Local .lrc file instead of LRCLIB.")
+    ] = None,
+) -> None:
+    """Create a lyrics-as-code draft (silent video; the song is added in each app)."""
+    from bscode_studio.lyrics.source import LyricsError
+    from bscode_studio.pipeline.lyrics import LyricsRequest, import_lyrics
+
+    svc = build_services(get_settings())
+    req = LyricsRequest(
+        artist=artist,
+        title=title,
+        start=start,
+        end=end,
+        style=style,
+        language=language,
+        lrc_path=str(lrc.resolve()) if lrc else None,
+    )
+    try:
+        draft_id = import_lyrics(svc, req)
+    except (LyricsError, ValueError, RuntimeError) as exc:
+        raise _fail(f"lyrics failed: {exc}") from exc
+    typer.echo(draft_id)
+
+
 @auth_app.command("youtube")
 def auth_youtube() -> None:
     """Authorize the YouTube channel (opens a browser once)."""

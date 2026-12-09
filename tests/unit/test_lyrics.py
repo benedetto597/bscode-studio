@@ -1,0 +1,133 @@
+"""Lyrics line: LRC parsing, fragment choice, code validation, style rotation, timing."""
+
+from __future__ import annotations
+
+import httpx
+import pytest
+import respx
+
+from bscode_studio.lyrics.code import CodeLine, LyricsCode, next_style
+from bscode_studio.lyrics.fragment import clock, parse_clock, pick_fragment
+from bscode_studio.lyrics.source import LRCLIB, LyricLine, LyricsError, fetch_synced, parse_lrc
+from bscode_studio.render.lyrics import THEMES, color_runs, type_schedule
+
+LRC = """\
+[00:01.00] intro line
+[00:05.50] verse one
+[00:10.00][00:30.00] chorus hook
+[00:14.00][00:34.00] chorus two
+[00:18.00] verse two
+[00:22.25]
+[00:38.00] outro
+"""
+
+
+def test_parse_lrc_repeats_multi_tags_and_skips_blanks():
+    lines = parse_lrc(LRC)
+    assert [ln.t for ln in lines] == [1.0, 5.5, 10.0, 14.0, 18.0, 30.0, 34.0, 38.0]
+    assert lines[2].text == "chorus hook" and lines[5].text == "chorus hook"
+
+
+def test_parse_lrc_rejects_untimed_text():
+    with pytest.raises(LyricsError):
+        parse_lrc("just words\nno tags")
+
+
+def test_pick_fragment_defaults_to_first_chorus():
+    frag = pick_fragment(parse_lrc(LRC), song_end=40.0)
+    assert frag.start == 10.0
+    assert frag.lines[0] == LyricLine(0.0, "chorus hook")
+    assert 8.0 <= frag.duration <= 21.2
+    assert all(ln.t < frag.duration for ln in frag.lines)
+
+
+def test_pick_fragment_explicit_window():
+    frag = pick_fragment(parse_lrc(LRC), start=5.0, end=19.0)
+    assert (frag.start, frag.end) == (5.0, 19.0)
+    assert [ln.text for ln in frag.lines] == ["verse one", "chorus hook", "chorus two", "verse two"]
+    assert frag.lines[0].t == 0.5
+
+
+def test_pick_fragment_rejects_too_long_or_empty_windows():
+    lines = parse_lrc(LRC)
+    with pytest.raises(LyricsError):
+        pick_fragment(lines, start=0.0, end=60.0)
+    with pytest.raises(LyricsError):
+        pick_fragment(lines, start=100.0)
+
+
+def test_clock_round_trip():
+    assert parse_clock("0:47") == 47.0
+    assert parse_clock("1:02.5") == 62.5
+    assert parse_clock("47") == 47.0
+    assert parse_clock("") is None
+    assert clock(62.4) == "1:02"
+
+
+def _code(*lines: tuple[int, str], language: str = "sql") -> LyricsCode:
+    return LyricsCode(
+        language=language,
+        filename="song.sql",
+        lines=[CodeLine(lyric=i, code=c) for i, c in lines],
+    )
+
+
+def test_code_limits_line_length_and_order():
+    with pytest.raises(ValueError, match="max 34"):
+        _code((0, "x" * 35))
+    with pytest.raises(ValueError, match="backwards"):
+        _code((1, "a"), (0, "b"))
+
+
+def test_code_must_cover_every_lyric_and_match_style():
+    code = _code((0, "SELECT 1;"), (2, "-- end"))
+    with pytest.raises(ValueError, match="missing indexes \\[1\\]"):
+        code.check_against(3, "sql")
+    with pytest.raises(ValueError, match="needs language javascript"):
+        _code((0, "a")).check_against(1, "editor")
+    _code((0, "a"), (1, "b")).check_against(2, "sql")
+
+
+def test_style_rotates_sql_then_editor():
+    assert [next_style(n) for n in range(4)] == ["sql", "editor", "sql", "editor"]
+
+
+def test_type_schedule_follows_lyric_times_and_splits_slots():
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    code = _code((0, "SELECT hook"), (0, "FROM chorus"), (1, "WHERE two"), (2, "-- verse"))
+    sched = type_schedule(code, frag)
+    assert sched[0][0] == 0.0
+    assert 0.0 < sched[1][0] < 4.0  # second line of the same lyric starts mid-slot
+    assert sched[2][0] == 4.0 and sched[3][0] == 8.0
+    assert all(s < e for s, e in sched)
+
+
+def test_color_runs_keep_every_char_per_line():
+    code = _code((0, "SELECT a, 'b'"), (0, "FROM t; -- x"))
+    rows = color_runs(code, THEMES["sql"])
+    assert ["".join(t for t, _ in row) for row in rows] == ["SELECT a, 'b'", "FROM t; -- x"]
+    assert rows[0][0][1] == THEMES["sql"].keyword
+
+
+@respx.mock
+def test_fetch_synced_falls_back_to_search():
+    respx.get(f"{LRCLIB}/get").mock(return_value=httpx.Response(404, json={}))
+    respx.get(f"{LRCLIB}/search").mock(
+        return_value=httpx.Response(
+            200,
+            json=[
+                {"trackName": "Plain", "artistName": "A", "syncedLyrics": None},
+                {"trackName": "Song", "artistName": "Band‏", "syncedLyrics": "[00:01.00] hi"},
+            ],
+        )
+    )
+    track = fetch_synced("Band", "Song")
+    assert (track.artist, track.title, track.lines) == ("Band", "Song", [LyricLine(1.0, "hi")])
+
+
+@respx.mock
+def test_fetch_synced_raises_when_nothing_synced():
+    respx.get(f"{LRCLIB}/get").mock(return_value=httpx.Response(404, json={}))
+    respx.get(f"{LRCLIB}/search").mock(return_value=httpx.Response(200, json=[]))
+    with pytest.raises(LyricsError):
+        fetch_synced("Nobody", "Nothing")

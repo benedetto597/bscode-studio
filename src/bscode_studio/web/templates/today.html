@@ -49,6 +49,40 @@
 </section>
 {% endif %}
 
+<details class="idea-add">
+  <summary>Nueva lyrics (letra como código)</summary>
+  <form class="stack" method="post" action="/lyrics">
+    <label>Artista
+      <input name="artist" required maxlength="120" placeholder="Ej.: Bulin 47" autocomplete="off">
+    </label>
+    <label>Canción
+      <input name="title" required maxlength="160" placeholder="Ej.: Dame Hombro" autocomplete="off">
+    </label>
+    <div class="row">
+      <label>Desde <small>m:ss, vacío = coro</small>
+        <input name="start" maxlength="8" placeholder="0:47" inputmode="decimal" autocomplete="off">
+      </label>
+      <label>Hasta <small>opcional</small>
+        <input name="end" maxlength="8" placeholder="1:05" inputmode="decimal" autocomplete="off">
+      </label>
+    </div>
+    <label>Estilo
+      <select name="style">
+        <option value="auto" selected>Automático (alterna SQL/Python y editor)</option>
+        <option value="sql">SQL / Python</option>
+        <option value="editor">Editor (JavaScript)</option>
+      </select>
+    </label>
+    <label>Idioma del texto
+      <select name="language">
+        <option value="es" selected>Español</option>
+        <option value="en">Inglés</option>
+      </select>
+    </label>
+    <button class="btn" type="submit">Crear borrador</button>
+  </form>
+</details>
+
 {% if not idea_low %}
 <details class="idea-add">
   <summary>Añadir idea</summary>
