@@ -28,6 +28,7 @@ from bscode_studio.voice.transcribe import transcribe
 # Media layout: settings.media_dir/<draft_id>/<name>
 STORYBOARD = "storyboard.json"
 CUSTOM_CODE = "custom_code.json"
+FOOTAGE = "footage.mp4"
 PREVIEW = "preview.mp4"
 VOICE_CLEAN = "voice_clean.wav"
 ALIGNMENT = "alignment.json"

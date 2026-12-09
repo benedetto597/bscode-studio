@@ -93,6 +93,11 @@ MVP accepted. Next iteration: see proposal (to be decided by Edgar).
 - Added `TikTokInboxPublisher` (`publish/tiktok.py`): chunked inbox upload (`FILE_UPLOAD`), `ttp:` checkpoint before first PUT (resume polls status only, never re-inits), `SEND_TO_USER_INBOX` -> `PubStatus.manual`, and 401 single-refresh handling.
 - Covered with `respx` unit tests (`test_tiktok_auth.py`, `test_tiktok_publisher.py`) and zero live network calls.
 
+## External footage import
+- Added `bscode-studio draft import` (`render/footage.py`, `pipeline/footage.py`, `storyboard/schema.py`) to validate (5–180 s), copy without editing the source, normalize to `1080x1920@30` H.264 with brand-bg padding and stripped audio, and create a manual draft in `awaiting_voice` with `footage_path` stored in `storyboard_json`.
+- Updated `voice_job._finalize`, `render_storyboard`, and `batch.regenerate`/`duplicate_draft` so footage drafts compose directly from normalized footage (trimming or holding the last frame) and never call Manim or LLM authors.
+- Verified with unit tests (`tests/unit/test_footage.py`) and real-ffmpeg render tests (`tests/integration/test_footage_render.py`).
+
 ## Task 20 progress (Edgar, 2026-11-30)
 
 Done:

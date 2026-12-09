@@ -216,8 +216,25 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio doctor` | Run environment and credential diagnostics |
 | `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea to `studio.db` (receives `MANUAL_IDEA_BOOST`) |
 | `bscode-studio draft render <draft_id> [--preset preview\|final]` | Render a draft's storyboard silently using `est_seconds` for local inspection |
+| `bscode-studio draft import --video PATH --title TEXT --script FILE [--content-line] [--language] [--repo-url]` | Import an external video + script as a draft awaiting voice |
 | `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
 | `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
+
+### Import your own footage
+
+Turn an existing screen recording (for example, a phone product demo) and a plain-text script into a normal draft waiting for your voice:
+
+```bash
+bscode-studio draft import \
+  --video demo.mp4 \
+  --title "Product demo in 30 seconds" \
+  --script script.txt \
+  --content-line productos \
+  --language es \
+  --repo-url https://github.com/benedetto597/demo
+```
+
+The command copies the source video into the draft's media directory without moving or modifying the original, checks with `ffprobe` that it has a video stream lasting 5–180 s, normalizes it to `1080x1920@30` H.264 with aspect-preserving padding in the brand background color (removing original audio), splits the script into storyboard beats, and places the draft under **Por grabar** in the panel. Record your voice with the teleprompter as usual: voice cleanup, alignment, burned captions, thumbnail generation, and publishing run unchanged (trimmed or holding the last frame to match the voice length), and **Regenerar** only re-renders without calling LLM authors.
 
 ### Radar database contract
 

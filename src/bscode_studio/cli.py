@@ -9,6 +9,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
+from typing import Annotated
 
 import typer
 
@@ -65,8 +66,10 @@ def _utf8_stdout() -> None:
 
 
 @app.callback()
-def _main() -> None:
+def _main(ctx: typer.Context) -> None:
     _utf8_stdout()
+    if ctx.resilient_parsing or any(a in ("-h", "--help") for a in sys.argv[1:]):
+        return
     setup_logging(get_settings())
 
 
@@ -348,6 +351,42 @@ def draft_render(
     typer.echo(str(Path(out)))
 
 
+@draft_app.command("import")
+def draft_import(
+    video: Annotated[Path, typer.Option("--video", help="Path to source video file.")],
+    title: Annotated[str, typer.Option("--title", help="Draft title.")],
+    script: Annotated[Path, typer.Option("--script", help="Path to script text file.")],
+    content_line: Annotated[str, typer.Option("--content-line", help="Content line.")] = (
+        "productos"
+    ),
+    language: Annotated[str, typer.Option("--language", help="Script language (e.g. es, en).")] = (
+        "es"
+    ),
+    repo_url: Annotated[
+        str | None, typer.Option("--repo-url", help="Optional repository or product URL.")
+    ] = None,
+) -> None:
+    """Import an external video and script as a draft awaiting voice."""
+    from bscode_studio.pipeline.footage import import_footage_draft
+    from bscode_studio.render.footage import FootageError
+    from bscode_studio.voice.clean import FFmpegError
+
+    svc = build_services(get_settings())
+    try:
+        draft_id = import_footage_draft(
+            svc,
+            video,
+            title,
+            script,
+            content_line=content_line,
+            language=language,
+            repo_url=repo_url,
+        )
+    except (FootageError, FFmpegError) as exc:
+        raise _fail(f"import failed: {exc}") from exc
+    typer.echo(draft_id)
+
+
 @auth_app.command("youtube")
 def auth_youtube() -> None:
     """Authorize the YouTube channel (opens a browser once)."""
@@ -387,3 +426,7 @@ def doctor() -> None:
         typer.echo(f"{mark} {c.name}: {c.detail}{suffix}")
     if any(not c.ok and c.required for c in checks):
         raise typer.Exit(1)
+
+
+if __name__ == "__main__":
+    app()

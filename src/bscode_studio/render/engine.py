@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar
 
+from bscode_studio.render.footage import resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
 
 LOG_TAIL_LINES = 40
@@ -95,6 +97,11 @@ def render_storyboard(
         raise ValueError(f"{len(durations)} durations for {len(sb.beats)} beats")
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
+    if sb.uses_footage:
+        src = resolve_footage_path(out.parent, sb)
+        if src.resolve() != out:
+            shutil.copy2(src, out)
+        return out
     job = {
         "storyboard": sb.model_dump(mode="json"),
         "durations": list(durations),

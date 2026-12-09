@@ -17,7 +17,9 @@ from pydantic import (
 
 from bscode_studio.domain.enums import Platform
 
-Kind = Literal["title_card", "concept_flow", "code_reveal", "array_steps", "cta", "custom"]
+Kind = Literal[
+    "title_card", "concept_flow", "code_reveal", "array_steps", "cta", "custom", "footage"
+]
 
 MIN_BEATS, MAX_BEATS = 4, 8
 MAX_FIRST_BEAT_SECONDS = 3.0
@@ -113,9 +115,27 @@ class CtaParams(BaseModel):
     repo_label: str
 
 
+def _validate_safe_relative(v: str) -> str:
+    win, posix = PureWindowsPath(v), PurePosixPath(v)
+    if not v or win.drive or win.root or posix.is_absolute() or v.startswith(("/", "\\")):
+        raise ValueError("path must be relative")
+    if ".." in win.parts or ".." in posix.parts:
+        raise ValueError("path must not contain '..'")
+    return v
+
+
 class CustomParams(BaseModel):
     description: str
     code: str | None = None
+
+
+class FootageParams(BaseModel):
+    path: str | None = None
+
+    @field_validator("path")
+    @classmethod
+    def _safe_relative(cls, v: str | None) -> str | None:
+        return None if v is None else _validate_safe_relative(v)
 
 
 PARAM_MODELS: dict[str, type[BaseModel]] = {
@@ -125,6 +145,7 @@ PARAM_MODELS: dict[str, type[BaseModel]] = {
     "array_steps": ArrayStepsParams,
     "cta": CtaParams,
     "custom": CustomParams,
+    "footage": FootageParams,
 }
 
 
@@ -174,12 +195,7 @@ class ExampleFile(BaseModel):
     @field_validator("path")
     @classmethod
     def _safe_relative(cls, v: str) -> str:
-        win, posix = PureWindowsPath(v), PurePosixPath(v)
-        if not v or win.drive or win.root or posix.is_absolute() or v.startswith(("/", "\\")):
-            raise ValueError("path must be relative")
-        if ".." in win.parts or ".." in posix.parts:
-            raise ValueError("path must not contain '..'")
-        return v
+        return _validate_safe_relative(v)
 
 
 class ExampleBlock(BaseModel):
@@ -217,26 +233,46 @@ class Storyboard(BaseModel):
     keywords: list[str]
     audio_rights: Literal["original", "library_only", "none"] = "none"
     repo_url: str | None = None
+    footage_path: str | None = None
     beats: list[Beat]
     example: ExampleBlock | None = None
     platform_texts: dict[Platform, PlatformTextDraft]
 
+    @property
+    def uses_footage(self) -> bool:
+        return self.footage_path is not None
+
+    @field_validator("footage_path")
+    @classmethod
+    def _safe_footage_path(cls, v: str | None) -> str | None:
+        return None if v is None else _validate_safe_relative(v)
+
     @model_validator(mode="after")
     def _check(self) -> Storyboard:
-        if not MIN_BEATS <= len(self.beats) <= MAX_BEATS:
-            raise ValueError(f"need {MIN_BEATS}-{MAX_BEATS} beats, got {len(self.beats)}")
-        first, last = self.beats[0], self.beats[-1]
-        if first.kind != "title_card":
-            raise ValueError("first beat must be a title_card")
-        if first.est_seconds > MAX_FIRST_BEAT_SECONDS:
-            raise ValueError(f"first beat est_seconds must be <= {MAX_FIRST_BEAT_SECONDS}")
-        if last.kind != "cta":
-            raise ValueError("last beat must be a cta")
-        words = es_word_count(self)
-        if not MIN_ES_WORDS <= words <= MAX_ES_WORDS:
-            raise ValueError(
-                f"ES narration has {words} words; must be {MIN_ES_WORDS}-{MAX_ES_WORDS}"
-            )
+        if self.footage_path is not None:
+            if not 1 <= len(self.beats) <= MAX_BEATS:
+                raise ValueError(f"need 1-{MAX_BEATS} beats, got {len(self.beats)}")
+            if any(b.kind != "footage" for b in self.beats):
+                raise ValueError("footage storyboard beats must all have kind 'footage'")
+            if es_word_count(self) < 1:
+                raise ValueError("footage narration must contain at least 1 word")
+        else:
+            if any(b.kind == "footage" for b in self.beats):
+                raise ValueError("footage beats require footage_path")
+            if not MIN_BEATS <= len(self.beats) <= MAX_BEATS:
+                raise ValueError(f"need {MIN_BEATS}-{MAX_BEATS} beats, got {len(self.beats)}")
+            first, last = self.beats[0], self.beats[-1]
+            if first.kind != "title_card":
+                raise ValueError("first beat must be a title_card")
+            if first.est_seconds > MAX_FIRST_BEAT_SECONDS:
+                raise ValueError(f"first beat est_seconds must be <= {MAX_FIRST_BEAT_SECONDS}")
+            if last.kind != "cta":
+                raise ValueError("last beat must be a cta")
+            words = es_word_count(self)
+            if not MIN_ES_WORDS <= words <= MAX_ES_WORDS:
+                raise ValueError(
+                    f"ES narration has {words} words; must be {MIN_ES_WORDS}-{MAX_ES_WORDS}"
+                )
         missing = set(Platform) - set(self.platform_texts)
         if missing:
             raise ValueError(f"platform_texts missing: {sorted(p.value for p in missing)}")
@@ -251,5 +287,14 @@ def storyboard_json_schema() -> dict[str, Any]:
     """JSON Schema for ``--json-schema`` (Claude) and Gemini structured output.
 
     ``params`` stays a generic object; per-kind validation happens in Python.
+    Footage fields are omitted so LLM authors only emit Manim storyboards.
     """
-    return Storyboard.model_json_schema()
+    schema = Storyboard.model_json_schema()
+    props = schema.get("properties")
+    if isinstance(props, dict):
+        props.pop("footage_path", None)
+    beat_def = schema.get("$defs", {}).get("Beat", {})
+    kind_prop = beat_def.get("properties", {}).get("kind", {})
+    if isinstance(kind_prop.get("enum"), list):
+        kind_prop["enum"] = [k for k in kind_prop["enum"] if k != "footage"]
+    return schema

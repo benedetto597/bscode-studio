@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -30,6 +31,7 @@ from bscode_studio.pipeline.services import (
     load_storyboard,
     write_json,
 )
+from bscode_studio.render.footage import normalize_footage, resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
 
 log = logging.getLogger(__name__)
@@ -299,12 +301,82 @@ def _author_draft(svc: Services, draft_id: str, idea: Idea, note: str | None) ->
 # --- regenerate --------------------------------------------------------------
 
 
+def _try_storyboard(raw: str | None) -> Storyboard | None:
+    if not raw or raw == "{}":
+        return None
+    try:
+        return load_storyboard(raw)
+    except ValueError:
+        return None
+
+
+def _footage_keep_names(mdir: Path, sb: Storyboard) -> set[str]:
+    keep = {STORYBOARD}
+    if sb.footage_path:
+        keep.add(Path(sb.footage_path).name)
+    if mdir.is_dir():
+        for child in mdir.iterdir():
+            if child.name.startswith("footage_raw"):
+                keep.add(child.name)
+    return keep
+
+
+def _regenerate_footage(svc: Services, draft_id: str, sb: Storyboard) -> None:
+    """Re-render preview for a footage draft without invoking any LLM author."""
+    mdir = svc.media_dir(draft_id)
+    mdir.mkdir(parents=True, exist_ok=True)
+    clear_dir(mdir, keep=_footage_keep_names(mdir, sb))
+    free = shutil.disk_usage(mdir).free
+    if free < svc.settings.min_free_disk_gb * GB:
+        log.warning("low disk (%.1f GB free): preview skipped for %s", free / GB, draft_id)
+        with svc.session_factory() as session:
+            record_event(
+                session, draft_id, "preview_skipped", {"reason": "low_disk", "free_gb": free / GB}
+            )
+            session.commit()
+    else:
+        try:
+            footage = resolve_footage_path(mdir, sb, must_exist=False)
+            if not footage.is_file():
+                raw = next(
+                    (
+                        p
+                        for p in sorted(mdir.iterdir())
+                        if p.name.startswith("footage_raw") and p.is_file()
+                    ),
+                    None,
+                )
+                if raw is None:
+                    raise FileNotFoundError(f"footage missing for draft {draft_id}")
+                normalize_footage(raw, footage, svc.brand)
+            svc.render(
+                sb,
+                [b.est_seconds for b in sb.beats],
+                mdir / PREVIEW,
+                svc.preview_preset,
+                {},
+                svc.brand_dir,
+            )
+        except Exception as exc:
+            log.warning("footage preview failed for draft %s: %s", draft_id, short_error(exc))
+            fail_draft(svc, draft_id, f"preview render failed: {short_error(exc)}")
+            return
+    with svc.session_factory() as session:
+        if claim_draft(session, draft_id, [DraftState.authoring], DraftState.awaiting_voice):
+            record_event(session, draft_id, "regenerated_footage", {})
+            session.commit()
+
+
 def regenerate(svc: Services, draft_id: str, note: str) -> None:
     """Back to ``authoring`` with Edgar's note; only while nothing is scheduled or live."""
+    footage_sb: Storyboard | None = None
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         if draft is None:
             raise KeyError(draft_id)
+        sb = _try_storyboard(draft.storyboard_json)
+        if sb is not None and sb.uses_footage:
+            footage_sb = sb
         pubs = list(session.scalars(select(Publication).where(Publication.draft_id == draft_id)))
         if not can_regenerate(PubStatus(p.status) for p in pubs) or any(
             p.external_id for p in pubs
@@ -344,6 +416,9 @@ def regenerate(svc: Services, draft_id: str, note: str) -> None:
         draft.alignment_json = None
         record_event(session, draft_id, "regenerate", {"note": note[:500]})
         session.commit()
+    if footage_sb is not None:
+        _regenerate_footage(svc, draft_id, footage_sb)
+        return
     clear_dir(svc.media_dir(draft_id))
     _author_draft(svc, draft_id, _idea_for(svc, draft_id), note=note)
 
@@ -377,10 +452,14 @@ __all__ = ["cleanup_media", "load_storyboard", "regenerate", "run_batch"]
 
 def duplicate_draft(svc: Services, draft_id: str) -> str:
     """New ``authoring`` draft for the same idea (the original stays as it is)."""
+    footage_sb: Storyboard | None = None
     with svc.session_factory() as session:
         src = session.get(Draft, draft_id)
         if src is None:
             raise KeyError(draft_id)
+        sb = _try_storyboard(src.storyboard_json)
+        if sb is not None and sb.uses_footage:
+            footage_sb = sb
         ev = session.scalars(
             select(Event).where(Event.draft_id == draft_id, Event.type == "idea").order_by(Event.id)
         ).first()
@@ -389,15 +468,47 @@ def duplicate_draft(svc: Services, draft_id: str) -> str:
             idea_source=src.idea_source,
             content_line=src.content_line,
             state=DraftState.authoring,
+            storyboard_json=src.storyboard_json if footage_sb is not None else "{}",
+            author_used=src.author_used if footage_sb is not None else None,
+            audio_rights=src.audio_rights if footage_sb is not None else None,
+            repo_url=src.repo_url if footage_sb is not None else None,
         )
         session.add(new)
         session.flush()
+        if footage_sb is not None:
+            for row in session.scalars(select(PlatformText).where(PlatformText.draft_id == src.id)):
+                session.add(
+                    PlatformText(
+                        draft_id=new.id,
+                        platform=row.platform,
+                        title_es=row.title_es,
+                        title_en=row.title_en,
+                        body_es=row.body_es,
+                        body_en=row.body_en,
+                        hashtags=list(row.hashtags or []),
+                    )
+                )
         record_event(session, new.id, "idea", dict(ev.payload) if ev else {})
         record_event(session, new.id, "duplicated_from", {"draft_id": draft_id})
         session.commit()
-        return new.id
+        new_id = new.id
+    if footage_sb is not None:
+        src_dir = svc.media_dir(draft_id)
+        dst_dir = svc.media_dir(new_id)
+        dst_dir.mkdir(parents=True, exist_ok=True)
+        for name in _footage_keep_names(src_dir, footage_sb):
+            src_file = src_dir / name
+            if src_file.is_file():
+                shutil.copy2(src_file, dst_dir / name)
+    return new_id
 
 
 def author_existing(svc: Services, draft_id: str, note: str | None) -> None:
     """Author (storyboard + example + preview) a draft that is already in ``authoring``."""
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        sb = _try_storyboard(draft.storyboard_json) if draft is not None else None
+    if sb is not None and sb.uses_footage:
+        _regenerate_footage(svc, draft_id, sb)
+        return
     _author_draft(svc, draft_id, _idea_for(svc, draft_id), note=note or None)

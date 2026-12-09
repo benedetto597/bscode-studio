@@ -33,6 +33,7 @@ from bscode_studio.pipeline.services import (
     write_json,
 )
 from bscode_studio.render.compose import compose_final, grab_frame
+from bscode_studio.render.footage import resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.voice.align import LOW_CONFIDENCE, BeatTiming, align
 from bscode_studio.voice.clean import VoiceInputError, clean_voice, probe
@@ -172,7 +173,9 @@ def _finalize(
     svc: Services, draft_id: str, sb: Storyboard, timings: list[BeatTiming], words: list[Word]
 ) -> None:
     mdir = svc.media_dir(draft_id)
-    sb, codes = resolve_scenes(svc, draft_id, sb)
+    codes: dict[str, str] = {}
+    if not sb.uses_footage:
+        sb, codes = resolve_scenes(svc, draft_id, sb)
     alignment = {
         "words": [asdict(w) for w in words],
         "beats": [
@@ -187,8 +190,11 @@ def _finalize(
     }
     write_json(mdir / ALIGNMENT, alignment)
 
-    durations = [max(t.end - t.start, 0.1) for t in timings]
-    silent = svc.render(sb, durations, mdir / SILENT, svc.final_preset, codes, svc.brand_dir)
+    if sb.uses_footage:
+        silent = resolve_footage_path(mdir, sb)
+    else:
+        durations = [max(t.end - t.start, 0.1) for t in timings]
+        silent = svc.render(sb, durations, mdir / SILENT, svc.final_preset, codes, svc.brand_dir)
 
     ass = mdir / BURN_ASS
     ass.write_text(build_ass(words, svc.brand), encoding="utf-8")
