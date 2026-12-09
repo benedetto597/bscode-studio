@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import pytest
 
-from bscode_studio.config import get_settings
+from bscode_studio.config import Settings, get_settings
 
 
 @pytest.fixture(autouse=True)
 def _isolated_settings(tmp_path, monkeypatch):
-    """Point settings at a temp dir and reset the settings cache around each test."""
+    """Point settings at a temp dir and reset the settings cache around each test.
+
+    The developer's real ``.env`` (e.g. ENABLE_INSTAGRAM=true) must never leak into tests:
+    pydantic-settings reads ``model_config["env_file"]`` on each instantiation.
+    """
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("BSCODE_DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("BSCODE_SECRETS_DIR", str(tmp_path / "secrets"))
     get_settings.cache_clear()
@@ -23,7 +28,6 @@ from datetime import UTC, datetime  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from bscode_studio.authoring.fake import FakeAuthor  # noqa: E402
-from bscode_studio.config import Settings  # noqa: E402
 from bscode_studio.db.session import make_engine, migrate, session_factory  # noqa: E402
 from bscode_studio.domain.enums import Platform, PubStatus  # noqa: E402
 from bscode_studio.ideas.radar import RadarRepo  # noqa: E402
