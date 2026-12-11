@@ -1,6 +1,6 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-12-01 · Branch: `feat/mvp` (local only, no remote yet) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-11 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
@@ -86,7 +86,21 @@ History squashed into one commit on `main` (d4b95fc). The public repo https://gi
 
 The old local branches `archive/pre-squash-main` and `archive/pre-squash-feat-mvp` contain local paths: never push them, and delete them once Edgar confirms.
 
-MVP accepted. Next iteration: see proposal (to be decided by Edgar).
+MVP accepted. Pending list of 2026-12-09 done on 2026-12-11:
+
+- Drafts can be discarded or permanently deleted, from the draft page and from Today's "Con error" group (`pipeline/discard.py`).
+- The TikTok inbox has a clear label. The publisher loop polls `status/fetch` and marks the post published when TikTok reports `PUBLISH_COMPLETE`.
+- The OAuth callbacks rebuild their publishers (`Services.refresh_publishers`), so no restart is needed.
+- `scripts/restart-panel.ps1` kills the process tree and restarts the scheduled task.
+- TikTok Direct Post UX for the audit is behind `TIKTOK_DIRECT_POST` and the `video.publish` scope: creator info, privacy with no default, toggles and consent.
+- "Nueva lyrics" shows radar suggestions that have synced lyrics on LRCLIB (`lyrics/suggest.py`), one tap each.
+
+Next step (Edgar):
+
+1. Enable Direct Post (`video.publish`) in the TikTok developer app and set `TIKTOK_DIRECT_POST=true`.
+2. Reconnect TikTok from the panel.
+3. Record the audit demo. Unaudited apps can only post with SELF_ONLY privacy.
+4. Then submit the app for audit.
 
 ## TikTok inbox publisher
 - Added Login Kit v2 + PKCE S256 OAuth (`tiktok_auth.py`, `/auth/tiktok/start|callback`), atomic `tiktok_token.json` with thread-safe auto-refresh/rotation, and Status/Doctor wiring behind `ENABLE_TIKTOK`.
