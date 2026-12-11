@@ -8,6 +8,7 @@
   <a class="pub-title" href="/drafts/{{ pv.draft_id }}">{{ pv.label }}: {{ pv.title }}</a>
   {% endif %}
   {% if pv.url %}<a class="pub-link" href="{{ pv.url }}" rel="noopener noreferrer" target="_blank">Abrir en {{ pv.label }}</a>{% endif %}
+  {% if pv.inbox %}<p class="hint">Ya se subió a tu bandeja. Ábrelo en la app de TikTok y publícalo; el panel lo marcará como publicado solo cuando TikTok lo confirme.</p>{% endif %}
   {% if pv.error %}<p class="pub-error">{{ pv.error }}</p>{% endif %}
   {% if error %}<p class="flash error" role="alert">{{ error }}</p>{% endif %}
   {% if saved %}<p class="flash ok" role="status">{{ saved }}</p>{% endif %}

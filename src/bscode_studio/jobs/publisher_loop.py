@@ -21,6 +21,7 @@ from bscode_studio.pipeline.approval import (
 )
 from bscode_studio.pipeline.services import Services
 from bscode_studio.publish.base import PublishError
+from bscode_studio.publish.tiktok import PUBLISH_PREFIX as TIKTOK_PREFIX
 
 log = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ def publisher_tick(svc: Services, now: datetime) -> None:
     _recover(svc, now, STUCK_AFTER)
     _run_due_attempts(svc, now)
     _check_scheduled(svc, now)
+    _check_tiktok_inbox(svc, now)
 
 
 def _run_due_attempts(svc: Services, now: datetime) -> None:
@@ -145,3 +147,40 @@ def _check_scheduled(svc: Services, now: datetime) -> None:
             _defer(svc, pub, now)  # no-op unless still scheduled
         except Exception:
             log.exception("publisher tick: applying check for %s failed", pub.id)
+
+
+def _check_tiktok_inbox(svc: Services, now: datetime) -> None:
+    """Videos sent to the TikTok inbox stay ``manual`` until the creator posts them; poll
+    ``status/fetch`` (spaced like scheduled checks) and record the post once it is live."""
+    publisher = svc.publishers.get(Platform.tiktok)
+    if publisher is None or publisher.mode != "api":
+        return
+    with svc.session_factory() as session:
+        rows = list(
+            session.scalars(
+                select(Publication).where(
+                    Publication.platform == Platform.tiktok,
+                    Publication.status == PubStatus.manual,
+                    Publication.external_id.like(f"{TIKTOK_PREFIX}%"),
+                    or_(Publication.next_attempt_at.is_(None), Publication.next_attempt_at <= now),
+                )
+            )
+        )
+    for pub in rows:
+        assert pub.external_id is not None
+        try:
+            result = publisher.check(pub.external_id)
+        except Exception as exc:
+            log.warning("tiktok inbox check for %s failed: %s", pub.id, type(exc).__name__)
+            result = None
+        if result is not None and PubStatus(result.status) is PubStatus.published:
+            try:
+                apply_result(svc, pub.id, result, now)
+            except Exception:
+                log.exception("publisher tick: applying tiktok check for %s failed", pub.id)
+            continue
+        with svc.session_factory() as session:
+            row = session.get(Publication, pub.id)
+            if row is not None and PubStatus(row.status) is PubStatus.manual:
+                row.next_attempt_at = now + _delay(row, now)
+                session.commit()

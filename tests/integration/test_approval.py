@@ -21,6 +21,7 @@ from bscode_studio.pipeline.approval import (
 )
 from bscode_studio.pipeline.batch import run_batch
 from bscode_studio.publish.base import PublishError, PublishResult
+from bscode_studio.publish.manual import ManualPublisher
 
 WHEN = NOW + timedelta(hours=6)
 
@@ -395,3 +396,84 @@ def test_late_approve_of_decided_youtube_slot_is_idempotent(ready):
     svc.clock = lambda: WHEN - timedelta(minutes=5)  # slot now inside the 15 min lead
     again = approve(svc, draft_id, Platform.youtube, WHEN)
     assert again.id == first.id
+
+
+# --- TikTok inbox (status/fetch) -------------------------------------------------------
+
+
+class FakeTikTokInbox:
+    platform = Platform.tiktok
+    mode = "api"
+    native_schedule = False
+
+    def __init__(self):
+        self.checks: list[str] = []
+        self.check_result = PublishResult(PubStatus.manual, "ttp:p1")
+
+    def can_resume(self, external_id):
+        return external_id.startswith("ttp:")
+
+    def submit(self, ctx):  # pragma: no cover - not used here
+        raise AssertionError("inbox items are never resubmitted")
+
+    def check(self, external_id):
+        self.checks.append(external_id)
+        if isinstance(self.check_result, Exception):
+            raise self.check_result
+        return self.check_result
+
+
+def _inbox_pub(svc, draft_id, external_id="ttp:p1"):
+    with svc.session_factory() as s:
+        s.add(
+            Publication(
+                draft_id=draft_id,
+                platform=Platform.tiktok,
+                status=PubStatus.manual,
+                adapter="api",
+                scheduled_at=NOW,
+                external_id=external_id,
+            )
+        )
+        s.commit()
+
+
+def test_tick_marks_tiktok_inbox_item_published_when_creator_posts(ready):
+    svc, draft_id = ready
+    tt = FakeTikTokInbox()
+    svc.publishers[Platform.tiktok] = tt
+    _inbox_pub(svc, draft_id)
+    publisher_tick(svc, NOW)
+    assert tt.checks == ["ttp:p1"]
+    assert _pub(svc, draft_id, Platform.tiktok).status == PubStatus.manual
+    publisher_tick(svc, NOW + timedelta(minutes=5))  # spaced: no second call yet
+    assert tt.checks == ["ttp:p1"]
+    tt.check_result = PublishResult(PubStatus.published, "7400000000000000001")
+    publisher_tick(svc, NOW + timedelta(minutes=11))
+    pub = _pub(svc, draft_id, Platform.tiktok)
+    assert pub.status == PubStatus.published
+    assert pub.external_id == "7400000000000000001"
+    assert pub.published_at == NOW + timedelta(minutes=11)
+
+
+def test_tick_ignores_manual_items_without_inbox_id_or_without_api(ready):
+    svc, draft_id = ready
+    _inbox_pub(svc, draft_id, external_id=None)
+    tt = FakeTikTokInbox()
+    svc.publishers[Platform.tiktok] = tt
+    publisher_tick(svc, NOW)
+    assert tt.checks == []
+    svc.publishers[Platform.tiktok] = ManualPublisher(Platform.tiktok)
+    publisher_tick(svc, NOW)  # manual mode: never calls TikTok
+
+
+def test_tiktok_inbox_check_error_keeps_item_manual(ready):
+    svc, draft_id = ready
+    tt = FakeTikTokInbox()
+    tt.check_result = PublishError("boom", retryable=True)
+    svc.publishers[Platform.tiktok] = tt
+    _inbox_pub(svc, draft_id)
+    publisher_tick(svc, NOW)
+    pub = _pub(svc, draft_id, Platform.tiktok)
+    assert pub.status == PubStatus.manual
+    assert pub.next_attempt_at == NOW + timedelta(minutes=10)

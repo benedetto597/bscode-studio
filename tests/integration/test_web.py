@@ -745,7 +745,7 @@ def test_discard_ready_draft_with_undecided_and_rejected_platforms(env):
     with svc.session_factory() as s:
         assert s.get(Draft, draft_id).state == DraftState.rejected
     assert {p.status for p in _pubs(svc, draft_id)} == {PubStatus.rejected}
-    assert f"/drafts/{draft_id}\"" not in client.get("/").text
+    assert f'/drafts/{draft_id}"' not in client.get("/").text
 
 
 def test_discard_failed_draft_and_today_quick_actions(env):
@@ -811,3 +811,21 @@ def test_delete_refused_while_a_job_runs(env):
         s.commit()
     r = client.post(f"/drafts/{draft_id}/delete", data={"confirm": "eliminar"})
     assert r.status_code == 409
+
+
+def test_tiktok_inbox_item_shows_clear_label_not_overdue(env):
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    _add_pub(
+        svc,
+        draft_id,
+        Platform.tiktok,
+        PubStatus.manual,
+        adapter="api",
+        external_id="ttp:p1",
+        scheduled_at=CLOCK - timedelta(hours=2),
+    )
+    page = client.get("/publications").text + client.get(f"/drafts/{draft_id}").text
+    assert "En tu bandeja de TikTok: ábrelo y publícalo" in page
+    assert "Publicar a mano" not in page
+    assert 'class="chip overdue"' not in page

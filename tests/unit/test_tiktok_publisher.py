@@ -108,11 +108,11 @@ def _ok_init():
     )
 
 
-def _status_resp(status: str, fail_reason: str = ""):
+def _status_resp(status: str, fail_reason: str = "", **extra):
     return httpx.Response(
         200,
         json={
-            "data": {"status": status, "fail_reason": fail_reason},
+            "data": {"status": status, "fail_reason": fail_reason, **extra},
             "error": {"code": "ok", "message": "", "log_id": "log2"},
         },
     )
@@ -313,6 +313,17 @@ def test_check_publish_complete_maps_to_published():
     res = pub.check(f"ttp:{PUBLISH_ID}")
     assert res.status is PubStatus.published
     assert res.external_id == PUBLISH_ID
+
+
+@respx.mock
+def test_check_publish_complete_keeps_the_live_post_id():
+    respx.post(STATUS_URL).mock(
+        return_value=_status_resp("PUBLISH_COMPLETE", publicaly_available_post_id=[7400001])
+    )
+    pub, _ = _make_pub()
+    res = pub.check(f"ttp:{PUBLISH_ID}")
+    assert res.status is PubStatus.published
+    assert res.external_id == "7400001"
 
 
 @respx.mock

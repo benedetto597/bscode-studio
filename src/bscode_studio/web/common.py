@@ -291,6 +291,18 @@ class PubView:
     has_final: bool
     caption: str
     overdue: bool = False
+    inbox: bool = False  # sent to the TikTok inbox: the creator posts it from the app
+
+
+TIKTOK_INBOX_LABEL = "En tu bandeja de TikTok: ábrelo y publícalo"
+
+
+def in_tiktok_inbox(pub: Publication) -> bool:
+    return (
+        Platform(pub.platform) is Platform.tiktok
+        and PubStatus(pub.status) is PubStatus.manual
+        and (pub.external_id or "").startswith("ttp:")
+    )
 
 
 def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) -> PubView:
@@ -300,7 +312,8 @@ def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) ->
     sb = storyboard_of(draft)
     row = session.get(PlatformText, (draft.id, platform))
     when = pub.published_at if status is PubStatus.published else pub.scheduled_at
-    reschedulable = status in (PubStatus.pending, PubStatus.manual) or (
+    inbox = in_tiktok_inbox(pub)
+    reschedulable = (not inbox and status in (PubStatus.pending, PubStatus.manual)) or (
         status in (PubStatus.scheduled, PubStatus.failed) and not pub.external_id
     )
     return PubView(
@@ -309,7 +322,7 @@ def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) ->
         platform=platform,
         label=PLATFORM_LABELS[platform],
         status=status,
-        status_label=PUB_LABELS[status],
+        status_label=TIKTOK_INBOX_LABEL if inbox else PUB_LABELS[status],
         title=draft_title(session, draft, sb),
         when=fmt_local(when, tz),
         when_input=input_local(pub.scheduled_at, tz) if pub.scheduled_at else "",
@@ -323,7 +336,9 @@ def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) ->
         caption=final_text(svc, draft, platform, texts_of(row)).plain
         if status is PubStatus.manual
         else "",
+        inbox=inbox,
         overdue=status is PubStatus.manual
+        and not inbox
         and pub.scheduled_at is not None
         and pub.scheduled_at <= svc.clock(),
     )

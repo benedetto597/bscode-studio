@@ -31,7 +31,7 @@ MAX_CHUNK_SIZE = 64 * MB
 MAX_FINAL_CHUNK_SIZE = 128 * MB
 
 DEFAULT_TIMEOUT = 60.0
-INBOX_WARNING = "Abre TikTok: el video está en tus borradores/bandeja para publicarlo"
+INBOX_WARNING = "En tu bandeja de TikTok: ábrelo y publícalo"
 AUTH_MESSAGE = "Reconecta TikTok en el panel (token inválido o caducado)"
 
 _PROCESSING_STATUSES = frozenset(
@@ -310,7 +310,10 @@ class TikTokInboxPublisher:
                 warnings=[INBOX_WARNING],
             )
         if status == "PUBLISH_COMPLETE":
-            return PublishResult(status=PubStatus.published, external_id=raw_publish_id)
+            # TikTok spells it "publicaly"; the id is the live post (no username, so no URL)
+            post_ids = data.get("publicaly_available_post_id") or []
+            post_id = str(post_ids[0]) if isinstance(post_ids, list) and post_ids else ""
+            return PublishResult(status=PubStatus.published, external_id=post_id or raw_publish_id)
         if status == "FAILED":
             reason = str(data.get("fail_reason") or "").strip()
             msg = f"TikTok rechazó el vídeo: {reason}" if reason else "TikTok rechazó el vídeo"

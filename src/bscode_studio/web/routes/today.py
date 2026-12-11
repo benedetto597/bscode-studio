@@ -22,6 +22,7 @@ from bscode_studio.web.common import (
     draft_title,
     duration_of,
     flash,
+    in_tiktok_inbox,
     media_names,
     pubs_of,
     queue_of,
@@ -104,12 +105,14 @@ def today(request: Request):
             secs = duration_of(d, sb)
             note = ""
             if key == "scheduled":
-                manual = sum(PubStatus(p.status) is PubStatus.manual for p in pubs)
+                inbox = sum(in_tiktok_inbox(p) for p in pubs)
+                manual = sum(PubStatus(p.status) is PubStatus.manual for p in pubs) - inbox
                 failed = sum(PubStatus(p.status) is PubStatus.failed for p in pubs)
                 note = ", ".join(
                     x
                     for x in (
                         f"{manual} a mano" if manual else "",
+                        "en tu bandeja de TikTok" if inbox else "",
                         f"{failed} con error" if failed else "",
                     )
                     if x
