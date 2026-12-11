@@ -192,7 +192,13 @@ def _tiktok_publisher(settings: Settings) -> Publisher:
             "(reconecta en el panel); se usa el paquete manual"
         )
     else:
-        return TikTokInboxPublisher(_tiktok_token_provider(settings))
+        direct = settings.tiktok_direct_post and "video.publish" in token.scope.split(",")
+        if settings.tiktok_direct_post and not direct:
+            log.warning(
+                "TikTok: TIKTOK_DIRECT_POST=true pero el token no tiene video.publish "
+                "(reconecta TikTok); se usa la bandeja"
+            )
+        return TikTokInboxPublisher(_tiktok_token_provider(settings), direct=direct)
     return ManualPublisher(Platform.tiktok)
 
 

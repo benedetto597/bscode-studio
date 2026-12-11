@@ -1,0 +1,41 @@
+{# TikTok Direct Post settings (TikTok UX guidelines for the Content Posting API audit). #}
+<fieldset class="tt-post" data-tt>
+  <legend>Publicar en TikTok</legend>
+  {% if tt.creator %}
+  <div class="tt-creator">
+    {% if tt.creator.avatar_url %}<img class="tt-avatar" src="{{ tt.creator.avatar_url }}" alt="" width="40" height="40" referrerpolicy="no-referrer">{% endif %}
+    <span>Se publicará en <strong>{{ tt.creator.nickname or tt.creator.username }}</strong>{% if tt.creator.username %} <span class="meta">@{{ tt.creator.username }}</span>{% endif %}</span>
+  </div>
+  {% endif %}
+  {% if tt.error %}<p class="flash error" role="alert">{{ tt.error }}</p>{% endif %}
+
+  {% if tt.privacy %}
+  <label>¿Quién puede ver este video?
+    <select name="tt_privacy" required>
+      <option value="" selected disabled>Elige una opción</option>
+      {% for value, label in tt.privacy %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+
+  <p class="tt-sub">Permitir que otros usuarios:</p>
+  <div class="tt-toggles">
+    <label class="tt-check"><input type="checkbox" name="tt_comment" {{ 'disabled' if tt.creator.comment_disabled }}> Comenten</label>
+    <label class="tt-check"><input type="checkbox" name="tt_duet" {{ 'disabled' if tt.creator.duet_disabled }}> Hagan dúo</label>
+    <label class="tt-check"><input type="checkbox" name="tt_stitch" {{ 'disabled' if tt.creator.stitch_disabled }}> Hagan stitch</label>
+  </div>
+  {% if tt.creator.comment_disabled or tt.creator.duet_disabled or tt.creator.stitch_disabled %}
+  <p class="hint">Las opciones en gris están desactivadas en la configuración de tu cuenta de TikTok.</p>
+  {% endif %}
+
+  <label class="tt-check"><input type="checkbox" name="tt_disclose" data-tt-disclose> Revelar contenido comercial</label>
+  <p class="hint">Actívalo si este video promociona una marca, un producto o un servicio.</p>
+  <div class="tt-brand" data-tt-brand hidden>
+    <label class="tt-check"><input type="checkbox" name="tt_brand_organic" data-tt-organic> Tu marca <small>(promocionas tu propio negocio; se etiquetará «Contenido promocional»)</small></label>
+    <label class="tt-check"><input type="checkbox" name="tt_brand_content" data-tt-branded> Contenido de marca <small>(colaboración pagada con un tercero; se etiquetará «Colaboración pagada»)</small></label>
+    <p class="hint" data-tt-brand-need hidden>Indica si es tu marca, contenido de marca o ambos.</p>
+  </div>
+
+  <p class="tt-consent" data-tt-consent>Al publicar, aceptas la <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer">Confirmación de uso de música</a> de TikTok.</p>
+  <p class="tt-consent" data-tt-consent-branded hidden>Al publicar, aceptas la <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener noreferrer">Política de contenido de marca</a> y la <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener noreferrer">Confirmación de uso de música</a> de TikTok.</p>
+  {% endif %}
+</fieldset>

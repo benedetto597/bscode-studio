@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Literal, Protocol
+from typing import Any, Literal, Protocol
 
 from bscode_studio.domain.enums import Platform, PubStatus
 from bscode_studio.metadata.build import YouTubeMeta
@@ -55,6 +55,8 @@ class PublishContext:
     synthetic: bool
     checkpoint: Callable[[str], None] | None = None
     resume_id: str | None = None
+    # TikTok Direct Post choices made in the panel (privacy, interactions, disclosure)
+    tiktok: dict[str, Any] | None = None
 
 
 @dataclass

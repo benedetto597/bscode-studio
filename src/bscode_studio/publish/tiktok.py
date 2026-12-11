@@ -1,15 +1,20 @@
-"""TikTok Content Posting API v2 inbox-upload publisher (drafts/inbox only).
+"""TikTok Content Posting API v2 publisher: inbox upload or Direct Post.
 
-Unaudited TikTok apps can only upload videos to the creator's inbox/drafts.
-Flow: ``POST /v2/post/publish/inbox/video/init/`` -> checkpoint ``ttp:<publish_id>``
--> chunked ``PUT <upload_url>`` -> poll ``POST /v2/post/publish/status/fetch/``.
-Once ``publish_id`` is checkpointed, resuming only polls status and never re-inits.
+Inbox (default, works for unaudited apps): ``POST /v2/post/publish/inbox/video/init/``.
+Direct Post (``TIKTOK_DIRECT_POST=true``, scope ``video.publish``):
+``POST /v2/post/publish/video/init/`` with the ``post_info`` the creator chose in the panel
+(privacy from ``creator_info/query``, interactions, commercial disclosure). Unaudited apps can
+only direct-post as ``SELF_ONLY``.
+Both: checkpoint ``ttp:<publish_id>`` -> chunked ``PUT <upload_url>`` -> poll
+``POST /v2/post/publish/status/fetch/``. Once ``publish_id`` is checkpointed, resuming only
+polls status and never re-inits.
 """
 
 from __future__ import annotations
 
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
@@ -22,6 +27,15 @@ from bscode_studio.publish.youtube_auth import AuthMissing
 
 API_HOST = "https://open.tiktokapis.com"
 INIT_URL = f"{API_HOST}/v2/post/publish/inbox/video/init/"
+DIRECT_INIT_URL = f"{API_HOST}/v2/post/publish/video/init/"
+CREATOR_INFO_URL = f"{API_HOST}/v2/post/publish/creator_info/query/"
+TITLE_LIMIT = 2200
+PRIVACY_LABELS = {
+    "PUBLIC_TO_EVERYONE": "Todos",
+    "MUTUAL_FOLLOW_FRIENDS": "Amigos (seguidores mutuos)",
+    "FOLLOWER_OF_CREATOR": "Seguidores",
+    "SELF_ONLY": "Solo yo",
+}
 STATUS_URL = f"{API_HOST}/v2/post/publish/status/fetch/"
 PUBLISH_PREFIX = "ttp:"
 
@@ -59,6 +73,89 @@ _ERROR_MESSAGES: dict[str, str] = {
     "rate_limit_exceeded": "TikTok limitó temporalmente las peticiones (rate limit)",
     "internal_error": "Error interno de TikTok; se reintentará",
 }
+
+
+@dataclass(frozen=True)
+class CreatorInfo:
+    """``creator_info/query``: who will post and what TikTok allows right now."""
+
+    username: str
+    nickname: str
+    avatar_url: str
+    privacy_options: list[str] = field(default_factory=list)
+    comment_disabled: bool = False
+    duet_disabled: bool = False
+    stitch_disabled: bool = False
+    max_duration_sec: int | None = None
+
+    @classmethod
+    def from_api(cls, data: dict) -> CreatorInfo:
+        options = data.get("privacy_level_options") or []
+        max_sec = data.get("max_video_post_duration_sec")
+        return cls(
+            username=str(data.get("creator_username") or ""),
+            nickname=str(data.get("creator_nickname") or ""),
+            avatar_url=str(data.get("creator_avatar_url") or ""),
+            privacy_options=[str(o) for o in options if isinstance(o, str)],
+            comment_disabled=bool(data.get("comment_disabled")),
+            duet_disabled=bool(data.get("duet_disabled")),
+            stitch_disabled=bool(data.get("stitch_disabled")),
+            max_duration_sec=int(max_sec) if isinstance(max_sec, int | float) else None,
+        )
+
+
+@dataclass(frozen=True)
+class PostSettings:
+    """What the creator picked in the panel. Nothing is preselected (TikTok UX guidelines)."""
+
+    privacy_level: str
+    allow_comment: bool = False
+    allow_duet: bool = False
+    allow_stitch: bool = False
+    brand_organic: bool = False  # "Tu marca": promotes the creator's own business
+    brand_content: bool = False  # "Contenido de marca": paid partnership
+
+    def validate(self, info: CreatorInfo) -> list[str]:
+        errors: list[str] = []
+        if not self.privacy_level:
+            errors.append("Elige quién puede ver el video.")
+        elif self.privacy_level not in info.privacy_options:
+            errors.append("Esa privacidad no está disponible para tu cuenta de TikTok.")
+        if self.brand_content and self.privacy_level == "SELF_ONLY":
+            errors.append("El contenido de marca no puede ser privado («Solo yo»).")
+        return errors
+
+    def to_dict(self) -> dict:
+        return {
+            "privacy_level": self.privacy_level,
+            "allow_comment": self.allow_comment,
+            "allow_duet": self.allow_duet,
+            "allow_stitch": self.allow_stitch,
+            "brand_organic": self.brand_organic,
+            "brand_content": self.brand_content,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict) -> PostSettings:
+        return cls(
+            privacy_level=str(raw.get("privacy_level") or ""),
+            allow_comment=bool(raw.get("allow_comment")),
+            allow_duet=bool(raw.get("allow_duet")),
+            allow_stitch=bool(raw.get("allow_stitch")),
+            brand_organic=bool(raw.get("brand_organic")),
+            brand_content=bool(raw.get("brand_content")),
+        )
+
+    def post_info(self, title: str) -> dict:
+        return {
+            "title": title[:TITLE_LIMIT],
+            "privacy_level": self.privacy_level,
+            "disable_comment": not self.allow_comment,
+            "disable_duet": not self.allow_duet,
+            "disable_stitch": not self.allow_stitch,
+            "brand_organic_toggle": self.brand_organic,
+            "brand_content_toggle": self.brand_content,
+        }
 
 
 class TikTokAuthError(PublishError):
@@ -125,7 +222,9 @@ class TikTokInboxPublisher:
         max_chunk_size: int = MAX_CHUNK_SIZE,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
+        direct: bool = False,
     ) -> None:
+        self.direct = direct
         self._token_provider = token_provider
         self._http = http
         self._timeout = timeout
@@ -159,6 +258,14 @@ class TikTokInboxPublisher:
             if self._http is None:
                 http.close()
 
+    def creator_info(self) -> CreatorInfo:
+        http = self._http or httpx.Client(timeout=self._timeout)
+        try:
+            return CreatorInfo.from_api(self._api_post(http, CREATOR_INFO_URL, {}))
+        finally:
+            if self._http is None:
+                http.close()
+
     def _submit(self, http: httpx.Client, ctx: PublishContext) -> PublishResult:
         resume = ctx.resume_id or ""
         if resume.startswith(PUBLISH_PREFIX):
@@ -167,18 +274,25 @@ class TikTokInboxPublisher:
 
         video_size = ctx.video.stat().st_size
         chunk_size, ranges = plan_chunks(video_size, max_chunk_size=self._max_chunk_size)
-        data = self._api_post(
-            http,
-            INIT_URL,
-            {
-                "source_info": {
-                    "source": "FILE_UPLOAD",
-                    "video_size": video_size,
-                    "chunk_size": chunk_size,
-                    "total_chunk_count": len(ranges),
-                }
-            },
-        )
+        payload: dict = {
+            "source_info": {
+                "source": "FILE_UPLOAD",
+                "video_size": video_size,
+                "chunk_size": chunk_size,
+                "total_chunk_count": len(ranges),
+            }
+        }
+        url = INIT_URL
+        if self.direct:
+            if not ctx.tiktok:
+                raise PublishError(
+                    "Faltan los ajustes de TikTok (privacidad); apruébalo de nuevo en el panel",
+                    retryable=False,
+                )
+            post = PostSettings.from_dict(ctx.tiktok)
+            payload["post_info"] = post.post_info(ctx.caption_text or "")
+            url = DIRECT_INIT_URL
+        data = self._api_post(http, url, payload)
         publish_id = str(data.get("publish_id") or "")
         upload_url = str(data.get("upload_url") or "")
         if not publish_id or not upload_url:

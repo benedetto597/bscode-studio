@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from dataclasses import dataclass
 from functools import partial
@@ -29,6 +30,7 @@ from bscode_studio.storyboard.schema import PlatformTextDraft
 from bscode_studio.voice.align import LOW_CONFIDENCE, BeatTiming, nudge
 from bscode_studio.voice.clean import MAX_BYTES, MAX_SECONDS, MIN_SECONDS, VoiceInputError, probe
 from bscode_studio.voice.transcribe import Word
+from bscode_studio.web import tiktok_view
 from bscode_studio.web.common import (
     DRAFT_STATE_LABELS,
     PAST_GRACE_SECONDS,
@@ -38,6 +40,7 @@ from bscode_studio.web.common import (
     alignment_of,
     default_slot,
     draft_title,
+    duration_of,
     final_text,
     fixed_lengths,
     flash,
@@ -60,6 +63,7 @@ from bscode_studio.web.common import (
 from bscode_studio.web.routes.status import job_response
 
 router = APIRouter()
+log = logging.getLogger(__name__)
 
 MEDIA_WHITELIST = frozenset(
     {FINAL, PREVIEW, THUMB, VOICE_CLEAN} | {n for pair in CAPTIONS.values() for n in pair}
@@ -98,6 +102,7 @@ class PlatformView:
     slot: str
     can_approve: bool
     can_reject: bool
+    tiktok: tiktok_view.TikTokForm | None = None
 
 
 def _load(request: Request, draft_id: str) -> Draft:
@@ -134,6 +139,19 @@ def _platform_view(
     ready = DraftState(draft.state) is DraftState.ready_for_review
     status = PubStatus(pub.status) if pub else None
     enabled = platform in svc.publishers
+    can_approve = (
+        enabled
+        and ready
+        and (status is None or (status is PubStatus.rejected and not pub.external_id))
+    )
+    tiktok = None
+    if (
+        platform is Platform.tiktok
+        and can_approve
+        and tiktok_view.direct_publisher(svc) is not None
+        and approval.publisher_for(svc, draft, platform).mode == "api"
+    ):
+        tiktok = tiktok_view.form_for(svc, duration_of(draft, storyboard_of(draft)))
     return PlatformView(
         platform=platform,
         label=PLATFORM_LABELS[platform],
@@ -151,9 +169,8 @@ def _platform_view(
             else default_slot(svc, platform, svc.clock()),
             tz_of(svc),
         ),
-        can_approve=enabled
-        and ready
-        and (status is None or (status is PubStatus.rejected and not pub.external_id)),
+        can_approve=can_approve,
+        tiktok=tiktok,
         can_reject=ready
         and (status is None or (status is PubStatus.pending and not pub.external_id)),
     )
@@ -534,10 +551,30 @@ def _platform_partial(request: Request, draft_id: str, platform: Platform, **ext
 
 
 @router.post("/drafts/{draft_id}/platforms/{platform}/approve")
-def approve_platform(
-    request: Request, draft_id: str, platform: Platform, scheduled_at: str = Form(...)
-):
+async def approve_platform(request: Request, draft_id: str, platform: Platform):
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    return await run_in_threadpool(_approve_platform, request, draft_id, platform, form)
+
+
+def _tiktok_choice(request: Request, form: dict[str, str]):
+    """Direct Post choices validated against a fresh creator_info; (dict|None, error|None)."""
     svc = svc_of(request)
+    if tiktok_view.direct_publisher(svc) is None:
+        return None, None
+    settings, errors = tiktok_view.parse_settings(form)
+    try:
+        info = tiktok_view.creator_info(svc, fresh=True)
+    except Exception as exc:
+        log.warning("tiktok creator_info failed: %s", type(exc).__name__)
+        return None, "No se pudo consultar tu cuenta de TikTok; inténtalo de nuevo."
+    settings, more = tiktok_view.check_against_creator(settings, info)
+    errors += more
+    return settings.to_dict(), (" ".join(errors) or None)
+
+
+def _approve_platform(request: Request, draft_id: str, platform: Platform, form: dict[str, str]):
+    svc = svc_of(request)
+    scheduled_at = form.get("scheduled_at", "")
     try:
         when = parse_local(scheduled_at, tz_of(svc))
     except ValueError:
@@ -559,12 +596,19 @@ def approve_platform(
             return render(request, "partials/pub_row.html", pv=view, show_title=False)
     if platform is Platform.youtube and youtube_too_close(when, svc.clock()):
         return flash(request, TOO_CLOSE_ES, 422)
+    tiktok = None
+    if platform is Platform.tiktok:
+        tiktok, error = _tiktok_choice(request, form)
+        if error:
+            return flash(request, error, 422)
     job_id = io_queue_of(request).submit(
-        "approve", draft_id, lambda: approval.approve(svc, draft_id, platform, when)
+        "approve",
+        draft_id,
+        lambda: approval.approve(svc, draft_id, platform, when, tiktok=tiktok),
     )
     request.app.state.job_meta[job_id] = {
         "url": f"/drafts/{draft_id}/platforms/{platform.value}/approve",
-        "vals": {"scheduled_at": scheduled_at},
+        "vals": {k: v for k, v in form.items() if k == "scheduled_at" or k.startswith("tt_")},
     }
     return job_response(request, job_id, 202)
 

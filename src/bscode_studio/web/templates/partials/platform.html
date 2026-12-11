@@ -15,14 +15,15 @@
       <label>Fecha y hora de publicación <small>hora de Honduras</small>
         <input type="datetime-local" name="scheduled_at" value="{{ p.slot }}" required>
       </label>
+      {% if p.tiktok %}{% with tt = p.tiktok %}{% include "partials/tiktok_post.html" %}{% endwith %}{% endif %}
       <div class="row">
-        <button class="btn btn-ok" type="submit">Aprobar {{ p.label }}</button>
+        <button class="btn btn-ok" type="submit" {{ 'disabled data-tt-locked=1' if p.tiktok and p.tiktok.error }}>{% if p.tiktok %}Publicar en TikTok{% else %}Aprobar {{ p.label }}{% endif %}</button>
         {% if p.can_reject %}
         <button type="button" class="btn btn-quiet" hx-post="/drafts/{{ draft_id }}/platforms/{{ pk }}/reject"
                 hx-target="#pf-{{ pk }}" hx-swap="outerHTML">Rechazar</button>
         {% endif %}
       </div>
-      <p class="hint">{% if p.adapter == 'api' %}Se sube ahora con la fecha de publicación programada.{% else %}Te queda un paquete listo para publicarlo a mano.{% endif %}</p>
+      <p class="hint">{% if p.tiktok %}Se publica en tu perfil a la hora elegida; TikTok puede tardar unos minutos en procesarlo y mostrarlo.{% elif p.adapter == 'api' %}Se sube ahora con la fecha de publicación programada.{% else %}Te queda un paquete listo para publicarlo a mano.{% endif %}</p>
     </form>
     {% elif not p.pub and p.enabled %}
     <p class="muted">Podrás aprobar cuando el video final con tu voz esté listo.</p>

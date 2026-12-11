@@ -10,10 +10,12 @@ Rules enforced here:
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from collections import Counter
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import case, or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -37,6 +39,7 @@ from bscode_studio.pipeline.services import (
     Services,
     claim_draft,
     load_storyboard,
+    write_json,
 )
 from bscode_studio.publish.base import (
     TOO_CLOSE,
@@ -101,10 +104,31 @@ def _publication(session: Session, draft_id: str, platform: Platform) -> Publica
     ).first()
 
 
+TIKTOK_POST = "tiktok_post.json"  # Direct Post choices (privacy, interactions, disclosure)
+
+
+def _read_tiktok_post(mdir: Path) -> dict | None:
+    path = mdir / TIKTOK_POST
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log.warning("unreadable %s", path)
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
 def approve(
-    svc: Services, draft_id: str, platform: Platform, scheduled_at: datetime
+    svc: Services,
+    draft_id: str,
+    platform: Platform,
+    scheduled_at: datetime,
+    tiktok: dict | None = None,
 ) -> Publication:
-    """Approve one platform. Idempotent: a second call returns the same publication."""
+    """Approve one platform. Idempotent: a second call returns the same publication.
+    ``tiktok`` holds the Direct Post choices made in the panel; they are stored next to the
+    media and read again when the publisher loop submits."""
     if scheduled_at.tzinfo is None or scheduled_at.utcoffset() is None:
         raise ValueError("scheduled_at must be timezone-aware")
     if platform not in svc.publishers:
@@ -123,6 +147,8 @@ def approve(
             raise InvalidTransition(
                 f"draft is {DraftState(draft.state).value}, not ready_for_review"
             )
+        if platform is Platform.tiktok and tiktok is not None:
+            write_json(svc.media_dir(draft_id) / TIKTOK_POST, tiktok)
         if existing is not None:  # R21: changed his mind; reopen unless it ever uploaded
             if existing.external_id:
                 raise InvalidTransition(f"{platform.value} already uploaded; cannot reopen")
@@ -425,6 +451,7 @@ def _build_ctx(svc: Services, session: Session, draft: Draft, pub: Publication) 
         else build_caption(platform, texts, repo, handle, draft.synthetic_voice),
         scheduled_at=pub.scheduled_at,
         synthetic=draft.synthetic_voice,
+        tiktok=_read_tiktok_post(mdir) if platform is Platform.tiktok else None,
     )
 
 

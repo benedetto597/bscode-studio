@@ -829,3 +829,108 @@ def test_tiktok_inbox_item_shows_clear_label_not_overdue(env):
     assert "En tu bandeja de TikTok: ábrelo y publícalo" in page
     assert "Publicar a mano" not in page
     assert 'class="chip overdue"' not in page
+
+
+# --- TikTok Direct Post form ------------------------------------------------------------
+
+
+class FakeDirectTikTok:
+    platform = Platform.tiktok
+    mode = "api"
+    native_schedule = False
+    direct = True
+
+    def __init__(self, options=("PUBLIC_TO_EVERYONE", "SELF_ONLY"), comment_disabled=True):
+        from bscode_studio.publish.tiktok import CreatorInfo
+
+        self.info = CreatorInfo(
+            username="bscodedev",
+            nickname="BSCode",
+            avatar_url="https://p16.example/a.jpg",
+            privacy_options=list(options),
+            comment_disabled=comment_disabled,
+            max_duration_sec=600,
+        )
+
+    def creator_info(self):
+        return self.info
+
+    def can_resume(self, external_id):
+        return False
+
+    def submit(self, ctx):  # pragma: no cover - loop-scheduled, not called on approve
+        raise AssertionError
+
+    def check(self, external_id):  # pragma: no cover
+        raise AssertionError
+
+
+@pytest.fixture
+def direct_env(env):
+    from bscode_studio.web import tiktok_view
+
+    svc, draft_id, client, io_queue = env
+    tiktok_view.clear_cache()
+    svc.publishers[Platform.tiktok] = FakeDirectTikTok()
+    _make_ready(svc, draft_id)
+    yield svc, draft_id, client, io_queue
+    tiktok_view.clear_cache()
+
+
+def test_tiktok_direct_form_shows_creator_privacy_without_default_and_consent(direct_env):
+    svc, draft_id, client, _ = direct_env
+    page = client.get(f"/drafts/{draft_id}").text
+    assert "Se publicará en <strong>BSCode</strong>" in page and "@bscodedev" in page
+    assert '<option value="" selected disabled>Elige una opción</option>' in page
+    assert '<option value="PUBLIC_TO_EVERYONE">Todos</option>' in page
+    assert '<option value="SELF_ONLY">Solo yo</option>' in page
+    assert 'name="tt_comment" disabled' in page  # account disables comments
+    assert 'name="tt_duet" >' in page or 'name="tt_duet">' in page
+    assert "Confirmación de uso de música" in page
+    assert "Revelar contenido comercial" in page
+
+
+def test_tiktok_direct_approve_requires_privacy(direct_env):
+    svc, draft_id, client, _ = direct_env
+    when = (CLOCK + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": when})
+    assert r.status_code == 422
+    assert "Elige quién puede ver el video." in r.text
+    r = client.post(
+        f"/drafts/{draft_id}/platforms/tiktok/approve",
+        data={"scheduled_at": when, "tt_privacy": "PUBLIC_TO_EVERYONE", "tt_disclose": "on"},
+    )
+    assert r.status_code == 422 and "tu marca" in r.text
+    r = client.post(
+        f"/drafts/{draft_id}/platforms/tiktok/approve",
+        data={
+            "scheduled_at": when,
+            "tt_privacy": "SELF_ONLY",
+            "tt_disclose": "on",
+            "tt_brand_content": "on",
+        },
+    )
+    assert r.status_code == 422 and "no puede ser privado" in r.text
+
+
+def test_tiktok_direct_approve_stores_choices_for_the_publisher(direct_env):
+    svc, draft_id, client, io_queue = direct_env
+    when = (CLOCK + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
+    r = client.post(
+        f"/drafts/{draft_id}/platforms/tiktok/approve",
+        data={
+            "scheduled_at": when,
+            "tt_privacy": "SELF_ONLY",
+            "tt_comment": "on",  # forced off: the account disables comments
+            "tt_stitch": "on",
+        },
+    )
+    assert r.status_code == 202
+    deadline = datetime.now() + timedelta(seconds=10)
+    path = svc.media_dir(draft_id) / "tiktok_post.json"
+    while not path.exists() and datetime.now() < deadline:
+        threading.Event().wait(0.05)
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["privacy_level"] == "SELF_ONLY"
+    assert saved["allow_comment"] is False and saved["allow_stitch"] is True
+    assert saved["brand_content"] is False

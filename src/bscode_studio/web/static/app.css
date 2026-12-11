@@ -256,3 +256,11 @@ details > summary { min-height: var(--tap); display: flex; align-items: center; 
   .stage { border: 1px solid var(--line); }
 }
 .btn:disabled, input:disabled { opacity: .5; pointer-events: none; }
+.tt-post { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.tt-post legend { padding: 0 6px; font-weight: 600; }
+.tt-creator { display: flex; align-items: center; gap: 10px; }
+.tt-avatar { border-radius: 50%; object-fit: cover; }
+.tt-toggles { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.tt-sub { margin: 0; }
+.tt-consent { margin: 0; font-size: .9rem; color: var(--muted); }
+.tt-check { display: flex; align-items: center; gap: 8px; }

@@ -138,3 +138,41 @@
     document.querySelectorAll("[data-teleprompter]").forEach(function (s) { new Teleprompter(s); });
   });
 })();
+
+// --- TikTok Direct Post form: disclosure options, consent text, branded != private ----------
+(function () {
+  "use strict";
+  function sync(fs) {
+    var disclose = fs.querySelector("[data-tt-disclose]");
+    var organic = fs.querySelector("[data-tt-organic]");
+    var branded = fs.querySelector("[data-tt-branded]");
+    var on = disclose && disclose.checked;
+    var box = fs.querySelector("[data-tt-brand]");
+    if (box) box.hidden = !on;
+    var isBranded = on && branded && branded.checked;
+    var need = fs.querySelector("[data-tt-brand-need]");
+    if (need) need.hidden = !(on && !(organic && organic.checked) && !isBranded);
+    var plain = fs.querySelector("[data-tt-consent]");
+    var withBc = fs.querySelector("[data-tt-consent-branded]");
+    if (plain) plain.hidden = !!isBranded;
+    if (withBc) withBc.hidden = !isBranded;
+    var priv = fs.querySelector('select[name="tt_privacy"]');
+    if (priv) {
+      var self = priv.querySelector('option[value="SELF_ONLY"]');
+      if (self) {
+        self.disabled = !!isBranded;
+        if (isBranded && priv.value === "SELF_ONLY") priv.value = "";
+      }
+    }
+    var form = fs.closest("form");
+    var btn = form && form.querySelector('button[type="submit"]');
+    if (btn && !btn.dataset.ttLocked) btn.disabled = !!(on && !(organic && organic.checked) && !isBranded);
+  }
+  document.addEventListener("change", function (e) {
+    var fs = e.target.closest("[data-tt]");
+    if (fs) sync(fs);
+  });
+  function init(root) { (root || document).querySelectorAll("[data-tt]").forEach(sync); }
+  document.addEventListener("DOMContentLoaded", function () { init(); });
+  document.addEventListener("htmx:afterSwap", function (e) { init(e.target); });
+})();

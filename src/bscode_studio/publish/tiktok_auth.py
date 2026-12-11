@@ -26,6 +26,13 @@ from bscode_studio.publish.youtube_auth import AuthMissing
 
 TOKEN_FILE = "tiktok_token.json"
 SCOPES = "user.info.basic,video.upload"
+DIRECT_POST_SCOPES = f"{SCOPES},video.publish"
+
+
+def scopes_for(settings: Settings) -> str:
+    return DIRECT_POST_SCOPES if settings.tiktok_direct_post else SCOPES
+
+
 AUTHORIZE_URL = "https://www.tiktok.com/v2/auth/authorize/"
 TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
 STATE_TTL_SECONDS = 600
@@ -57,7 +64,7 @@ def auth_url(settings: Settings, state: str, code_challenge: str) -> str:
         {
             "client_key": settings.tiktok_client_key or "",
             "response_type": "code",
-            "scope": SCOPES,
+            "scope": scopes_for(settings),
             "redirect_uri": settings.tiktok_redirect_uri or "",
             "state": state,
             "code_challenge": code_challenge,

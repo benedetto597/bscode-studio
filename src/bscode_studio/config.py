@@ -99,6 +99,8 @@ class Settings(BaseSettings):
     tiktok_client_key: str | None = None
     tiktok_client_secret: SecretStr | None = None
     tiktok_redirect_uri: str | None = None
+    # Direct Post (scope video.publish): privacy/interactions chosen in the panel. Off = inbox.
+    tiktok_direct_post: bool = False
     manual_idea_boost: float = 20.0
     min_free_disk_gb: int = 5
 

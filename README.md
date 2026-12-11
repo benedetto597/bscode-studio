@@ -169,7 +169,8 @@ Unaudited TikTok apps can only send videos to the creator's inbox (drafts), so B
 2. Requested scopes: `user.info.basic,video.upload` (OAuth 2.0 + PKCE `S256`).
 3. Set `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI`, and `ENABLE_TIKTOK=true` in `.env`.
 4. Open `https://<machine>.<tailnet>.ts.net/auth/tiktok/start` (or click *Conectar TikTok* on the Status page) from a device on your tailnet and approve. Tokens are stored atomically in `$BSCODE_SECRETS_DIR/tiktok_token.json` and auto-refreshed before expiry.
-5. **Restart the panel once after the initial connection** so TikTok switches from manual packages to `TikTokInboxPublisher`. When an upload lands in your TikTok inbox/drafts, finish posting it in the TikTok app and mark it published with its URL in the panel.
+5. No restart is needed: the callback switches TikTok to the API at once. When an upload lands in your TikTok inbox/drafts the panel shows *En tu bandeja de TikTok: ábrelo y publícalo*; post it from the TikTok app and the publisher loop marks it published once `status/fetch` returns `PUBLISH_COMPLETE`.
+6. **Direct Post (audit):** set `TIKTOK_DIRECT_POST=true` and reconnect TikTok (adds scope `video.publish`). The TikTok tab then follows TikTok's UX guidelines: creator shown from `creator_info/query`, privacy chosen from TikTok's options with no default, comment/duet/stitch toggles (greyed out when the account disables them), commercial-content disclosure, and the Music Usage Confirmation notice before posting. Unaudited apps can only post as *Solo yo* (`SELF_ONLY`).
 
 ### Phone access & Windows scheduling
 
@@ -202,6 +203,7 @@ All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.e
 | `ENABLE_YOUTUBE`, `ENABLE_INSTAGRAM`, `ENABLE_FACEBOOK`, `ENABLE_TIKTOK` | `false` | Enable official API publishers per platform (disabled platforms produce manual packages) |
 | `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_PAGE_NAME`, `META_PAGE_ID`, `META_GRAPH_VERSION` | `BSCode`, `v23.0` | Meta Graph API credentials, OAuth callback URI, and target Page configuration |
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI` | unset | TikTok Login Kit v2 credentials and exact OAuth callback URI |
+| `TIKTOK_DIRECT_POST` | `false` | Direct Post with the panel's privacy/interaction/disclosure form (scope `video.publish`); off = inbox upload |
 
 Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `code`/`state` query parameters, and Google OAuth loggers are clamped to `WARNING` so authorization codes are never logged.
 
@@ -247,7 +249,7 @@ Everything runs locally for free except the optional Gemini fallback author (whi
 ### Known limitations
 
 - **YouTube unverified API lock:** Uploads from unverified Google API projects remain locked private until the compliance audit passes; the panel flags `Locked private` so visibility can be flipped in YouTube Studio in the meantime.
-- **TikTok inbox-only upload:** Unaudited TikTok apps only support inbox/draft uploads (`SEND_TO_USER_INBOX`); the video lands in TikTok drafts and the author taps Post in the app, then pastes the URL in the panel. Direct post (`video.publish`) is planned after app audit.
+- **TikTok inbox-only upload:** Unaudited TikTok apps only support inbox/draft uploads (`SEND_TO_USER_INBOX`); the video lands in TikTok drafts and the author taps Post in the app; the loop detects it. Direct Post (`TIKTOK_DIRECT_POST`) is built to TikTok's UX guidelines for the audit; until the audit passes it can only post privately.
 - **No placeholder captions in preview:** The silent preview omits captions; the mobile panel displays the full teleprompter script alongside it.
 - **Custom scene guard scope:** LLM-authored `custom` Manim scenes are AST-filtered and run in a scrubbed-env subprocess with a timeout, which is a defense-in-depth guard for self-authored prompts rather than a full untrusted-code sandbox.
 - **Windows-first scripts:** Task Scheduler and Tailscale helper scripts are written in PowerShell; the Python package and CI test suite run on Linux.
