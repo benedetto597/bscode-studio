@@ -210,3 +210,38 @@ def test_status_page_revoked_shows_reconnect(make_client):
     r = client.get("/status")
     assert "Meta: desconectado — reconecta" in r.text
     assert "Meta: conectado" not in r.text and "page-tok" not in r.text
+
+
+@respx.mock
+def test_callback_rebuilds_meta_publishers_in_place(make_client):
+    from bscode_studio.domain.enums import Platform
+
+    svc, client = make_client()
+    built: list[Platform] = []
+
+    def factory(platform):
+        built.append(platform)
+        return f"api-{platform.value}"
+
+    svc.publisher_factory = factory
+    _mock_graph()
+    r = client.get("/auth/meta/callback", params={"code": CODE, "state": _issue_state(client)})
+    assert r.status_code == 302
+    assert built == [Platform.instagram, Platform.facebook]
+    assert svc.publishers[Platform.instagram] == "api-instagram"
+    assert svc.publishers[Platform.tiktok] != "api-tiktok"
+
+
+def test_tiktok_callback_rebuilds_tiktok_publisher(make_client, monkeypatch):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.web.routes import auth_tiktok
+
+    svc, client = make_client()
+    monkeypatch.setattr(auth_tiktok, "exchange_code", lambda s, code, verifier: "token")
+    monkeypatch.setattr(auth_tiktok, "save_tiktok_token", lambda d, t: None)
+    svc.publisher_factory = lambda p: f"api-{p.value}"
+    state, _challenge = client.app.state.tiktok_states.issue()
+    r = client.get("/auth/tiktok/callback", params={"code": CODE, "state": state})
+    assert r.status_code == 302 and r.headers["location"] == "/status?tiktok=ok"
+    assert svc.publishers[Platform.tiktok] == "api-tiktok"
+    assert svc.publishers[Platform.instagram] != "api-instagram"

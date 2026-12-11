@@ -8,6 +8,7 @@ import logging
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from bscode_studio.domain.enums import Platform
 from bscode_studio.publish.base import PublishError
 from bscode_studio.publish.meta_auth import auth_url, exchange_code, save_meta_token
 from bscode_studio.publish.youtube_auth import AuthMissing
@@ -42,7 +43,8 @@ def callback(
     state: str | None = None,
     error: str | None = None,
 ):
-    settings = svc_of(request).settings
+    svc = svc_of(request)
+    settings = svc.settings
     if error:
         if state:
             request.app.state.meta_states.consume(state)
@@ -57,4 +59,5 @@ def callback(
     except (AuthMissing, PublishError) as exc:
         log.warning("meta connect failed: %s", type(exc).__name__)
         return _error(str(exc), 400)
+    svc.refresh_publishers(Platform.instagram, Platform.facebook)  # no panel restart
     return RedirectResponse("/status?meta=ok", status_code=302)

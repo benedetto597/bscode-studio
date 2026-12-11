@@ -65,6 +65,17 @@ class Services:
     final_preset: RenderPreset = RenderPreset.final
     test_preset: RenderPreset = RenderPreset.test
     clock: Callable[[], datetime] = utc_now
+    # Rebuilds one platform's publisher from the current settings and tokens (cli.build_services)
+    publisher_factory: Callable[[Platform], Publisher] | None = None
+
+    def refresh_publishers(self, *platforms: Platform) -> None:
+        """Swap in freshly built publishers (e.g. right after an OAuth connect): the api/manual
+        mode is decided again without restarting the panel. A no-op without a factory."""
+        if self.publisher_factory is None:
+            return
+        for platform in platforms:
+            if platform in self.publishers:
+                self.publishers[platform] = self.publisher_factory(platform)
 
     def media_dir(self, draft_id: str) -> Path:
         return self.settings.media_dir / draft_id

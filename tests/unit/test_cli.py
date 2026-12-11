@@ -328,3 +328,18 @@ def test_tiktok_revoked_token_falls_back_to_manual_with_warning(monkeypatch, cap
         svc = cli.build_services(settings)
     assert isinstance(svc.publishers[Platform.tiktok], ManualPublisher)
     assert "reconecta" in caplog.text
+
+
+def test_refresh_publishers_switches_tiktok_to_api_without_restart(monkeypatch):
+    from bscode_studio.domain.enums import Platform
+    from bscode_studio.publish.manual import ManualPublisher
+    from bscode_studio.publish.tiktok import TikTokInboxPublisher
+
+    monkeypatch.setenv("ENABLE_TIKTOK", "true")
+    get_settings.cache_clear()
+    settings = get_settings()
+    svc = cli.build_services(settings)
+    assert isinstance(svc.publishers[Platform.tiktok], ManualPublisher)
+    _write_tiktok_token(settings)  # what the OAuth callback does
+    svc.refresh_publishers(Platform.tiktok)
+    assert isinstance(svc.publishers[Platform.tiktok], TikTokInboxPublisher)

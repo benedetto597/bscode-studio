@@ -196,26 +196,26 @@ def _tiktok_publisher(settings: Settings) -> Publisher:
     return ManualPublisher(Platform.tiktok)
 
 
+def build_publisher(settings: Settings, platform: Platform) -> Publisher:
+    """api or manual, from the flags and the tokens on disk right now."""
+    if platform is Platform.youtube and settings.enable_youtube:
+        return YouTubePublisher(lambda: load_youtube_service(settings.secrets_dir))
+    if platform is Platform.instagram and settings.enable_instagram:
+        return _meta_publisher(settings, platform)
+    if platform is Platform.facebook and settings.enable_facebook:
+        return _meta_publisher(settings, platform)
+    if platform is Platform.tiktok and settings.enable_tiktok:
+        return _tiktok_publisher(settings)
+    return ManualPublisher(platform)
+
+
 def build_services(settings: Settings) -> Services:
     sf = _session_factory(settings)
     brand = _load_brand()
     # single source for the handle: an explicit HANDLE wins, otherwise brand/brand.toml
     settings.handle = settings.handle if "handle" in settings.model_fields_set else brand.handle
     brand = replace(brand, handle=settings.handle)
-    publishers: dict[Platform, Publisher] = {}
-    for platform in Platform:
-        if platform is Platform.youtube and settings.enable_youtube:
-            publishers[platform] = YouTubePublisher(
-                lambda: load_youtube_service(settings.secrets_dir)
-            )
-        elif platform is Platform.instagram and settings.enable_instagram:
-            publishers[platform] = _meta_publisher(settings, platform)
-        elif platform is Platform.facebook and settings.enable_facebook:
-            publishers[platform] = _meta_publisher(settings, platform)
-        elif platform is Platform.tiktok and settings.enable_tiktok:
-            publishers[platform] = _tiktok_publisher(settings)
-        else:
-            publishers[platform] = ManualPublisher(platform)
+    publishers: dict[Platform, Publisher] = {p: build_publisher(settings, p) for p in Platform}
     return Services(
         settings=settings,
         session_factory=sf,
@@ -232,6 +232,7 @@ def build_services(settings: Settings) -> Services:
         brand=brand,
         brand_dir=DEFAULT_BRAND_DIR,
         thumbnail=partial(render_thumbnail, browsers_path=settings.playwright_browsers_path),
+        publisher_factory=partial(build_publisher, settings),
     )
 
 

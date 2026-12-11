@@ -8,6 +8,7 @@ import logging
 from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from bscode_studio.domain.enums import Platform
 from bscode_studio.publish.base import PublishError
 from bscode_studio.publish.tiktok_auth import auth_url, exchange_code, save_tiktok_token
 from bscode_studio.publish.youtube_auth import AuthMissing
@@ -48,7 +49,8 @@ def callback(
     state: str | None = None,
     error: str | None = None,
 ):
-    settings = svc_of(request).settings
+    svc = svc_of(request)
+    settings = svc.settings
     if error:
         if state:
             request.app.state.tiktok_states.consume(state)
@@ -64,4 +66,5 @@ def callback(
     except (AuthMissing, PublishError) as exc:
         log.warning("tiktok connect failed: %s", type(exc).__name__)
         return _error(str(exc), 400)
+    svc.refresh_publishers(Platform.tiktok)  # api mode now, no panel restart
     return RedirectResponse("/status?tiktok=ok", status_code=302)
