@@ -934,3 +934,50 @@ def test_tiktok_direct_approve_stores_choices_for_the_publisher(direct_env):
     assert saved["privacy_level"] == "SELF_ONLY"
     assert saved["allow_comment"] is False and saved["allow_stitch"] is True
     assert saved["brand_content"] is False
+
+
+def _add_radar_lyrics(svc, idea_id, title, kws, score=95.0):
+    import sqlite3
+
+    conn = sqlite3.connect(svc.radar.path)
+    conn.execute(
+        "INSERT INTO ideas VALUES (?,?,?,?,?,?,?,?,?,?)",
+        (idea_id, "2026-12-10T00:00:00Z", "youtube", "lyrics", "es", title, json.dumps(kws),
+         "[]", score, "new"),
+    )  # fmt: skip
+    conn.commit()
+    conn.close()
+
+
+def test_lyrics_suggestions_list_only_synced_songs_and_one_tap_creates(env):
+    from conftest import radar_status
+
+    svc, _, client, _ = env
+    _add_radar_lyrics(svc, "ly1", "47 x kevin", ["bulin 47 dame hombro"])
+    _add_radar_lyrics(svc, "ly2", "sin letra", ["cancion rara nada"])
+    table = {
+        "bulin 47 dame hombro": [
+            {"artistName": "Bulin 47", "trackName": "Dame Hombro", "syncedLyrics": "[00:01.00] a"}
+        ],
+        "cancion rara nada": [{"artistName": "Z", "trackName": "Q", "syncedLyrics": None}],
+    }
+    client.app.state.lyrics_search = lambda q: table.get(q, [])
+
+    html = client.get("/lyrics/suggestions").text
+    assert "Dame Hombro · Bulin 47" in html
+    assert 'value="ly1"' in html and 'value="ly2"' not in html
+
+    resp = client.post(
+        "/lyrics",
+        data={"artist": "Bulin 47", "title": "Dame Hombro", "language": "es", "radar_id": "ly1"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    assert radar_status(svc.radar, "ly1") == "selected"
+    assert "Dame Hombro" not in client.get("/lyrics/suggestions").text
+
+
+def test_lyrics_suggestions_empty_without_radar_lyrics(env):
+    _, _, client, _ = env
+    client.app.state.lyrics_search = lambda q: (_ for _ in ()).throw(AssertionError("no lookup"))
+    assert client.get("/lyrics/suggestions").text.strip() == ""

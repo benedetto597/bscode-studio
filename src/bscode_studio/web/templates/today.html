@@ -64,6 +64,7 @@
 
 <details class="idea-add">
   <summary>Nueva lyrics (letra como código)</summary>
+  <div class="lyrics-suggestions" hx-get="/lyrics/suggestions" hx-trigger="toggle once from:closest details" hx-swap="innerHTML"></div>
   <form class="stack" method="post" action="/lyrics">
     <label>Artista
       <input name="artist" required maxlength="120" placeholder="Ej.: Bulin 47" autocomplete="off">

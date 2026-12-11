@@ -1,0 +1,18 @@
+{% if items %}
+<p class="hint">Del radar, con letra sincronizada en LRCLIB. Un toque crea el borrador (coro, estilo automático).</p>
+<ul class="suggestions">
+  {% for s in items %}
+  <li>
+    <form method="post" action="/lyrics">
+      <input type="hidden" name="artist" value="{{ s.artist }}">
+      <input type="hidden" name="title" value="{{ s.title }}">
+      <input type="hidden" name="language" value="{{ s.language }}">
+      <input type="hidden" name="radar_id" value="{{ s.idea_id }}">
+      <button class="btn" type="submit">{{ s.title }} · {{ s.artist }}</button>
+    </form>
+  </li>
+  {% endfor %}
+</ul>
+{% elif pending %}
+<p class="hint">El radar tiene ideas de lyrics, pero ninguna con letra sincronizada en LRCLIB todavía.</p>
+{% endif %}

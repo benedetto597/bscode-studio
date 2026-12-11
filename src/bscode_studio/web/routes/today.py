@@ -4,15 +4,17 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from bscode_studio.db.models import Draft, Example
+from bscode_studio.db.models import Draft, Example, LocalIdea
 from bscode_studio.domain.enums import DraftState, PubStatus
 from bscode_studio.ideas.local import add_local_idea, fetch_local_new
 from bscode_studio.ideas.select import count_usable
+from bscode_studio.lyrics import suggest
 from bscode_studio.lyrics.source import LyricsError
 from bscode_studio.pipeline import discard, lyrics
 from bscode_studio.pipeline.batch import _recent_keywords
@@ -165,6 +167,7 @@ def add_lyrics(
     end: str = Form(""),
     style: str = Form("auto"),
     language: str = Form("es"),
+    radar_id: str = Form(""),
 ):
     """New lyrics draft: the draft row exists at once, the job fetches, writes and renders."""
     svc = svc_of(request)
@@ -180,5 +183,41 @@ def add_lyrics(
         draft_id = lyrics.create_lyrics_draft(svc, req)
     except (LyricsError, ValueError) as exc:
         return flash(request, f"No se pudo crear: {exc}", 422)
+    if radar_id:  # one-tap suggestion: the radar idea is taken, it leaves the list
+        svc.radar.set_status(radar_id.strip()[:64], "selected")
     queue_of(request).submit("lyrics", draft_id, lambda: lyrics.build_lyrics_draft(svc, draft_id))
     return RedirectResponse(f"/drafts/{draft_id}", status_code=303)
+
+
+def _taken_songs(svc: Services) -> set[tuple[str, str]]:
+    """Songs that already have a lyrics draft (local idea title is "{title} - {artist}")."""
+    with svc.session_factory() as session:
+        titles = session.scalars(
+            select(LocalIdea.title_hint).where(LocalIdea.content_line == suggest.LINE)
+        ).all()
+    taken: set[tuple[str, str]] = set()
+    for t in titles:
+        title, sep, artist = (t or "").rpartition(" - ")
+        if sep:
+            taken.add((artist.strip().lower(), title.strip().lower()))
+    return taken
+
+
+@router.get("/lyrics/suggestions")
+def lyrics_suggestions(request: Request):
+    """Radar lyrics ideas resolved on LRCLIB; only songs WITH synced lyrics are listed."""
+    svc = svc_of(request)
+    ideas = svc.radar.fetch_new([suggest.LINE])
+    items: list[suggest.Suggestion] = []
+    if ideas:
+        cache = suggest.SuggestionCache(svc.settings.data_dir / "lyrics_suggestions.json")
+        search = getattr(request.app.state, "lyrics_search", None)
+        now = datetime.now(UTC)
+        if search is not None:
+            items = suggest.suggest(ideas, cache, search, now, _taken_songs(svc))
+        else:
+            with suggest.default_client() as client:
+                items = suggest.suggest(
+                    ideas, cache, suggest.lrclib_search(client), now, _taken_songs(svc)
+                )
+    return render(request, "partials/lyrics_suggestions.html", items=items, pending=len(ideas))
