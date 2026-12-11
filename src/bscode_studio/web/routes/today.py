@@ -9,12 +9,12 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
-from bscode_studio.db.models import Draft
+from bscode_studio.db.models import Draft, Example
 from bscode_studio.domain.enums import DraftState, PubStatus
 from bscode_studio.ideas.local import add_local_idea, fetch_local_new
 from bscode_studio.ideas.select import count_usable
 from bscode_studio.lyrics.source import LyricsError
-from bscode_studio.pipeline import lyrics
+from bscode_studio.pipeline import discard, lyrics
 from bscode_studio.pipeline.batch import _recent_keywords
 from bscode_studio.pipeline.services import Services
 from bscode_studio.web.common import (
@@ -59,6 +59,8 @@ class Card:
     thumb: bool
     action: str
     note: str = ""
+    can_discard: bool = False
+    can_delete: bool = False
 
 
 def _group_key(state: DraftState, open_pubs: bool) -> str | None:
@@ -121,6 +123,9 @@ def today(request: Request):
                     thumb=media_names(svc, d.id)["thumb.png"],
                     action=actions[key],
                     note=note or (d.error or "")[:140],
+                    can_discard=key == "failed" and discard.discard_blocker(state, pubs) is None,
+                    can_delete=key == "failed"
+                    and discard.delete_blocker(state, pubs, session.get(Example, d.id)) is None,
                 )
             )
     usable = usable_ideas(svc)

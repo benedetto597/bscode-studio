@@ -18,7 +18,13 @@ from sqlalchemy import select
 from bscode_studio.db.models import Draft, Event, Example, Job, PlatformText, Publication
 from bscode_studio.db.session import record_event
 from bscode_studio.doctor import Check
-from bscode_studio.domain.enums import DraftState, ExampleValidation, Platform, PubStatus
+from bscode_studio.domain.enums import (
+    DraftState,
+    ExampleValidation,
+    JobStatus,
+    Platform,
+    PubStatus,
+)
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.pipeline.batch import run_batch
 from bscode_studio.pipeline.services import load_storyboard
@@ -710,3 +716,98 @@ def test_past_due_manual_publication_is_flagged_pendiente(env):
         s.commit()
     page = client.get("/publications").text
     assert page.count("pendiente") == 1
+
+
+# --- discard / delete (panel) ------------------------------------------------------------
+
+
+def _set_state(svc, draft_id, state, error=None):
+    with svc.session_factory() as s:
+        d = s.get(Draft, draft_id)
+        d.state, d.error = state, error
+        s.commit()
+
+
+def _add_pub(svc, draft_id, platform, status, **kw):
+    with svc.session_factory() as s:
+        s.add(Publication(draft_id=draft_id, platform=platform, status=status, **kw))
+        s.commit()
+
+
+def test_discard_ready_draft_with_undecided_and_rejected_platforms(env):
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    _add_pub(svc, draft_id, Platform.youtube, PubStatus.rejected)
+    _add_pub(svc, draft_id, Platform.tiktok, PubStatus.manual)
+    assert "Descartar borrador" in client.get(f"/drafts/{draft_id}").text
+    r = client.post(f"/drafts/{draft_id}/reject")
+    assert r.status_code == 200 and r.headers["HX-Redirect"] == "/"
+    with svc.session_factory() as s:
+        assert s.get(Draft, draft_id).state == DraftState.rejected
+    assert {p.status for p in _pubs(svc, draft_id)} == {PubStatus.rejected}
+    assert f"/drafts/{draft_id}\"" not in client.get("/").text
+
+
+def test_discard_failed_draft_and_today_quick_actions(env):
+    svc, draft_id, client, _ = env
+    _set_state(svc, draft_id, DraftState.failed, "LRCLIB: no synced lyrics")
+    today = client.get("/").text
+    assert f'hx-post="/drafts/{draft_id}/reject"' in today
+    assert f'hx-post="/drafts/{draft_id}/delete"' in today
+    assert client.post(f"/drafts/{draft_id}/reject").status_code == 200
+    with svc.session_factory() as s:
+        assert s.get(Draft, draft_id).state == DraftState.rejected
+
+
+def test_discard_refused_once_something_went_live(env):
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    _add_pub(svc, draft_id, Platform.youtube, PubStatus.scheduled, external_id="yt1")
+    assert "Descartar borrador" not in client.get(f"/drafts/{draft_id}").text
+    assert client.post(f"/drafts/{draft_id}/reject").status_code == 409
+    with svc.session_factory() as s:
+        assert s.get(Draft, draft_id).state == DraftState.ready_for_review
+
+
+def test_delete_draft_removes_rows_and_media(env):
+    svc, draft_id, client, _ = env
+    _set_state(svc, draft_id, DraftState.failed, "boom")
+    _add_pub(svc, draft_id, Platform.youtube, PubStatus.rejected)
+    with svc.session_factory() as s:
+        record_event(s, draft_id, "draft_failed", {})
+        s.add(Job(draft_id=draft_id, kind="lyrics", status=JobStatus.failed))
+        s.commit()
+    mdir = svc.media_dir(draft_id)
+    (mdir / "preview.mp4").write_bytes(b"x")
+    assert client.post(f"/drafts/{draft_id}/delete").status_code == 400  # no confirmation
+    r = client.post(f"/drafts/{draft_id}/delete", data={"confirm": "eliminar"})
+    assert r.status_code == 200 and r.headers["HX-Redirect"] == "/"
+    with svc.session_factory() as s:
+        assert s.get(Draft, draft_id) is None
+        for model in (Publication, Event, Job, PlatformText, Example):
+            assert not list(s.scalars(select(model).where(model.draft_id == draft_id)))
+    assert not mdir.exists()
+    assert client.get(f"/drafts/{draft_id}").status_code == 404
+
+
+def test_delete_refused_after_any_publication(env):
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    _add_pub(svc, draft_id, Platform.youtube, PubStatus.rejected)
+    with svc.session_factory() as s:
+        record_event(s, draft_id, "published", {"platform": "tiktok"})
+        s.commit()
+    r = client.post(f"/drafts/{draft_id}/delete", data={"confirm": "eliminar"})
+    assert r.status_code == 409
+    with svc.session_factory() as s:
+        assert s.get(Draft, draft_id) is not None
+
+
+def test_delete_refused_while_a_job_runs(env):
+    svc, draft_id, client, _ = env
+    _set_state(svc, draft_id, DraftState.failed)
+    with svc.session_factory() as s:
+        s.add(Job(draft_id=draft_id, kind="rerender", status=JobStatus.running))
+        s.commit()
+    r = client.post(f"/drafts/{draft_id}/delete", data={"confirm": "eliminar"})
+    assert r.status_code == 409

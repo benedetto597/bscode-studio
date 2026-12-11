@@ -148,7 +148,12 @@
 
   {% if can_reject_draft %}
   <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/reject"
-          hx-confirm="¿Descartar este borrador? La idea vuelve a la cola.">Descartar borrador</button>
+          hx-confirm="¿Descartar este borrador? Se rechazan sus plataformas pendientes y sale de Hoy.">Descartar borrador</button>
+  {% endif %}
+  {% if can_delete_draft %}
+  <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/delete"
+          hx-vals='{"confirm": "eliminar"}'
+          hx-confirm="¿Eliminar definitivamente? Se borran el borrador, sus publicaciones, eventos, trabajos y el video. No se puede deshacer.">Eliminar definitivamente</button>
   {% endif %}
 </section>
 {% endblock %}

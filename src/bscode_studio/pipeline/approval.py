@@ -809,29 +809,6 @@ def requeue_resumable(
 # --- draft-level decisions (panel) -------------------------------------------
 
 
-def reject_draft(svc: Services, draft_id: str) -> None:
-    """Reject the whole draft; refused once any platform was approved."""
-    with svc.session_factory() as session:
-        draft = session.get(Draft, draft_id)
-        if draft is None:
-            raise KeyError(draft_id)
-        pubs = list(session.scalars(select(Publication).where(Publication.draft_id == draft_id)))
-        if any(PubStatus(p.status) is not PubStatus.rejected for p in pubs):
-            raise InvalidTransition("a platform is already approved; reject it per platform")
-        if not claim_draft(
-            session,
-            draft_id,
-            [DraftState.awaiting_voice, DraftState.ready_for_review],
-            DraftState.rejected,
-        ):
-            raise InvalidTransition(f"draft is {DraftState(draft.state).value}")
-        draft = session.get(Draft, draft_id)
-        assert draft is not None
-        record_event(session, draft_id, "draft_rejected", {"by": "panel"})
-        set_idea_status(svc, session, draft, "new")
-        session.commit()
-
-
 def skip_example(svc: Services, draft_id: str) -> None:
     """Publish without the example repo folder (links go to the default repo URL)."""
     with svc.session_factory() as session:

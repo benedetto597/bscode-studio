@@ -26,6 +26,19 @@
           <span class="next">{{ c.action }}</span>
         </span>
       </a>
+      {% if c.can_discard or c.can_delete %}
+      <div class="quick-actions">
+        {% if c.can_discard %}
+        <button type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
+                hx-confirm="¿Descartar «{{ c.title }}»? Sale de Hoy.">Descartar</button>
+        {% endif %}
+        {% if c.can_delete %}
+        <button type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
+                hx-vals='{"confirm": "eliminar"}'
+                hx-confirm="¿Eliminar «{{ c.title }}» definitivamente? Se borra todo, también el video. No se puede deshacer.">Eliminar</button>
+        {% endif %}
+      </div>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

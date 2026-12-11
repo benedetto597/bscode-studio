@@ -21,7 +21,7 @@ from bscode_studio.domain.states import InvalidTransition
 from bscode_studio.lyrics.fragment import clock
 from bscode_studio.metadata.build import validate_field
 from bscode_studio.metadata.limits import LIMITS
-from bscode_studio.pipeline import approval, batch, lyrics, voice_job
+from bscode_studio.pipeline import approval, batch, discard, lyrics, voice_job
 from bscode_studio.pipeline.services import ALIGNMENT, CAPTIONS, FINAL, PREVIEW, THUMB, VOICE_CLEAN
 from bscode_studio.pipeline.services import write_json as _write_json
 from bscode_studio.publish.base import TOO_CLOSE_ES, youtube_too_close
@@ -252,8 +252,8 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "can_regenerate": not is_lyrics
             and state in (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
             and not regenerate_blocked(pubs),
-            "can_reject_draft": state in (DraftState.awaiting_voice, DraftState.ready_for_review)
-            and all(PubStatus(p.status) is PubStatus.rejected for p in pubs),
+            "can_reject_draft": discard.discard_blocker(state, pubs) is None,
+            "can_delete_draft": discard.delete_blocker(state, pubs, example) is None,
             **_beats_ctx(svc, session, draft),
         }
 
@@ -632,11 +632,24 @@ def duplicate(request: Request, draft_id: str, note: str = Form("")):
 @router.post("/drafts/{draft_id}/reject")
 def reject_draft(request: Request, draft_id: str):
     try:
-        approval.reject_draft(svc_of(request), draft_id)
+        discard.discard_draft(svc_of(request), draft_id)
     except KeyError:
         raise HTTPException(404) from None
     except InvalidTransition as exc:
         return flash(request, f"No se puede descartar: {exc}", 409)
+    return Response(status_code=200, headers={"HX-Redirect": "/"})
+
+
+@router.post("/drafts/{draft_id}/delete")
+def delete_draft(request: Request, draft_id: str, confirm: str = Form("")):
+    if confirm != "eliminar":
+        return flash(request, "Falta confirmar la eliminación.", 400)
+    try:
+        discard.delete_draft(svc_of(request), draft_id)
+    except KeyError:
+        raise HTTPException(404) from None
+    except InvalidTransition as exc:
+        return flash(request, f"No se puede eliminar: {exc}", 409)
     return Response(status_code=200, headers={"HX-Redirect": "/"})
 
 
