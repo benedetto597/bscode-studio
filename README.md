@@ -157,7 +157,7 @@ Instagram Reels and Facebook Reels publish through the Meta Graph API (`v23.0`) 
 2. Requested scopes: `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`.
 3. Set `META_APP_ID`, `META_APP_SECRET`, `META_REDIRECT_URI`, `META_PAGE_NAME` (or `META_PAGE_ID`), `META_GRAPH_VERSION`, and `ENABLE_INSTAGRAM=true` / `ENABLE_FACEBOOK=true` in `.env`.
 4. Open `https://<machine>.<tailnet>.ts.net/auth/meta/start` (or click *Conectar Meta* in the panel) from a device on your tailnet and approve. Because the OAuth callback is a browser redirect, Meta never needs direct network access to the panel.
-5. **Restart the panel once after the initial Meta connection** so Instagram and Facebook switch from manual packages to API publishers. Subsequent token refreshes do not require a restart, and `bscode-studio doctor` displays the connected Page and `@username`.
+5. **No restart needed after connecting Meta or TikTok:** the OAuth callback rebuilds that platform's publisher in place, so it switches from manual packages to the API at once. `bscode-studio doctor` displays the connected Page and `@username`.
 
 > If you disable `ENABLE_INSTAGRAM`/`ENABLE_FACEBOOK` or revoke the Meta token mid-flight, in-progress items fall back to manual packages, though a container or Reel may already exist on Meta — check Instagram/Facebook before posting manually to avoid duplicates. On token revocation (error 190), both the panel and `doctor` prompt you to reconnect.
 
@@ -179,7 +179,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-tasks.ps1
 bscode-studio doctor
 ```
 
-The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit.
+The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit. To load new code, run `scripts\restart-panel.ps1`: `schtasks /End` only stops the hidden PowerShell host, so the script stops the whole process tree, runs the task again and waits for the panel to answer.
 
 ## Configuration
 
