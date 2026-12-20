@@ -1,0 +1,27 @@
+<div class="zone">
+  <div class="card b-window b-term{% if ctx.compact %} b-compact{% endif %}" style="animation: {{ ctx.window_anim }};">
+    <div class="b-win-glow b-win-glow-term" aria-hidden="true"></div>
+    <div class="b-titlebar b-term-bar">
+      <div class="b-lights" aria-hidden="true">
+        <span class="b-dot b-dot-warn"></span>
+        <span class="b-dot b-dot-ok"></span>
+        <span class="b-dot b-dot-muted"></span>
+      </div>
+      <span class="b-term-title">{{ ctx.title }}</span>
+      <span class="b-lights-spacer" aria-hidden="true"></span>
+    </div>
+    <div class="b-term-body">
+      {%- for row in ctx.rows %}
+      {%- if row.kind == "cmd" %}
+      <div class="b-term-row b-term-cmd{% if row.gap_before %} b-term-gap{% endif %}">
+        <span class="b-prompt" style="animation: {{ row.prompt_anim }};">$</span>
+        <span class="b-cmd-clip" style="--chars: {{ row.chars }}ch; animation: {{ row.type_anim }};"><span class="b-cmd-text">{{ row.text }}</span></span>
+        <span class="b-caret b-caret-term" aria-hidden="true" style="animation: {{ row.caret_anim }};"></span>
+      </div>
+      {%- else %}
+      <div class="b-term-row b-term-out b-tone-{{ row.tone }}" style="animation: {{ row.appear_anim }};"><span class="b-out-text">{{ row.text }}</span></div>
+      {%- endif %}
+      {%- endfor %}
+    </div>
+  </div>
+</div>

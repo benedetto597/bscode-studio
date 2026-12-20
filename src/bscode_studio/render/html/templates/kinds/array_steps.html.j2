@@ -1,0 +1,55 @@
+<div class="zone">
+  {%- if ctx.op_banners %}
+  <div class="b-arr-banners">
+    {%- for banner in ctx.op_banners %}
+    <div class="b-op-banner b-op-{{ banner.op }}" style="animation: {{ banner.anim }};">
+      <span class="b-op-dot" aria-hidden="true"></span>
+      <span>{{ banner.label }}</span>
+    </div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+  <div class="b-arr-board" style="width: {{ ctx.board_w }}px; height: {{ ctx.board_h }}px;">
+    {%- if ctx.swap_arcs %}
+    <svg class="b-swap-svg" aria-hidden="true" viewBox="0 0 {{ ctx.board_w }} {{ ctx.board_h }}" width="{{ ctx.board_w }}" height="{{ ctx.board_h }}">
+      {%- for arc in ctx.swap_arcs %}
+      <path class="b-swap-arc" pathLength="100" d="{{ arc.d }}" style="animation: {{ arc.path_anim }};"/>
+      <circle class="b-swap-dot" cx="{{ '%.1f'|format(arc.x1) }}" cy="{{ '%.1f'|format(arc.y1) }}" r="3.5" style="animation: {{ arc.dot_anim }};"/>
+      <circle class="b-swap-dot" cx="{{ '%.1f'|format(arc.x2) }}" cy="{{ '%.1f'|format(arc.y2) }}" r="3.5" style="animation: {{ arc.dot_anim }};"/>
+      {%- endfor %}
+    </svg>
+    {%- endif %}
+
+    {%- for cell in ctx.cells %}
+    <div class="b-cell-slot" style="left: {{ '%.1f'|format(cell.x) }}px; top: {{ '%.1f'|format(cell.y) }}px; width: {{ ctx.cell_w }}px; animation: {{ cell.enter_anim }};">
+      <div class="card b-cell" style="width: {{ ctx.cell_w }}px; height: {{ ctx.cell_h }}px; font-size: {{ ctx.val_font }}px;">
+        {%- for hl in cell.highlights %}
+        <div class="b-cell-focus card-focus" aria-hidden="true" style="animation: {{ hl }};"></div>
+        {%- endfor %}
+        {%- for fl in cell.flashes %}
+        <div class="b-cell-flash" aria-hidden="true" style="animation: {{ fl }};"></div>
+        {%- endfor %}
+        <div class="b-cell-vals">
+          {%- for ver in cell.versions %}
+          <span class="b-cell-val b-val-{{ ver.kind }}"{% if ver.anim %} style="animation: {{ ver.anim }};"{% endif %}>{{ ver.text }}</span>
+          {%- endfor %}
+        </div>
+      </div>
+      <span class="b-cell-idx">{{ cell.index }}</span>
+    </div>
+    {%- endfor %}
+
+    {%- for hb in ctx.highlight_badges %}
+    <div class="b-hl-badge-anchor" style="left: {{ '%.1f'|format(hb.cx) }}px; top: {{ '%.1f'|format(hb.top) }}px; animation: {{ hb.anim }};">
+      <span class="b-hl-badge" style="transform: translateX({{ '%.1f'|format(hb.chip_shift) }}px);">{{ hb.label }}</span>
+    </div>
+    {%- endfor %}
+
+    {%- for ptr in ctx.pointers %}
+    <div class="b-ptr b-ptr-{{ ptr.tone }}" style="left: {{ '%.1f'|format(ptr.cx) }}px; top: {{ '%.1f'|format(ptr.top) }}px; --dx: {{ '%.1f'|format(ptr.dx) }}px; --dy: {{ '%.1f'|format(ptr.dy) }}px; animation: {{ ptr.anim }};">
+      <span class="b-ptr-chip" style="transform: translateX({{ '%.1f'|format(ptr.chip_shift) }}px);">{{ ptr.label }}</span>
+      <svg class="b-ptr-arrow" aria-hidden="true" viewBox="0 0 14 14"><path d="M7 1v9.5M3.5 7.5L7 11.5l3.5-4"/></svg>
+    </div>
+    {%- endfor %}
+  </div>
+</div>

@@ -1,0 +1,34 @@
+<div class="zone">
+  <div class="card b-window b-editor{% if ctx.compact %} b-compact{% endif %}" style="animation: {{ ctx.window_anim }};">
+    <div class="b-win-glow" aria-hidden="true"></div>
+    <div class="b-titlebar">
+      <div class="b-lights" aria-hidden="true">
+        <span class="b-dot b-dot-warn"></span>
+        <span class="b-dot b-dot-ok"></span>
+        <span class="b-dot b-dot-muted"></span>
+      </div>
+      <div class="b-tab"><span class="b-tab-name">{{ ctx.filename }}</span></div>
+      <span class="b-lang-tag">{{ ctx.lang_label }}</span>
+    </div>
+    <div class="b-code-body">
+      {%- for line in ctx.lines %}
+      <div class="b-code-row{% if line.highlighted %} b-hl{% endif %}">
+        {%- if line.highlighted and ctx.hl_bar_anim %}
+        <div class="b-hl-bar" aria-hidden="true" style="animation: {{ ctx.hl_bar_anim }};"></div>
+        {%- endif %}
+        <span class="b-gutter" style="animation: {{ line.num_anim }};">{{ line.number }}</span>
+        <div class="b-code-cell">
+          <span class="b-code-clip" style="--chars: {{ line.chars }}ch; animation: {{ line.type_anim }};"><span class="b-code-raw">{{ line.raw }}</span><span class="b-code-hi">{%- for tok in line.tokens -%}{% if tok.cls %}<span class="{{ tok.cls }}">{{ tok.text }}</span>{% else %}<span class="b-tok">{{ tok.text }}</span>{% endif %}{%- endfor -%}</span></span>
+          <span class="b-caret" aria-hidden="true" style="animation: {{ line.caret_anim }};"></span>
+        </div>
+      </div>
+      {%- endfor %}
+    </div>
+  </div>
+  {%- if ctx.note %}
+  <div class="b-note-wrap" style="animation: {{ ctx.note_anim }};">
+    <svg class="b-note-arrow" aria-hidden="true" viewBox="0 0 16 9"><path d="M8 1L14.5 8.5H1.5Z"/></svg>
+    <span class="b-note-chip">{{ ctx.note }}</span>
+  </div>
+  {%- endif %}
+</div>

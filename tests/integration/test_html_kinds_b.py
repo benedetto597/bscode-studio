@@ -13,8 +13,8 @@ from bscode_studio.render.html.kinds import REGISTRY
 pytestmark = pytest.mark.browser
 
 CODE_18x40 = "\n".join(
-    [f"total_{i:02d} = compute(values[{i}], key='ab')" for i in range(17)]
-    + ["return {'ok': True, 'n': len(values)} #"]
+    [f"total_{i:02d} = compute(values[{i:02d}], key='ab')" for i in range(17)]
+    + ["return {'ok': True, 'n': len(values)} ##"]
 )
 
 
