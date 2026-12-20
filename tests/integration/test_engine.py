@@ -87,7 +87,7 @@ def test_renders_five_beats_to_exact_length_and_size(tmp_path):
         check=True,
     ).stdout.strip()
     assert dims == "270,480"
-    assert (tmp_path / "draft" / "job.json").is_file()
+    assert (tmp_path / "draft" / "job-video.json").is_file()
 
 
 def test_custom_beat_uses_fallback_and_keeps_exact_frames(tmp_path):

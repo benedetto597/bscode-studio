@@ -189,7 +189,8 @@ class KeywordParams(BaseModel):
 
 
 class StatItem(BaseModel):
-    value: float
+    # Finite and card-sized: the count-up renders it whole (1e9 -> "1000000000").
+    value: float = Field(ge=-1e9, le=1e9, allow_inf_nan=False)
     unit: str = Field(default="", max_length=8)
     label: str = Field(max_length=28)
     bar: float | None = Field(default=None, ge=0, le=1)

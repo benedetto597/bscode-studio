@@ -14,6 +14,7 @@ from bscode_studio.brand_tokens import DEEP, css_tokens, font_faces, tint
 from bscode_studio.lyrics.code import LyricsCode, Style
 from bscode_studio.lyrics.fragment import Fragment
 from bscode_studio.render.html.syntax import LANG_LABELS, tokenize_lines
+from bscode_studio.render.html.textwidth import display_width
 from bscode_studio.render.lyrics import HOOK, type_schedule
 
 STATUS_CHIPS: dict[str, str] = {
@@ -108,7 +109,7 @@ def build_lyrics_document(
         zip(code.lines, token_rows, sched, strict=True)
     ):
         raw = code_line.code
-        chars = len(raw)
+        chars = display_width(raw)
         is_last = idx == n_lines - 1
         next_s = sched[idx + 1][0] if not is_last else None
 

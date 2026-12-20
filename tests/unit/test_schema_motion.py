@@ -176,3 +176,15 @@ def test_json_schema_lists_new_kinds_and_fields():
     assert "footage" not in kinds
     assert "section" in schema["$defs"]["Beat"]["properties"]
     assert "accent" in schema["properties"]
+
+
+@pytest.mark.parametrize("value", ["Infinity", "-Infinity", "NaN", 1e15])
+def test_stat_values_are_finite_and_bounded(value):
+    from pydantic import ValidationError
+
+    from bscode_studio.storyboard.schema import StatItem
+
+    with pytest.raises(ValidationError):
+        StatItem.model_validate_json(
+            '{"value": %s, "label": "x"}' % (value if isinstance(value, str) else repr(value))
+        )

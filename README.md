@@ -70,7 +70,7 @@ flowchart LR
     studiodb --> sel["Idea selection<br/>(30-day dedup + boost)"]
     sched["Windows Task Scheduler<br/>(02:00 nightly batch)"] --> sel
     sel --> auth["LLM Authors<br/>(Claude Code, Gemini fallback)"]
-    auth --> val["Storyboard validation<br/>(Pydantic + AST guard + example check)"]
+    auth --> val["Storyboard validation<br/>(Pydantic + HTML sanitizer + example check)"]
     val --> prev["HTML scene preview<br/>(silent, est_seconds)"]
     prev --> panel["Approval panel<br/>(FastAPI + HTMX)"]
     phone["Phone browser"] <-->|"Tailscale serve<br/>(HTTPS, tailnet only)"| panel
@@ -290,7 +290,7 @@ bscode-studio/
 │   ├── pipeline/             # Batch orchestration, voice pipeline, approval, and service container
 │   ├── publish/              # YouTube, Instagram Reels, Facebook Reels, and manual publishers + OAuth
 │   ├── render/               # HTML scene engine (Chromium capture), kinds, sanitizer, lyrics renderer
-│   ├── storyboard/           # Pydantic Storyboard schema and custom-scene AST guard
+│   ├── storyboard/           # Pydantic Storyboard schema (custom scenes: render/html/sanitize.py)
 │   ├── thumbnail/            # Playwright Chromium 1080x1920 cover renderer
 │   ├── voice/                # ffmpeg loudnorm cleanup, faster-whisper transcription, beat alignment
 │   ├── web/                  # FastAPI + HTMX mobile approval panel (routes, templates, static JS/CSS)

@@ -12,6 +12,7 @@ from typing import Any
 from bscode_studio.render.html.kind_spec import KindSpec
 from bscode_studio.render.html.schedule import StepSpec, Timed, schedule
 from bscode_studio.render.html.syntax import LANG_EXTENSIONS, LANG_LABELS, tokenize_lines
+from bscode_studio.render.html.textwidth import display_width
 from bscode_studio.storyboard.schema import (
     ArrayStepsParams,
     Beat,
@@ -107,7 +108,7 @@ def plan_code_reveal(
     lines: list[dict[str, Any]] = []
     n_lines = len(raw_lines)
     for idx, (raw, tokens, step) in enumerate(zip(raw_lines, token_rows, line_steps, strict=True)):
-        chars = len(raw)
+        chars = display_width(raw)
         is_last = idx == n_lines - 1
         caret_end = step.start + step.dur if is_last else line_steps[idx + 1].start
         num_anim = f"fadeIn 0.14s ease-out {step.start:.4f}s both"
@@ -191,7 +192,7 @@ def plan_terminal(
     n_rows = len(entries)
     for idx, (entry, step) in enumerate(zip(entries, steps, strict=True)):
         text = entry["text"]
-        chars = len(text)
+        chars = display_width(text)
         is_last = idx == n_rows - 1
         gap_before = idx > 0 and entry["kind"] == "cmd" and entries[idx - 1]["kind"] == "out"
         if entry["kind"] == "cmd":

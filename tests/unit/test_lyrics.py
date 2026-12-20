@@ -259,3 +259,13 @@ def test_status_chip_pops_before_the_video_ends():
     doc = _doc(code, frag, "sql")
     chip_at = float(re.search(r'ly-status-chip"[^>]*?([0-9.]+)s both', doc).group(1))
     assert chip_at <= frag.duration - 0.5
+
+
+@pytest.mark.parametrize("bad", ["a\rb", "a\u2028b", "a\u2029b", "a\x00b", "a\x1bb"])
+def test_lyrics_code_lines_refuse_control_and_line_separators(bad):
+    from pydantic import ValidationError
+
+    from bscode_studio.lyrics.code import LyricsCode
+
+    with pytest.raises(ValidationError):
+        LyricsCode(language="python", filename="song.py", lines=[{"lyric": 0, "code": bad}])

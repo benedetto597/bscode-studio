@@ -152,11 +152,12 @@ def render_storyboard(
         "words": [asdict(w) for w in words] if words is not None else None,
         "browsers_path": effective_browsers,
     }
-    job_path = out.parent / "job.json"
+    # One job file per output: a preview and a final of the same draft may render at once.
+    job_path = out.parent / f"job-{out.stem}.json"
     job_path.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
     part = out.with_name(out.stem + ".part.mp4")
-    if out.exists():
-        out.unlink()
+    # The last good video stays until the worker replaces it whole (os.replace of the part).
+    before = out.stat().st_mtime_ns if out.is_file() else None
 
     cmd = [sys.executable, "-m", "bscode_studio.render.html.worker", str(job_path)]
     popen_kwargs: dict[str, Any] = {
@@ -186,6 +187,6 @@ def render_storyboard(
     if proc.returncode != 0:
         _unlink_quiet(part)
         raise RenderError(f"render worker exited with code {proc.returncode}", log)
-    if not out.is_file():
+    if not out.is_file() or out.stat().st_mtime_ns == before:
         raise RenderError("render worker finished but produced no video", log)
     return out

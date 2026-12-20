@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -32,8 +33,8 @@ class LyricsCode(BaseModel):
         for n, line in enumerate(self.lines, start=1):
             if len(line.code) > MAX_LINE_CHARS:
                 raise ValueError(f"line {n} has {len(line.code)} chars (max {MAX_LINE_CHARS})")
-            if "\n" in line.code or "\t" in line.code:
-                raise ValueError(f"line {n} must be one line without tabs")
+            if any(unicodedata.category(ch) in ("Cc", "Zl", "Zp") for ch in line.code):
+                raise ValueError(f"line {n} must be one line without tabs or control characters")
             if line.lyric < last:
                 raise ValueError(f"line {n}: lyric indexes must not go backwards")
             last = line.lyric
