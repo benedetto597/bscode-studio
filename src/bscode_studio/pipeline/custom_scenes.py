@@ -1,4 +1,5 @@
-"""Resolve ``custom`` beats: author code, guard it, test-render it, else fall back."""
+"""Resolve ``custom`` beats: the author writes an HTML fragment, it is sanitized and
+test-rendered (content-zone check), else the beat falls back to a ``keyword`` beat."""
 
 from __future__ import annotations
 
@@ -6,43 +7,31 @@ import logging
 from collections.abc import Callable
 
 from bscode_studio.authoring.base import Author
-from bscode_studio.storyboard.guard import check_custom_scene
+from bscode_studio.render.html.sanitize import sanitize_fragment
+from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
 
 log = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 2
 MAX_LOG_CHARS = 1500
-MAX_BOX_CHARS = 18  # ConceptFlowParams box label limit
+
+TestRender = Callable[[Beat, str], None]
 
 
 def _fallback_beat(beat: Beat) -> Beat:
-    label = beat.on_screen_text
-    if len(label) > MAX_BOX_CHARS:
-        label = label[: MAX_BOX_CHARS - 1] + "…"
-    return Beat(
-        id=beat.id,
-        kind="concept_flow",
-        params={"boxes": [label]},
-        narration_es=beat.narration_es,
-        narration_en=beat.narration_en,
-        on_screen_text=beat.on_screen_text,
-        est_seconds=beat.est_seconds,
-    )
+    return keyword_fallback(beat)
 
 
-def _author_code(author: Author, beat: Beat, test_render: Callable[[str], None]) -> str | None:
+def _author_code(author: Author, beat: Beat, test_render: TestRender) -> str | None:
     error: str | None = None
     for attempt in range(1, MAX_ATTEMPTS + 1):
         try:
             code = author.write_custom_scene(beat, error)
-            violations = check_custom_scene(code)
-            if violations:
-                error = "guard violations: " + "; ".join(violations)
-            else:
-                test_render(code)
-                return code
-        except Exception as exc:  # AuthorError, RenderError, anything the test render raises
+            sanitize_fragment(code)  # UnsafeFragment explains what to remove
+            test_render(beat, code)
+            return code
+        except Exception as exc:  # AuthorError, UnsafeFragment, anything the probe raises
             error = f"{type(exc).__name__}: {exc}"
             tail = getattr(exc, "log_tail", "")
             if tail:
@@ -52,10 +41,10 @@ def _author_code(author: Author, beat: Beat, test_render: Callable[[str], None])
 
 
 def resolve_custom_scenes(
-    sb: Storyboard, author: Author, test_render: Callable[[str], None]
+    sb: Storyboard, author: Author, test_render: TestRender
 ) -> tuple[Storyboard, dict[str, str]]:
-    """Return the storyboard with failed custom beats replaced by ``concept_flow``, and
-    a map of beat id to accepted code. Two attempts per beat, the error fed back."""
+    """Return the storyboard with failed custom beats replaced by ``keyword`` beats, and
+    a map of beat id to accepted fragment. Two attempts per beat, the error fed back."""
     codes: dict[str, str] = {}
     beats: list[Beat] = []
     for beat in sb.beats:

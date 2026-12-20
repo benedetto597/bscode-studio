@@ -123,7 +123,7 @@ def test_claude_author_invalid_stdout_raises_author_error():
 
 
 def test_claude_custom_scene_uses_code_schema_and_returns_code():
-    code = "from manim import *\n\n\ndef build(scene, duration):\n    scene.wait(duration)\n"
+    code = '<div class="card"><p>Onda</p></div>'
     runner = FakeRunner(stdout=envelope(structured_output={"code": code}))
     beat = Storyboard.model_validate(load_fixture()).beats[1]
     out = ClaudeCodeAuthor("claude", runner=runner).write_custom_scene(beat, error="bad import")
@@ -132,7 +132,7 @@ def test_claude_custom_scene_uses_code_schema_and_returns_code():
     schema = json.loads(argv[argv.index("--json-schema") + 1])
     assert schema["required"] == ["code"]
     assert "bad import" in argv[2]
-    assert "def build(scene, duration)" in argv[2]
+    assert "HTML fragment" in argv[2]
 
 
 def test_claude_author_decodes_with_replacement():
@@ -232,7 +232,9 @@ def test_fake_author_returns_fixture_and_minimal_scene():
     sb = a.write_storyboard(IDEA)
     assert isinstance(sb, Storyboard)
     code = a.write_custom_scene(sb.beats[0])
-    assert "def build(scene, duration)" in code and "from manim import *" in code
+    from bscode_studio.render.html.sanitize import sanitize_fragment
+
+    assert sanitize_fragment(code)  # the fake scene is a valid, safe fragment
 
 
 # --- Chain ----------------------------------------------------------------
@@ -376,12 +378,17 @@ def test_prompt_without_note_or_error_has_no_placeholders():
     assert "None" not in p
 
 
-def test_custom_scene_prompt_states_guard_rules():
+def test_custom_scene_prompt_states_sanitizer_rules():
+    from bscode_studio.render.html.sanitize import ATTRIBUTES, ELEMENTS, STYLE_PROPERTIES
+
     beat = Storyboard.model_validate(load_fixture()).beats[1]
     p = render_prompt(
         load_template("custom_scene.md"), beat=beat, error="oops", brand_colors="accent #58A6FF"
     )
-    for s in ["manim", "math", "numpy", "random", "__import__", "subprocess", "dunder", "9", "16"]:
-        assert s in p
-    assert "def build(scene, duration)" in p and "oops" in p and "#58A6FF" in p
-    assert "duration" in p
+    rules = p.split("# Contract", 1)[1]
+    # The prompt lists exactly what the sanitizer accepts, so refusals stay rare.
+    for name in [*ELEMENTS, *ATTRIBUTES.values(), *STYLE_PROPERTIES]:
+        assert name in rules, name
+    assert "manim" not in p.lower()
+    assert "oops" in p and "#58A6FF" in p and "pill" in p
+    assert f"{beat.est_seconds:g} seconds" in p

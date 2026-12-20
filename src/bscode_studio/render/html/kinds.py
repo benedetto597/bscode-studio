@@ -33,6 +33,4 @@ REGISTRY: dict[str, KindSpec] = {**kinds_a.KINDS, **kinds_b.KINDS, **kinds_c.KIN
 
 def resolve(kind: str) -> KindSpec:
     """Resolve a beat kind to its KindSpec, falling back to FALLBACK."""
-    if kind == "custom":
-        return FALLBACK
     return REGISTRY.get(kind, FALLBACK)

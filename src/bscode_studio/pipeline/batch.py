@@ -217,21 +217,15 @@ def resolve_scenes(
     if cache.is_file():
         return sb, json.loads(cache.read_text(encoding="utf-8"))
 
-    def test_render(code: str) -> None:
-        codes = {b.id: code for b in sb.beats if b.kind == "custom"}
-        svc.render(
-            sb,
-            [b.est_seconds for b in sb.beats],
-            mdir / "custom_test.mp4",
-            svc.test_preset,
-            codes,
-            svc.brand_dir,
-        )
-
-    sb2, codes = resolve_custom_scenes(sb, svc.author, test_render)
+    sb2, codes = resolve_custom_scenes(sb, svc.author, svc.probe_custom)
     write_json(cache, codes)
     if sb2 != sb:
         _store_authoring(svc, draft_id, sb2)
+        fallen = [b.id for b in sb.beats if b.kind == "custom" and b.id not in codes]
+        if fallen:
+            with svc.session_factory() as session:
+                record_event(session, draft_id, "custom_fallback", {"beats": fallen})
+                session.commit()
     return sb2, codes
 
 
@@ -239,7 +233,7 @@ def stored_scenes(
     svc: Services, draft_id: str, sb: Storyboard
 ) -> tuple[Storyboard, dict[str, str]]:
     """Read-only variant of :func:`resolve_scenes`: never calls the author or rewrites the
-    storyboard. Custom beats without accepted (cached) code fall back to ``concept_flow``."""
+    storyboard. Custom beats without accepted (cached) code fall back to ``keyword``."""
     cache = svc.media_dir(draft_id) / CUSTOM_CODE
     codes: dict[str, str] = json.loads(cache.read_text(encoding="utf-8")) if cache.is_file() else {}
     beats = [_fallback_beat(b) if b.kind == "custom" and b.id not in codes else b for b in sb.beats]

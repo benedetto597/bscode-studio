@@ -13,10 +13,13 @@ from markupsafe import Markup
 from bscode_studio.brand import Brand
 from bscode_studio.brand_tokens import DEEP, accent_hex, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
+from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
+from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.voice.transcribe import Word
 
 EXIT_SECONDS = 0.30
+CUSTOM_TEMPLATE = "kinds/custom.html.j2"
 
 # Deterministic '+' ambient sparkles (no Math.random, no wall clock).
 _SPARKLES: tuple[dict[str, float | int], ...] = (
@@ -115,6 +118,18 @@ def _beat_animation(index: int, total: int, start: float, end: float) -> str:
     return ", ".join(parts)
 
 
+def _custom_fragment(code: str | None, start: float) -> Markup | None:
+    """The sanitized fragment on the video clock, or None (unsafe, missing, or old Manim
+    code left in a draft's cache): the beat then renders as its keyword fallback."""
+    if not code:
+        return None
+    try:
+        # Safe to mark: re-serialized from allowlisted elements, attributes and styles.
+        return Markup(sanitize_fragment(code, time_offset=start))
+    except UnsafeFragment:
+        return None
+
+
 def build_document(
     sb: Storyboard,
     durations: list[float],
@@ -125,7 +140,7 @@ def build_document(
     custom_html: dict[str, str] | None = None,
 ) -> str:
     """Render a full self-contained HTML document for ``sb``."""
-    del custom_html  # custom beats use FALLBACK until the sanitizer task
+    custom_html = custom_html or {}
     if len(durations) != len(sb.beats):
         raise ValueError(f"{len(durations)} durations for {len(sb.beats)} beats")
 
@@ -159,9 +174,18 @@ def build_document(
     for i, (beat, dur, start, end) in enumerate(
         zip(sb.beats, durations, starts, ends, strict=True)
     ):
-        spec = kinds_mod.resolve(beat.kind)
-        kind_class = "kind-fallback" if spec is kinds_mod.FALLBACK else f"kind-{beat.kind}"
-        ctx = spec.plan(beat, start, float(dur), fps, words)
+        template, kind_class, ctx = None, "", {}
+        if beat.kind == "custom":
+            fragment = _custom_fragment(custom_html.get(beat.id), start)
+            if fragment is not None:
+                template, kind_class, ctx = CUSTOM_TEMPLATE, "kind-custom", {"html": fragment}
+            else:
+                beat = keyword_fallback(beat)
+        if template is None:
+            spec = kinds_mod.resolve(beat.kind)
+            template = spec.template
+            kind_class = "kind-fallback" if spec is kinds_mod.FALLBACK else f"kind-{beat.kind}"
+            ctx = spec.plan(beat, start, float(dur), fps, words)
         beat_views.append(
             {
                 "kind": beat.kind,
@@ -170,7 +194,7 @@ def build_document(
                 "end": end,
                 "on_screen_text": beat.on_screen_text,
                 "animation": _beat_animation(i, n_beats, start, end),
-                "template": spec.template,
+                "template": template,
                 "ctx": ctx,
             }
         )

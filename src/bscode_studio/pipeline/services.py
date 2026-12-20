@@ -21,6 +21,7 @@ from bscode_studio.examples.repo import ExamplesRepo
 from bscode_studio.ideas.radar import RadarRepo
 from bscode_studio.publish.base import Publisher
 from bscode_studio.render.engine import RenderPreset, render_storyboard
+from bscode_studio.render.html.probe import check_custom_fragment
 from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.thumbnail.render import render_thumbnail
 from bscode_studio.voice.transcribe import transcribe
@@ -59,6 +60,8 @@ class Services:
     render: Callable[..., Path] = render_storyboard
     transcribe: Callable[..., list] = transcribe
     thumbnail: Callable[..., Path] = render_thumbnail
+    # Accepts or refuses an LLM ``custom`` fragment (raises with the reasons).
+    probe_custom: Callable[..., None] = check_custom_fragment
     brand: Brand = field(default_factory=Brand)
     brand_dir: Path = DEFAULT_BRAND_DIR
     preview_preset: RenderPreset = RenderPreset.preview

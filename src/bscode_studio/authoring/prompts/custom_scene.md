@@ -1,10 +1,10 @@
-You write one custom Manim Community (v0.22) scene for a vertical educational Short.
+You write one custom animated scene, as an HTML fragment, for a vertical educational Short (BSCode, dark tech style).
 
 # Beat to animate
 
 $beat_json
 
-Target duration: $beat_seconds seconds is an estimate; the real duration is passed to `build` at render time.
+The beat lasts about $beat_seconds seconds. Its narration is read over it; animate what it says.
 
 # Previous attempt error (optional, fix every problem listed)
 
@@ -12,20 +12,16 @@ $error
 
 # Contract
 
-Return a JSON object {"code": "<python source>"}. The source must:
+Return a JSON object {"code": "<html fragment>"}. The fragment:
 
-1. Start with `from manim import *` (the only other allowed imports are `math`, `numpy` and `random`).
-2. Define `def build(scene, duration):` and draw everything on the given `scene` (use `scene.play(...)`, `scene.add(...)`, `scene.wait(...)`). Do NOT define a Scene subclass and do not call `render`.
-3. Consume exactly `duration` seconds in total: the sum of every `run_time` and every `wait` must equal `duration`. Finish with `scene.wait(...)` for any remaining time. Never loop indefinitely.
-4. Target the vertical frame: width 9 and height 16 Manim units (1080x1920 at final quality), origin at the center. Keep the essentials inside the safe area: nothing important in the bottom 20 percent or the right 15 percent of the frame.
-5. Use the brand colors passed here: $brand_colors. Dark background, light text, one accent color. Text must stay large enough to read on a phone (font size 36 or more for body text); avoid more than 6 words per line.
-6. Be deterministic: if you use `random`, seed it first.
+1. Is plain HTML/SVG placed inside a 456 x 428 px box (design space of a 540 x 960 phone screen). Everything you draw must stay inside that box on the last frame. Text must not be cut off: use short words, font-size 17 px or more for body text and 32 px or more for the main word.
+2. Uses ONLY these elements: div span p b i em strong svg path circle rect line polyline g text. Close every element; write SVG shapes self-closing (`<circle cx="5" cy="5" r="2"/>`).
+3. Uses ONLY these attributes: class style viewBox d cx cy r x y width height points fill stroke stroke-width. No id, no href, no src, no event handlers.
+4. In `style`, uses ONLY these properties: color background background-color border border-radius opacity transform transform-origin animation animation-delay animation-duration width height left top right bottom position (absolute or relative) display gap padding margin font-size font-weight letter-spacing text-align filter box-shadow stroke-dasharray stroke-dashoffset flex-direction align-items justify-content line-height font-family text-transform. No url(), no @import, no backslashes, no <style> block, no JavaScript.
+5. Animates with the engine's CSS keyframes only, through `animation`, with times counted from the START OF THIS BEAT (the engine shifts them onto the video clock) and fill mode `both`, for example `animation: rise 0.5s ease 0.8s both`. Keyframes: fadeIn, rise (move up + unblur), pop (scale in), slideL, slideR, draw (SVG stroke drawing: set stroke-dasharray and stroke-dashoffset to the path length), fill (grow width from 0), blink, twinkle. Every animation must end within $beat_seconds seconds; the last frame must show the complete scene.
+6. May use the engine's classes: `card` (glass card), `card-focus` (card with accent glow), `tag` (small mono chip). Never use the class `pill`.
+7. Colors come only from the brand, as CSS variables: var(--fg) text, var(--muted) secondary text, var(--accent) main accent, var(--accent-tint) bright accent, var(--accent-2) green / success, var(--warn) orange / warning, var(--surface) card fill, var(--line) borders. Fonts: var(--sans), var(--mono) for code and labels, var(--display) for one giant word. For reference the palette is: $brand_colors.
 
-# Forbidden (a static guard rejects the scene if any appears)
-
-- Imports other than `manim`, `math`, `numpy`, `random`.
-- Calls or names: `open`, `exec`, `eval`, `compile`, `__import__`.
-- Modules or names: `os`, `sys`, `subprocess`, `socket`, `pathlib`, `shutil`, `importlib`, `builtins`.
-- Any dunder attribute access (names like `__class__`, `__dict__`, `__globals__`), network, files and external assets (no images, no SVG files, no fonts from disk).
+A fragment that breaks any rule above is refused and you get the reason back; a second refusal replaces the scene with a plain keyword card.
 
 Output only the JSON object, with no markdown fences and no commentary.

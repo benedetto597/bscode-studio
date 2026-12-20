@@ -10,7 +10,10 @@ from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import CodeLine, LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 
-MINIMAL_SCENE = "from manim import *\n\n\ndef build(scene, duration):\n    scene.wait(duration)\n"
+MINIMAL_SCENE = (
+    '<div class="card" style="padding: 24px; animation: rise 0.5s ease 0.1s both">'
+    "<p>Escena</p></div>"
+)
 
 
 class FakeAuthor:

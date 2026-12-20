@@ -10,10 +10,10 @@ import pytest
 from bscode_studio.authoring.base import AuthorError
 from bscode_studio.pipeline.custom_scenes import resolve_custom_scenes
 from bscode_studio.render.engine import build_worker_env
-from bscode_studio.storyboard.schema import ConceptFlowParams, Storyboard
+from bscode_studio.storyboard.schema import KeywordParams, Storyboard
 
-GOOD = "from manim import *\n\n\ndef build(scene, duration):\n    scene.wait(duration)\n"
-BAD = "import os\n\n\ndef build(scene, duration):\n    os.system('x')\n"
+GOOD = '<div class="card" style="padding: 24px">Una onda</div>'
+BAD = '<div onclick="steal()">x</div>'
 
 
 def make_storyboard() -> Storyboard:
@@ -55,36 +55,37 @@ def test_accepted_on_first_try():
     sb = make_storyboard()
     author = ScriptedAuthor([GOOD])
     seen: list[str] = []
-    out_sb, codes = resolve_custom_scenes(sb, author, seen.append)
+    out_sb, codes = resolve_custom_scenes(sb, author, lambda b, c: seen.append(c))
     assert codes == {"b-custom": GOOD}
     assert seen == [GOOD]
     assert out_sb.beats == sb.beats
     assert author.errors == [None]
 
 
-def test_guard_failure_feeds_violations_back_then_succeeds():
+def test_unsafe_fragment_feeds_reason_back_then_succeeds():
     author = ScriptedAuthor([BAD, GOOD])
     rendered: list[str] = []
-    _, codes = resolve_custom_scenes(make_storyboard(), author, rendered.append)
+    _, codes = resolve_custom_scenes(make_storyboard(), author, lambda b, c: rendered.append(c))
     assert codes == {"b-custom": GOOD}
-    assert rendered == [GOOD]  # the guarded code never reached the test render
+    assert rendered == [GOOD]  # the refused fragment never reached the test render
     assert author.errors[0] is None
-    assert "os" in (author.errors[1] or "")
+    assert "onclick" in (author.errors[1] or "")
 
 
-def test_two_render_failures_fall_back_to_concept_flow():
+def test_two_render_failures_fall_back_to_keyword():
     sb = make_storyboard()
     author = ScriptedAuthor([GOOD, GOOD])
 
-    def failing(code: str) -> None:
+    def failing(beat, code: str) -> None:
         raise RuntimeError("boom in render")
 
     out_sb, codes = resolve_custom_scenes(sb, author, failing)
     assert codes == {}
     beat = next(b for b in out_sb.beats if b.id == "b-custom")
-    assert beat.kind == "concept_flow"
-    assert isinstance(beat.typed_params, ConceptFlowParams)
-    assert beat.typed_params.boxes == [beat.on_screen_text] == ["Una onda"]
+    assert beat.kind == "keyword"
+    assert isinstance(beat.typed_params, KeywordParams)
+    assert beat.typed_params.word == "onda"
+    assert beat.typed_params.chips == ["Una onda"]
     assert beat.est_seconds == 4
     assert "boom in render" in (author.errors[1] or "")
 
@@ -94,9 +95,9 @@ def test_author_error_counts_as_failed_attempt():
         def write_custom_scene(self, beat, error=None) -> str:
             raise AuthorError("no scene")
 
-    out_sb, codes = resolve_custom_scenes(make_storyboard(), Broken([]), lambda c: None)
+    out_sb, codes = resolve_custom_scenes(make_storyboard(), Broken([]), lambda b, c: None)
     assert codes == {}
-    assert next(b for b in out_sb.beats if b.id == "b-custom").kind == "concept_flow"
+    assert next(b for b in out_sb.beats if b.id == "b-custom").kind == "keyword"
 
 
 def test_worker_env_is_scrubbed(monkeypatch):
@@ -254,7 +255,7 @@ def test_retry_feedback_includes_render_log_tail():
 
     author = ScriptedAuthor([GOOD, GOOD])
 
-    def failing(code: str) -> None:
+    def failing(beat, code: str) -> None:
         raise RenderError("worker exited", "Traceback ... NameError: bogus_name")
 
     resolve_custom_scenes(make_storyboard(), author, failing)
