@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<!-- SPIKE (desechable): una escena estilo "motion design sobre grilla" con la marca BSCode.
+     Diseñada a 540x960 CSS px; el render la captura con deviceScaleFactor 2 -> 1080x1920.
+     Todas las animaciones son CSS; window.__seek(t) las congela en el segundo t (determinista). -->
+<style>
+  @font-face { font-family: Inter; src: url(fonts/Inter-Regular.ttf); font-weight: 400; }
+  @font-face { font-family: Inter; src: url(fonts/Inter-Bold.ttf); font-weight: 700; }
+  @font-face { font-family: Mono; src: url(fonts/JetBrainsMonoNL-Regular.ttf); font-weight: 400; }
+  @font-face { font-family: Mono; src: url(fonts/JetBrainsMonoNL-Bold.ttf); font-weight: 700; }
+  @font-face { font-family: SerifI; src: url(fonts/NotoSerif-Italic.ttf); font-style: italic; }
+
+  :root {
+    --bg: #0d1117; --deep: #05070a; --fg: #e6edf3; --muted: #8b949e; --line: #30363d;
+    --surface: rgba(17, 22, 29, .94);
+    --accent: #2f81f7; --ok: #3fb950; --warn: #f0883e;
+    --ease: cubic-bezier(.2, .8, .2, 1);
+    --spring: cubic-bezier(.34, 1.56, .64, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 540px; height: 960px; overflow: hidden; background: var(--deep); color: var(--fg); font-family: Inter, sans-serif; }
+  .stage { position: absolute; inset: 0; overflow: hidden; animation: drift 10s linear both; }
+  .grid {
+    position: absolute; inset: -48px;
+    background-image:
+      linear-gradient(rgba(230, 237, 243, .055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(230, 237, 243, .055) 1px, transparent 1px);
+    background-size: 48px 48px;
+    animation: fadeIn .8s ease-out both, gridPan 10s linear both;
+  }
+  .glow-bg { position: absolute; inset: 0; background:
+      radial-gradient(55% 38% at 50% 30%, rgba(47, 129, 247, .16), transparent 70%),
+      radial-gradient(130% 90% at 50% 45%, transparent 55%, rgba(1, 4, 9, .9)); }
+  .abs { position: absolute; }
+  .center-x { left: 0; right: 0; display: flex; justify-content: center; }
+
+  /* ---- shared motion ------------------------------------------------------------- */
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(22px); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.82); filter: blur(12px); } 70% { opacity: 1; transform: scale(1.04); filter: blur(0); } 100% { opacity: 1; transform: scale(1); filter: blur(0); } }
+  @keyframes slideL { from { opacity: 0; transform: translateX(-36px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes slideR { from { opacity: 0; transform: translateX(36px); filter: blur(8px); } to { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes out { from { opacity: 1; transform: none; filter: blur(0); } to { opacity: 0; transform: translateY(-26px) scale(.97); filter: blur(10px); } }
+  @keyframes drift { from { transform: scale(1); } to { transform: scale(1.035); } }
+  @keyframes gridPan { from { transform: translateY(0); } to { transform: translateY(-48px); } }
+  @keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+  @keyframes type { from { width: 0; } to { width: var(--chars); } }
+  @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes pan { from { transform: translateY(0); } to { transform: translateY(-150px); } }
+  @keyframes count { from { --n: 0; } to { --n: 10; } }
+  @keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  @property --n { syntax: '<integer>'; inherits: false; initial-value: 0; }
+
+  /* ---- section pill ---------------------------------------------------------------- */
+  .pill { top: 110px; }
+  .pill span {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px;
+    border: 1px solid rgba(47, 129, 247, .55); background: rgba(47, 129, 247, .08);
+    font: 700 11px/1 Mono, monospace; letter-spacing: .16em; text-transform: uppercase; color: #79b8ff;
+    box-shadow: 0 0 18px rgba(47, 129, 247, .18);
+  }
+  .pill b { background: var(--accent); color: #fff; border-radius: 6px; padding: 3px 6px; letter-spacing: .04em; }
+  .pill1 { animation: pop .5s var(--ease) .1s both, out .35s ease-in 2.55s forwards; }
+  .pill2 { animation: pop .5s var(--ease) 2.85s both, out .35s ease-in 6.4s forwards; }
+  .pill3 { animation: pop .5s var(--ease) 6.95s both, out .35s ease-in 7.7s forwards; }
+
+  /* ---- hook ------------------------------------------------------------------------ */
+  .hook { top: 196px; text-align: center; flex-direction: column; align-items: center; }
+  .hook > * { animation-fill-mode: both; }
+  .h-pre { font: 700 36px/1.1 Inter; letter-spacing: -.01em; animation: rise .55s var(--ease) .35s both, out .4s ease-in 2.5s forwards; }
+  .h-key {
+    font: 700 118px/1 Inter; letter-spacing: -.045em; color: var(--accent); margin-top: 6px;
+    text-shadow: 0 0 18px rgba(47, 129, 247, .55), 0 0 60px rgba(47, 129, 247, .35);
+    animation: pop .7s var(--ease) .75s both, out .4s ease-in 2.55s forwards;
+  }
+  .h-serif {
+    font: italic 400 46px/1.15 SerifI, serif; color: var(--warn); margin-top: 10px;
+    text-shadow: 0 0 22px rgba(240, 136, 62, .45);
+    animation: rise .55s var(--ease) 1.35s both, out .4s ease-in 2.6s forwards;
+  }
+  .h-under { height: 3px; width: 210px; margin-top: 14px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    transform-origin: center; animation: fill .6s var(--ease) 1.6s both, out .35s ease-in 2.6s forwards; }
+
+  /* ---- diagram --------------------------------------------------------------------- */
+  .cam { position: absolute; inset: 0; animation: pan .8s cubic-bezier(.65, 0, .35, 1) 6.45s both; }
+  .diagram { position: absolute; inset: 0; animation: out .45s ease-in 7.7s forwards; }
+  .card {
+    position: absolute; display: flex; gap: 12px; align-items: center; padding: 14px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 16px;
+  }
+  .card .ico { width: 44px; height: 44px; border-radius: 11px; display: grid; place-items: center; flex: none; border: 1px solid; }
+  .card .ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .card .t { font: 700 17px/1.15 Inter; }
+  .card .s { font: italic 400 17px/1.2 SerifI, serif; margin-top: 2px; }
+  .cA { top: 196px; left: 30px; width: 226px; border-color: rgba(240, 136, 62, .6); box-shadow: 0 0 26px rgba(240, 136, 62, .16); animation: slideL .55s var(--ease) 3.05s both, out .45s ease-in 6.4s forwards; }
+  .cA .ico { color: var(--warn); border-color: rgba(240, 136, 62, .5); background: rgba(240, 136, 62, .1); }
+  .cA .s { color: var(--warn); }
+  .cB { top: 196px; left: 284px; width: 226px; border-color: rgba(230, 237, 243, .38); box-shadow: 0 0 24px rgba(230, 237, 243, .07); animation: slideR .55s var(--ease) 3.25s both, out .45s ease-in 6.45s forwards; }
+  .cB .ico { color: var(--fg); border-color: rgba(230, 237, 243, .3); background: rgba(230, 237, 243, .06); }
+  .cB .s { color: var(--muted); }
+  .cC {
+    top: 392px; left: 70px; width: 400px; flex-direction: column; align-items: stretch; gap: 10px; padding: 16px 18px;
+    border-color: rgba(47, 129, 247, .75); box-shadow: 0 0 34px rgba(47, 129, 247, .28), inset 0 0 22px rgba(47, 129, 247, .08);
+    animation: pop .6s var(--ease) 3.95s both;
+  }
+  .cC .kick { font: 700 10px/1 Mono; letter-spacing: .18em; color: var(--muted); text-align: center; }
+  .cC .row { display: flex; align-items: center; justify-content: center; gap: 12px; }
+  .cC .ico { width: 40px; height: 40px; color: var(--accent); border-color: rgba(47, 129, 247, .5); background: rgba(47, 129, 247, .12); }
+  .cC .big { font: 700 38px/1 Inter; letter-spacing: -.02em; color: #58a6ff; text-shadow: 0 0 20px rgba(47, 129, 247, .45); }
+  .hash { display: flex; align-items: center; justify-content: center; gap: 10px; background: #010409; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .hash code { font: 400 15px/1 Mono; color: var(--fg); white-space: nowrap; overflow: hidden; display: inline-block; width: 0; --chars: 21ch; animation: type 1.1s steps(21, end) 4.75s forwards; }
+  .hash code em { font-style: normal; color: var(--ok); }
+  .caret { width: 2px; height: 17px; background: var(--accent); animation: fadeIn .1s 4.7s both, blink .8s steps(1) 4.7s 4; }
+  .okpill { display: inline-flex; align-items: center; gap: 6px; align-self: center; padding: 5px 12px; border-radius: 999px;
+    background: rgba(63, 185, 80, .12); border: 1px solid rgba(63, 185, 80, .55); color: var(--ok); font: 700 13px/1 Inter;
+    box-shadow: 0 0 16px rgba(63, 185, 80, .22); animation: pop .45s var(--spring) 5.95s both; }
+  svg.links { position: absolute; inset: 0; width: 540px; height: 960px; overflow: visible; }
+  svg.links { animation: out .4s ease-in 6.35s forwards; }
+  svg.links path { fill: none; stroke-width: 2; stroke-linecap: butt; --len: 100; stroke-dasharray: var(--len); }
+  .lA { stroke: var(--warn); filter: drop-shadow(0 0 4px rgba(240, 136, 62, .7)); animation: draw .55s var(--ease) 3.55s both; }
+  .lB { stroke: rgba(230, 237, 243, .75); filter: drop-shadow(0 0 4px rgba(230, 237, 243, .4)); animation: draw .55s var(--ease) 3.7s both; }
+  .dot { position: absolute; left: 0; top: 0; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; opacity: 0; }
+  .dA { background: #ffb77a; box-shadow: 0 0 10px 2px rgba(240, 136, 62, .9); }
+  .dB { background: #fff; box-shadow: 0 0 10px 2px rgba(230, 237, 243, .8); }
+
+  .stat {
+    top: 570px; left: 70px; width: 400px; padding: 16px 18px; border-radius: 16px; background: var(--surface);
+    border: 1px solid var(--line); animation: rise .55s var(--ease) 6.9s both;
+  }
+  .stat .lbl { font: 700 10px/1 Mono; letter-spacing: .18em; color: var(--muted); }
+  .stat .num { display: flex; align-items: baseline; gap: 8px; margin: 8px 0 12px; }
+  .stat .num i { font: 700 52px/1 Inter; font-style: normal; letter-spacing: -.03em; counter-reset: n var(--n); animation: count .9s var(--ease) 7.0s both; }
+  .stat .num i::after { content: counter(n); }
+  .stat .num span { font: italic 400 26px/1 SerifI, serif; color: var(--accent); }
+  .bar { height: 8px; border-radius: 4px; background: #21262d; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: linear-gradient(90deg, #1f6feb, #58a6ff); box-shadow: 0 0 12px rgba(47, 129, 247, .7); transform-origin: left; animation: fill .9s var(--ease) 7.0s both; }
+
+  /* ---- end card -------------------------------------------------------------------- */
+  .end { top: 250px; flex-direction: column; align-items: center; gap: 16px; }
+  .logo { width: 128px; height: 128px; border-radius: 30px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), 0 0 46px rgba(47, 129, 247, .55); animation: pop .6s var(--spring) 8.1s both; }
+  .brand { font: 700 46px/1 Inter; letter-spacing: -.02em; animation: rise .5s var(--ease) 8.3s both; }
+  .brand span { color: var(--accent); }
+  .url { font: 400 14px/1 Mono; color: var(--muted); padding: 11px 16px; border-radius: 10px; border: 1px solid var(--line); background: #010409; animation: rise .5s var(--ease) 8.45s both; }
+  .sub { position: relative; animation: rise .5s var(--ease) 8.6s both; }
+  .btn { position: relative; display: grid; place-items: center; width: 190px; height: 50px; border-radius: 12px; font: 700 17px/1 Inter; overflow: hidden; }
+  .btn .a { grid-area: 1 / 1; color: #fff; animation: out .2s ease-in 9.3s forwards; }
+  .btn .b { grid-area: 1 / 1; color: var(--fg); animation: pop .35s var(--spring) 9.4s both; }
+  .btn-bg { position: absolute; inset: 0; background: var(--accent); box-shadow: 0 0 26px rgba(47, 129, 247, .55); animation: toGray .3s ease 9.3s forwards; }
+  @keyframes toGray { to { background: #21262d; box-shadow: 0 0 0 1px #30363d; } }
+  .press { animation: press .25s ease 9.25s both; }
+  @keyframes press { 0% { transform: scale(1); } 50% { transform: scale(.93); } 100% { transform: scale(1); } }
+  .ripple { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; background: rgba(255, 255, 255, .35); opacity: 0; animation: ripple .55s ease-out 9.28s both; }
+  @keyframes ripple { from { opacity: .8; transform: scale(0); } to { opacity: 0; transform: scale(9); } }
+  .cursor { position: absolute; left: 122px; top: 30px; width: 30px; height: 30px; opacity: 0; animation: cursorIn .55s var(--ease) 8.75s both; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); }
+  @keyframes cursorIn { from { opacity: 0; transform: translate(120px, 130px); } to { opacity: 1; transform: none; } }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="grid"></div>
+  <div class="glow-bg"></div>
+
+  <div class="abs center-x pill pill1"><span><b>01</b>bitcoin</span></div>
+  <div class="abs center-x pill pill2"><span><b>02</b>la cadena</span></div>
+  <div class="abs center-x pill pill3"><span><b>03</b>el ritmo</span></div>
+
+  <div class="abs center-x hook">
+    <div class="h-pre">¿Cómo funciona</div>
+    <div class="h-key">bitcoin</div>
+    <div class="h-serif">sin un banco?</div>
+    <div class="h-under"></div>
+  </div>
+
+  <div class="cam">
+    <div class="diagram">
+      <svg class="links" viewBox="0 0 540 960">
+        <path id="pA" pathLength="100" class="lA" d="M143 292 C143 345 232 338 232 392"/>
+        <path id="pB" pathLength="100" class="lB" d="M397 292 C397 345 308 338 308 392"/>
+      </svg>
+      <div class="dot dA" data-path="pA" data-start="4.15" data-dur="0.9" data-loops="2"></div>
+      <div class="dot dB" data-path="pB" data-start="4.35" data-dur="0.9" data-loops="2"></div>
+
+      <div class="card cA">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></div>
+        <div><div class="t">Transacciones</div><div class="s">lo que pagas</div></div>
+      </div>
+      <div class="card cB">
+        <div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg></div>
+        <div><div class="t">Bloque</div><div class="s">≈ 3.000 pagos</div></div>
+      </div>
+      <div class="card cC">
+        <div class="kick">CADA BLOQUE GUARDA EL</div>
+        <div class="row">
+          <div class="ico"><svg viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></div>
+          <div class="big">Hash previo</div>
+        </div>
+        <div class="hash"><code><em>0000000000</em>3a9f…c71e</code><span class="caret"></span></div>
+        <div class="okpill">✓ válido</div>
+      </div>
+      <div class="abs stat">
+        <div class="lbl">UN BLOQUE NUEVO CADA</div>
+        <div class="num"><i></i><span>minutos</span></div>
+        <div class="bar"><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="abs center-x end">
+    <img class="logo" src="logo.png" alt="">
+    <div class="brand">BS<span>Code</span></div>
+    <div class="url">youtube.com/@bscodedev</div>
+    <div class="sub">
+      <div class="btn press"><div class="btn-bg"></div><div class="ripple"></div><span class="a">Suscríbete</span><span class="b">Suscrito ✓</span></div>
+      <svg class="cursor" viewBox="0 0 24 24"><path d="M5 3l14 8-6 1.6L10 19z" fill="#fff" stroke="#0d1117" stroke-width="1.5" stroke-linejoin="round"/></svg>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Deterministic seek: freeze every CSS animation at t seconds and place the path dots.
+  const dots = [...document.querySelectorAll('.dot')].map(el => ({
+    el, path: document.getElementById(el.dataset.path), start: +el.dataset.start,
+    dur: +el.dataset.dur, loops: +el.dataset.loops,
+  }));
+  dots.forEach(d => d.len = d.path.getTotalLength());
+  window.__seek = (t) => {
+    for (const a of document.getAnimations()) { a.pause(); a.currentTime = t * 1000; }
+    for (const d of dots) {
+      const local = (t - d.start) / d.dur;
+      if (local < 0 || local >= d.loops) { d.el.style.opacity = 0; continue; }
+      const p = local % 1, e = p < .5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+      const pt = d.path.getPointAtLength(e * d.len);
+      d.el.style.opacity = Math.min(1, p * 6, (1 - p) * 6);
+      d.el.style.transform = `translate(${pt.x}px, ${pt.y}px)`;
+    }
+  };
+  window.__seek(0);
+</script>
+</body>
+</html>
