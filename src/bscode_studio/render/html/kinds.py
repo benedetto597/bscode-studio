@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Sequence
 from typing import Any
 
+from bscode_studio.render.html import kinds_a, kinds_b, kinds_c
+from bscode_studio.render.html.kind_spec import KindSpec, PlanFn
 from bscode_studio.render.html.schedule import StepSpec, schedule
 from bscode_studio.storyboard.schema import Beat
 from bscode_studio.voice.transcribe import Word
 
-PlanFn = Callable[[Beat, float, float, int, Sequence[Word] | None], dict[str, Any]]
-
-
-@dataclass(frozen=True)
-class KindSpec:
-    template: str
-    plan: PlanFn
+__all__ = ["FALLBACK", "REGISTRY", "KindSpec", "PlanFn", "resolve"]
 
 
 def plan_fallback(
@@ -33,8 +28,7 @@ def plan_fallback(
 
 FALLBACK = KindSpec("kinds/_fallback.html.j2", plan_fallback)
 
-# Populated by kind modules in subsequent tasks.
-REGISTRY: dict[str, KindSpec] = {}
+REGISTRY: dict[str, KindSpec] = {**kinds_a.KINDS, **kinds_b.KINDS, **kinds_c.KINDS}
 
 
 def resolve(kind: str) -> KindSpec:

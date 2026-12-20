@@ -49,6 +49,14 @@ def _static_text(name: str) -> str:
     )
 
 
+@lru_cache(maxsize=1)
+def _kind_css() -> str:
+    """``static/kinds/*.css`` in name order: one stylesheet per kinds group."""
+    folder = resources.files("bscode_studio.render.html").joinpath("static", "kinds")
+    files = sorted((f for f in folder.iterdir() if f.name.endswith(".css")), key=lambda f: f.name)
+    return "\n".join(f.read_text(encoding="utf-8") for f in files)
+
+
 def _hex_rgb(color: str) -> str:
     r = int(color[1:3], 16)
     g = int(color[3:5], 16)
@@ -173,7 +181,7 @@ def build_document(
         font_faces_css=Markup(font_faces(brand, "fonts")),
         tokens_css=Markup(css_tokens(brand)),
         accent_override_css=Markup(accent_override),
-        base_css=Markup(_static_text("base.css")),
+        base_css=Markup(_static_text("base.css") + "\n" + _kind_css()),
         runtime_js=Markup(_static_text("runtime.js")),
         total_duration=total_duration,
         sparkles=_SPARKLES,
