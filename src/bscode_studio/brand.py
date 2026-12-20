@@ -27,7 +27,10 @@ class Brand:
     warn: str = "#f0883e"
     font_sans: str = "Inter"
     font_mono: str = "JetBrains Mono NL"
+    font_serif: str = "Noto Serif"
+    font_display: str = "Anton"
     handle: str = "@bscodedev"
+    logo: str = "logo.png"  # relative to the brand dir
 
     def __post_init__(self) -> None:
         for name in _COLOR_FIELDS:
@@ -49,12 +52,12 @@ def load_brand(path: Path) -> Brand:
     colors = data.get("colors", {})
     fonts = data.get("fonts", {})
     values: dict[str, str] = {name: colors[name] for name in _COLOR_FIELDS if name in colors}
-    if "sans" in fonts:
-        values["font_sans"] = fonts["sans"]
-    if "mono" in fonts:
-        values["font_mono"] = fonts["mono"]
-    if "handle" in data:
-        values["handle"] = data["handle"]
+    for key in ("sans", "mono", "serif", "display"):
+        if key in fonts:
+            values[f"font_{key}"] = fonts[key]
+    for key in ("handle", "logo"):
+        if key in data:
+            values[key] = data[key]
     known = {f.name for f in fields(Brand)}
     return Brand(**{k: v for k, v in values.items() if k in known})
 

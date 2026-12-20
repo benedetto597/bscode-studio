@@ -1,5 +1,6 @@
 # BSCode brand: dark code-editor palette (GitHub dark), OFL fonts in brand/fonts/.
 handle = "@bscodedev"
+logo = "logo.png"    # channel icon (end card, cover)
 
 [colors]
 bg = "#0d1117"       # background
@@ -13,3 +14,5 @@ warn = "#f0883e"     # warnings, swaps
 sans = "Inter"
 # The NL cut has no programming ligatures (calt), so code glyphs map 1:1 to chars.
 mono = "JetBrains Mono NL"
+serif = "Noto Serif"   # italic accent phrases (motion style)
+display = "Anton"      # condensed uppercase headlines (motion style)
