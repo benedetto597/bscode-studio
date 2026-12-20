@@ -33,7 +33,7 @@ from bscode_studio.pipeline.services import (
     claim_draft,
     write_json,
 )
-from bscode_studio.render.lyrics import render_lyrics_frame, render_lyrics_video
+from bscode_studio.render.lyrics import render_lyrics_video
 from bscode_studio.storyboard.schema import (
     MAX_ON_SCREEN_WORDS,
     Beat,
@@ -277,8 +277,15 @@ def build_lyrics_draft(
             handle=ON_SCREEN_HANDLE,
             brand_dir=svc.brand_dir,
         )
-        render(code, frag, style, mdir / FINAL, **common)
-        render_lyrics_frame(code, frag, style, mdir / THUMB, **common)
+        render(
+            code,
+            frag,
+            style,
+            mdir / FINAL,
+            poster=mdir / THUMB,
+            browsers_path=svc.settings.playwright_browsers_path,
+            **common,
+        )
         write_json(mdir / STORYBOARD, sb.model_dump(mode="json"))
         write_json(mdir / CODE_FILE, code.model_dump(mode="json"))
     except Exception as exc:

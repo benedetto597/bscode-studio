@@ -19,12 +19,80 @@ log = logging.getLogger(__name__)
 DESIGN_WIDTH = 540
 DESIGN_HEIGHT = 960
 
+_CHROMIUM_ARGS = [
+    "--run-all-compositor-stages-before-draw",
+    "--disable-new-content-rendering-timeout",
+    "--disable-gpu",
+    "--disable-gpu-compositing",
+    "--num-raster-threads=1",
+    "--disable-partial-raster",
+]
+
 
 def _check_deadline(deadline: float, timeout: float) -> float:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError(f"capture timed out after {timeout}s")
     return remaining
+
+
+def _validate_dimensions(width: int, height: int) -> float:
+    if width <= 0 or height <= 0 or width * DESIGN_HEIGHT != height * DESIGN_WIDTH:
+        raise ValueError(
+            f"dimensions {width}x{height} must keep the {DESIGN_WIDTH}:{DESIGN_HEIGHT} aspect ratio"
+        )
+    return width / DESIGN_WIDTH
+
+
+def _stage_document(tmp_path: Path, html: str, assets: Path) -> Path:
+    index_file = tmp_path / "index.html"
+    index_file.write_text(html, encoding="utf-8")
+    fonts_src = assets / "fonts"
+    if fonts_src.is_dir():
+        shutil.copytree(fonts_src, tmp_path / "fonts")
+    logo_src = assets / "logo.png"
+    if logo_src.is_file():
+        shutil.copy2(logo_src, tmp_path / "logo.png")
+    return index_file
+
+
+def _open_scene(browser, index_file: Path, scale: float, deadline: float, timeout: float):
+    from playwright.sync_api import Route
+    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+
+    context = browser.new_context(
+        viewport={"width": DESIGN_WIDTH, "height": DESIGN_HEIGHT},
+        device_scale_factor=scale,
+    )
+
+    def _route(route: Route) -> None:
+        url = route.request.url
+        if url.startswith("file:"):
+            route.continue_()
+        else:
+            log.warning("blocked request: %s", url)
+            route.abort()
+
+    context.route("**/*", _route)
+    page = context.new_page()
+    rem_ms = max(100, int(_check_deadline(deadline, timeout) * 1000))
+    try:
+        page.goto(index_file.as_uri(), wait_until="load", timeout=rem_ms)
+        page.set_default_timeout(max(100, int(_check_deadline(deadline, timeout) * 1000)))
+        page.evaluate("() => window.__ready")
+    except PlaywrightTimeoutError as exc:
+        raise TimeoutError(f"capture timed out after {timeout}s") from exc
+    cdp = context.new_cdp_session(page)
+    return context, page, cdp
+
+
+def _seek_and_flush(page, t: float) -> None:
+    page.evaluate(
+        "async (t) => { window.__seek(t); "
+        "await new Promise(r => requestAnimationFrame("
+        "() => requestAnimationFrame(r))); }",
+        t,
+    )
 
 
 def _stop_ffmpeg(ff: subprocess.Popen[bytes] | None) -> None:
@@ -43,6 +111,50 @@ def _stop_ffmpeg(ff: subprocess.Popen[bytes] | None) -> None:
             pass
 
 
+def still(
+    html: str,
+    assets: Path,
+    out_png: Path,
+    *,
+    width: int,
+    height: int,
+    t: float,
+    timeout: float = 60.0,
+) -> Path:
+    """Render one frame of ``html`` at ``t`` seconds to a ``width x height`` PNG."""
+    scale = _validate_dimensions(width, height)
+
+    from playwright.sync_api import sync_playwright
+
+    out_png = Path(out_png).resolve()
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    part = out_png.with_name(out_png.stem + ".part.png")
+    assets = Path(assets)
+    deadline = time.monotonic() + float(timeout)
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="html-still-") as tmp:
+            index_file = _stage_document(Path(tmp), html, assets)
+            _check_deadline(deadline, timeout)
+            with sync_playwright() as pw:
+                browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)
+                try:
+                    _, page, _ = _open_scene(browser, index_file, scale, deadline, timeout)
+                    _check_deadline(deadline, timeout)
+                    _seek_and_flush(page, t)
+                    page.screenshot(path=str(part), type="png", scale="device")
+                finally:
+                    browser.close()
+        os.replace(part, out_png)
+        return out_png
+    except BaseException:
+        try:
+            part.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def capture(
     html: str,
     assets: Path,
@@ -54,25 +166,28 @@ def capture(
     frames: int,
     timeout: float,
     on_frame: Callable[[int, int], None] | None = None,
+    poster: Path | None = None,
 ) -> Path:
-    """Render ``html`` to ``out`` at ``width x height @ fps`` for exactly ``frames`` frames."""
-    if width <= 0 or height <= 0 or width * DESIGN_HEIGHT != height * DESIGN_WIDTH:
-        raise ValueError(
-            f"dimensions {width}x{height} must keep the {DESIGN_WIDTH}:{DESIGN_HEIGHT} aspect ratio"
-        )
+    """Render ``html`` to ``out`` at ``width x height @ fps`` for exactly ``frames`` frames.
+
+    If ``poster`` is given, also writes a PNG of the final frame from the same Chromium session."""
+    scale = _validate_dimensions(width, height)
     if fps <= 0:
         raise ValueError(f"fps must be positive, got {fps}")
     if frames <= 0:
         raise ValueError(f"frames must be positive, got {frames}")
 
-    from playwright.sync_api import Route, sync_playwright
-    from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+    from playwright.sync_api import sync_playwright
 
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(out.stem + ".part.mp4")
+    poster_path = Path(poster).resolve() if poster is not None else None
+    poster_part: Path | None = None
+    if poster_path is not None:
+        poster_path.parent.mkdir(parents=True, exist_ok=True)
+        poster_part = poster_path.with_name(poster_path.stem + ".part.png")
     assets = Path(assets)
-    scale = width / DESIGN_WIDTH
     deadline = time.monotonic() + float(timeout)
     ffmpeg_exe = resolve_binary("ffmpeg")
 
@@ -112,56 +227,13 @@ def capture(
     ff: subprocess.Popen[bytes] | None = None
     try:
         with tempfile.TemporaryDirectory(prefix="html-scene-") as tmp:
-            tmp_path = Path(tmp)
-            index_file = tmp_path / "index.html"
-            index_file.write_text(html, encoding="utf-8")
-            fonts_src = assets / "fonts"
-            if fonts_src.is_dir():
-                shutil.copytree(fonts_src, tmp_path / "fonts")
-            logo_src = assets / "logo.png"
-            if logo_src.is_file():
-                shutil.copy2(logo_src, tmp_path / "logo.png")
-
+            index_file = _stage_document(Path(tmp), html, assets)
             _check_deadline(deadline, timeout)
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(
-                    headless=True,
-                    args=[
-                        "--run-all-compositor-stages-before-draw",
-                        "--disable-new-content-rendering-timeout",
-                        "--disable-gpu",
-                        "--disable-gpu-compositing",
-                        "--num-raster-threads=1",
-                        "--disable-partial-raster",
-                    ],
-                )
+                browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)
                 try:
-                    context = browser.new_context(
-                        viewport={"width": DESIGN_WIDTH, "height": DESIGN_HEIGHT},
-                        device_scale_factor=scale,
-                    )
+                    _, page, cdp = _open_scene(browser, index_file, scale, deadline, timeout)
 
-                    def _route(route: Route) -> None:
-                        url = route.request.url
-                        if url.startswith("file:"):
-                            route.continue_()
-                        else:
-                            log.warning("blocked request: %s", url)
-                            route.abort()
-
-                    context.route("**/*", _route)
-                    page = context.new_page()
-                    rem_ms = max(100, int(_check_deadline(deadline, timeout) * 1000))
-                    try:
-                        page.goto(index_file.as_uri(), wait_until="load", timeout=rem_ms)
-                        page.set_default_timeout(
-                            max(100, int(_check_deadline(deadline, timeout) * 1000))
-                        )
-                        page.evaluate("() => window.__ready")
-                    except PlaywrightTimeoutError as exc:
-                        raise TimeoutError(f"capture timed out after {timeout}s") from exc
-
-                    cdp = context.new_cdp_session(page)
                     ff = subprocess.Popen(
                         ffmpeg_cmd,
                         stdin=subprocess.PIPE,
@@ -172,16 +244,15 @@ def capture(
                     shot = {"format": "jpeg", "quality": 93, "optimizeForSpeed": True}
                     for i in range(frames):
                         _check_deadline(deadline, timeout)
-                        page.evaluate(
-                            "async (t) => { window.__seek(t); "
-                            "await new Promise(r => requestAnimationFrame("
-                            "() => requestAnimationFrame(r))); }",
-                            i / fps,
-                        )
+                        _seek_and_flush(page, i / fps)
                         data = cdp.send("Page.captureScreenshot", shot)["data"]
                         ff.stdin.write(base64.b64decode(data))
                         if on_frame is not None:
                             on_frame(i, frames)
+
+                    if poster_part is not None:
+                        _check_deadline(deadline, timeout)
+                        page.screenshot(path=str(poster_part), type="png", scale="device")
 
                     ff.stdin.close()
                     ff.stdin = None
@@ -200,6 +271,8 @@ def capture(
         if not part.is_file():
             raise RuntimeError("ffmpeg produced no output file")
         os.replace(part, out)
+        if poster_path is not None and poster_part is not None:
+            os.replace(poster_part, poster_path)
         return out
     except BaseException:
         _stop_ffmpeg(ff)
@@ -207,4 +280,9 @@ def capture(
             part.unlink(missing_ok=True)
         except OSError:
             pass
+        if poster_part is not None:
+            try:
+                poster_part.unlink(missing_ok=True)
+            except OSError:
+                pass
         raise

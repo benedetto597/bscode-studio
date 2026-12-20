@@ -10,7 +10,7 @@ from bscode_studio.lyrics.source import LyricLine, LyricsError
 
 MIN_SECONDS, MAX_SECONDS = 8.0, 20.0
 MAX_LINES = 8
-TAIL_SECONDS = 1.2  # hold the last line a moment after it is sung
+TAIL_SECONDS = 1.8  # hold the last line so the status chip is seen
 _NORM_RE = re.compile(r"[^\w]+")
 
 

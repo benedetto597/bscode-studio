@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="{{ doc_lang }}">
+<head>
+<meta charset="utf-8">
+<style>
+{{ font_faces_css }}
+{{ tokens_css }}
+{{ rgb_tokens_css }}
+{{ base_css }}
+{{ lyrics_css }}
+</style>
+<script>
+{{ runtime_js }}
+</script>
+</head>
+<body>
+<div class="stage ly-bg-stage" aria-hidden="true" style="--total-dur: {{ '%.4f'|format(total_duration) }}s;">
+  <div class="grid"></div>
+  <div class="glow-bg"></div>
+  <div class="vignette"></div>
+  <div class="sparkles">
+    {%- for sp in sparkles %}
+    <span class="sparkle" style="left: {{ sp.x }}px; top: {{ sp.y }}px; font-size: {{ sp.size }}px; --delay: {{ '%.2f'|format(sp.delay) }}s; --dur: {{ '%.2f'|format(sp.dur) }}s;">+</span>
+    {%- endfor %}
+  </div>
+</div>
+<main class="ly-scene ly-style-{{ style }}{% if density %} {{ density }}{% endif %}">
+  <div class="pill ly-pill"><span><b>♪</b>{{ artist }} · {{ title }}</span></div>
+  <header class="ly-hook">
+    <h1 class="ly-title">«{{ title }}»</h1>
+    <p class="ly-subtitle">{{ hook }}</p>
+  </header>
+  <div class="card ly-window">
+    <div class="ly-win-glow" aria-hidden="true"></div>
+    <div class="ly-titlebar">
+      <div class="ly-lights" aria-hidden="true">
+        <span class="ly-dot ly-dot-warn"></span>
+        <span class="ly-dot ly-dot-accent"></span>
+        <span class="ly-dot ly-dot-ok"></span>
+      </div>
+      {%- if style == "sql" %}
+      <div class="ly-console-bar">
+        <span class="ly-console-label">query console</span>
+        <span class="ly-console-sep" aria-hidden="true">·</span>
+        <span class="ly-filename">{{ filename }}</span>
+      </div>
+      {%- else %}
+      <div class="ly-tab">
+        <span class="ly-filename">{{ filename }}</span>
+      </div>
+      {%- endif %}
+      <span class="ly-lang-badge">{{ lang_label }}</span>
+    </div>
+    <div class="ly-code-body">
+      {%- for line in lines %}
+      <div class="ly-row" style="animation: {{ line.row_anim }};">
+        <div class="ly-glow-bar" aria-hidden="true" style="animation: {{ line.glow_anim }};"></div>
+        <span class="ly-gutter" aria-hidden="true" style="animation: {{ line.gutter_anim }};">{{ line.number }}</span>
+        <div class="ly-code-cell">
+          <div class="ly-line" data-start="{{ line.start }}" data-end="{{ line.end }}" style="--chars: {{ line.chars }}ch; animation: {{ line.type_anim }};">{%- for tok in line.tokens -%}<span class="{{ tok.cls }}">{{ tok.text }}</span>{%- endfor -%}</div>
+          <span class="ly-caret" aria-hidden="true" style="animation: {{ line.caret_anim }};"></span>
+        </div>
+      </div>
+      {%- endfor %}
+    </div>
+  </div>
+  <div class="ly-status-slot">
+    <span class="ly-status-chip" style="animation: {{ chip_anim }};">{{ chip_text }}</span>
+  </div>
+  <footer class="ly-footer">
+    <p class="ly-credit">{{ title }} · {{ artist }}</p>
+    <p class="ly-handle">{{ handle }}</p>
+  </footer>
+</main>
+</body>
+</html>
