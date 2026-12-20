@@ -1,0 +1,27 @@
+# ADR 0005: HTML scene engine (Chromium frame capture) replaces Manim
+
+Status: accepted (2026-12-20). Supersedes [ADR 0004](0004-manim-only-mvp.md).
+
+## Context
+The channel's motion style (spec `docs/superpowers/specs/2026-12-19-motion-style-design.md`) is web-native: glass cards, glows, a camera drift, typed code with syntax colors, count-ups, a 3D floor and big display type (Anton). Manim draws these poorly and slowly, and its scenes are Python code, which made LLM-written `custom` scenes an AST-guard problem. The lyrics line was a third renderer (Pillow) with its own palette.
+
+## Decision
+Render every video (Shorts, lyrics, covers) as one HTML document per video in headless Chromium (Playwright) and capture it frame by frame into ffmpeg.
+
+- **Timeline.** Every animation is a CSS animation with an absolute delay (seconds from video start) and `fill-mode: both`. `window.__seek(t)` pauses all animations at `t` (and positions path dots and count-ups), so a frame is a pure function of `t`. Beat timing comes from `schedule()` (word anchors when a voice alignment exists).
+- **Capture.** 540x960 CSS px scaled by `device_scale_factor`, determinism flags (`--run-all-compositor-stages-before-draw`, no GPU, single raster thread), double `requestAnimationFrame` after each seek, CDP JPEG q93 piped to ffmpeg (libx264 crf 18). Output goes to `*.part.mp4` and is renamed on success.
+- **Isolation.** Shorts render in a subprocess worker with a scrubbed environment and a hard timeout that kills the process tree. Every non-`file:` request is blocked and logged.
+- **Kinds.** A registry of `KindSpec(template, plan)` per beat kind; templates are autoescaped Jinja and styles use brand CSS variables only.
+- **Custom scenes.** The author writes an HTML/SVG fragment. A strict allowlist sanitizer raises on anything else (no scripts, URLs, event handlers or unknown properties), delays are shifted onto the video clock, and a Chromium probe rejects fragments outside the content zone or with clipped text. Two refusals fall back to a `keyword` beat and record a `custom_fallback` event shown in the panel.
+
+## Alternatives
+- **Keep Manim and restyle it.** Cheapest change, but glass, blur, glow and web typography are either missing or very slow, and the look would still differ from the cover and panel.
+- **Hyperframes / Remotion.** Need a Node toolchain and a second rendering model; Remotion's license needs checking for a monetized channel. Playwright + ffmpeg covers the need with what the project already uses for covers.
+- **Real-time screen recording.** Not frame-exact; dropped frames under load break voice sync.
+
+## Consequences
+- One visual language and one engine for Shorts, lyrics and covers; brand colors are enforced by tests that scan documents for hex colors.
+- Deterministic output, checked by rendering twice and comparing per-frame MD5 (also under CPU load).
+- Measured: a 38 s Short at 1080x1920 renders in about 2 min on the development machine (target: 45 s in at most 3 min).
+- Chromium is a runtime dependency (`playwright install chromium`); `doctor` checks it and the bundled fonts.
+- Manim, its system dependencies and the Python AST guard for custom scenes are removed.
