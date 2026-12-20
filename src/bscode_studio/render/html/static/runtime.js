@@ -12,6 +12,7 @@
         new Intl.NumberFormat("es-ES", {
           minimumFractionDigits: decimals,
           maximumFractionDigits: decimals,
+          useGrouping: "always", // es-ES would print 1200 (no separator below 10.000)
         })
       );
     }

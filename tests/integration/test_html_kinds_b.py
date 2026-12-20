@@ -98,5 +98,5 @@ def test_array_steps_10_values_fit():
     boxes = render_last_frame(beat, duration=7)
     assert_in_zone(boxes)
     text = " ".join(texts(boxes))
-    assert "-77777" in text.replace("−", "-")
+    assert "-77777" in text.replace("−", "-").replace(".", "").replace(" ", "")
     assert "100000" in text.replace(".", "").replace(" ", "")
