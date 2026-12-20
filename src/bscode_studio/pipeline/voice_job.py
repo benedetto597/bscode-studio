@@ -159,7 +159,7 @@ def _rerender_claimed(svc: Services, draft_id: str, timings: list[BeatTiming]) -
         saved = json.loads((svc.media_dir(draft_id) / ALIGNMENT).read_text(encoding="utf-8"))
         words = [Word(**w) for w in saved["words"]]
         _finalize(svc, draft_id, sb, timings, words)
-    except Exception as exc:
+    except BaseException as exc:  # Ctrl+C too: never strand the draft in processing_voice
         log.exception("re-render failed for %s", draft_id)
         # The voice take is still good: a failed re-render leaves the draft reviewable.
         with svc.session_factory() as session:

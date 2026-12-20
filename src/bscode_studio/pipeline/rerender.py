@@ -2,7 +2,8 @@
 
 No LLM call and no new recording: previews use the stored storyboard, finals reuse the
 voice take and its word alignment, lyrics reuse the saved ``lyrics_code.json``.
-Approved, rejected and failed drafts (and drafts mid-processing) are never touched.
+Approved, rejected and failed drafts (and drafts mid-processing) are never touched, and
+neither is a video a platform already took (see :func:`video_taken`).
 """
 
 from __future__ import annotations
@@ -13,9 +14,9 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from bscode_studio.db.models import Draft
+from bscode_studio.db.models import Draft, Publication
 from bscode_studio.db.session import record_event
-from bscode_studio.domain.enums import DraftState
+from bscode_studio.domain.enums import DraftState, PubStatus
 from bscode_studio.lyrics.source import Track, fetch_synced
 from bscode_studio.pipeline.batch import stored_scenes
 from bscode_studio.pipeline.lyrics import LINE as LYRICS_LINE
@@ -39,6 +40,15 @@ def open_draft_ids(svc: Services) -> list[str]:
                 .order_by(Draft.created_at, Draft.id)
             )
         )
+
+
+def video_taken(svc: Services, draft_id: str) -> bool:
+    """A platform took this video: approved (scheduled, manual hand-off, pending, live...)
+    or uploaded. A bulk re-render must leave it as published; only ``rejected`` and never
+    uploaded publications (YouTube starts that way for lyrics) leave it free."""
+    with svc.session_factory() as session:
+        pubs = session.scalars(select(Publication).where(Publication.draft_id == draft_id))
+        return any(PubStatus(p.status) is not PubStatus.rejected or p.external_id for p in pubs)
 
 
 def _timings(path: Path) -> list[BeatTiming]:
@@ -70,13 +80,13 @@ def rerender_draft(
         state, line, raw = draft.state, draft.content_line, draft.storyboard_json
     if state not in OPEN_STATES:
         return f"skipped:{state.value}"
+    if video_taken(svc, draft_id):
+        return "skipped:frozen"
 
     if line == LYRICS_LINE:
         if state != DraftState.ready_for_review:
             return f"skipped:{state.value}"
-        rebuild_lyrics_draft(
-            svc, draft_id, fetch=lyrics_fetch, render=lyrics_render, reuse_code=True
-        )
+        rebuild_lyrics_draft(svc, draft_id, fetch=lyrics_fetch, render=lyrics_render, rerender=True)
         return "lyrics"
 
     mdir = svc.media_dir(draft_id)

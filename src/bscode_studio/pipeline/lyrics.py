@@ -24,7 +24,7 @@ from bscode_studio.lyrics.code import STYLE_LANGUAGES, LyricsCode, Style, next_s
 from bscode_studio.lyrics.fragment import Fragment, clock, parse_clock, pick_fragment
 from bscode_studio.lyrics.source import LyricsError, Track, fetch_synced, load_lrc_file
 from bscode_studio.metadata.build import build_caption, build_youtube, validate_field
-from bscode_studio.pipeline.batch import fail_draft, short_error
+from bscode_studio.pipeline.batch import ERR_LIMIT, fail_draft, short_error
 from bscode_studio.pipeline.services import (
     FINAL,
     STORYBOARD,
@@ -239,18 +239,31 @@ def _saved_code(mdir: Path) -> tuple[LyricsCode, Style] | None:
     return LyricsCode.model_validate_json(code_path.read_text(encoding="utf-8")), style
 
 
+def _back_to_review(svc: Services, draft_id: str, message: str) -> None:
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            return
+        draft.state = DraftState.ready_for_review
+        draft.error = message[:ERR_LIMIT]
+        record_event(session, draft_id, "rerender_failed", {"error": message[:500]})
+        session.commit()
+
+
 def build_lyrics_draft(
     svc: Services,
     draft_id: str,
     fetch: Callable[[str, str], Track] = fetch_synced,
     render: Callable[..., Path] = render_lyrics_video,
     *,
-    reuse_code: bool = False,
+    rerender: bool = False,
 ) -> None:
     """Fill an ``authoring`` lyrics draft and move it to ``ready_for_review``.
 
-    ``reuse_code`` rebuilds from the saved ``lyrics_code.json`` and the saved style
-    (no author call): used to re-render existing drafts with a new look."""
+    ``rerender`` gives an existing draft the current look: it must rebuild from the saved
+    ``lyrics_code.json`` and style (never an author call), keeps the platform texts (Edgar
+    may have edited them) and, if anything goes wrong or is interrupted, puts the draft
+    back in review instead of failing it."""
     mdir = svc.media_dir(draft_id)
     try:
         req = LyricsRequest(**json.loads((mdir / REQUEST).read_text(encoding="utf-8")))
@@ -261,11 +274,15 @@ def build_lyrics_draft(
         frag = pick_fragment(
             track.lines, parse_clock(req.start), parse_clock(req.end), track.duration
         )
-        saved = _saved_code(mdir) if reuse_code else None
+        saved = _saved_code(mdir) if rerender else None
+        if rerender and saved is None:
+            raise LyricsError("no saved lyrics code and style to re-render from")
         style = saved[1] if saved else _resolve_style(svc, draft_id, req.style)
         languages = STYLE_LANGUAGES[style]
         lyric_texts = [ln.text for ln in frag.lines]
 
+        if saved:  # the song source may have changed since the code was written
+            saved[0].check_against(len(frag.lines), style)
         code = saved[0] if saved else _write_code(svc, track, lyric_texts, languages, style)
         texts = _texts(track, code, req.language)
         _validate_texts(svc, texts)
@@ -288,27 +305,31 @@ def build_lyrics_draft(
         )
         write_json(mdir / STORYBOARD, sb.model_dump(mode="json"))
         write_json(mdir / CODE_FILE, code.model_dump(mode="json"))
-    except Exception as exc:
-        fail_draft(svc, draft_id, f"lyrics failed: {short_error(exc)}")
+    except BaseException as exc:
+        if rerender:  # the old video is untouched or already replaced whole: reviewable
+            _back_to_review(svc, draft_id, f"re-render failed: {short_error(exc)}")
+        elif isinstance(exc, Exception):
+            fail_draft(svc, draft_id, f"lyrics failed: {short_error(exc)}")
         raise
 
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         assert draft is not None
         draft.storyboard_json = sb.model_dump_json()
-        session.query(PlatformText).filter(PlatformText.draft_id == draft_id).delete()
-        for platform, t in texts.items():
-            session.add(
-                PlatformText(
-                    draft_id=draft_id,
-                    platform=platform,
-                    title_es=t.title_es,
-                    title_en=t.title_en,
-                    body_es=t.body_es,
-                    body_en=t.body_en,
-                    hashtags=list(t.hashtags),
+        if not rerender:
+            session.query(PlatformText).filter(PlatformText.draft_id == draft_id).delete()
+            for platform, t in texts.items():
+                session.add(
+                    PlatformText(
+                        draft_id=draft_id,
+                        platform=platform,
+                        title_es=t.title_es,
+                        title_en=t.title_en,
+                        body_es=t.body_es,
+                        body_en=t.body_en,
+                        hashtags=list(t.hashtags),
+                    )
                 )
-            )
         if (
             Platform.youtube in svc.publishers
             and session.scalar(
