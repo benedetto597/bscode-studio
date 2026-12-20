@@ -1,0 +1,29 @@
+<div class="zone">
+  <div class="cf-canvas" style="width: {{ ctx.zone_w }}px; height: {{ ctx.zone_h }}px;">
+    {%- if ctx.connectors %}
+    <svg class="cf-links" viewBox="0 0 {{ ctx.zone_w }} {{ ctx.zone_h }}" width="{{ ctx.zone_w }}" height="{{ ctx.zone_h }}" aria-hidden="true">
+      {%- for conn in ctx.connectors %}
+      <path id="{{ conn.id }}" pathLength="100" class="cf-path{% if conn.focused %} cf-path-focus{% endif %}" d="{{ conn.d }}" style="--len: 100; animation: draw {{ '%.4f'|format(conn.dur) }}s var(--ease) {{ '%.4f'|format(conn.start) }}s both;"/>
+      <circle class="cf-node{% if conn.focused %} cf-node-focus{% endif %}" cx="{{ '%.1f'|format(conn.x1) }}" cy="{{ '%.1f'|format(conn.y1) }}" r="3" style="animation: fadeIn 0.2s ease-out {{ '%.4f'|format(conn.start) }}s both;"/>
+      <circle class="cf-node{% if conn.focused %} cf-node-focus{% endif %}" cx="{{ '%.1f'|format(conn.x2) }}" cy="{{ '%.1f'|format(conn.y2) }}" r="3" style="animation: fadeIn 0.2s ease-out {{ '%.4f'|format(conn.start + conn.dur * 0.85) }}s both;"/>
+      {%- endfor %}
+    </svg>
+    {%- for conn in ctx.connectors %}
+    <div class="dot cf-dot{% if conn.focused %} cf-dot-focus{% endif %}" aria-hidden="true" data-path="#{{ conn.id }}" data-start="{{ '%.4f'|format(conn.dot_start) }}" data-dur="{{ '%.4f'|format(conn.dot_dur) }}" data-loops="{{ conn.dot_loops }}"></div>
+    {%- endfor %}
+    {%- endif %}
+    {%- for card in ctx.cards %}
+    <div class="card cf-card{% if card.focused %} card-focus{% endif %}{% if ctx.compact %} cf-compact{% endif %}" style="left: {{ card.x }}px; top: {{ card.y }}px; width: {{ card.w }}px; height: {{ card.h }}px; animation: {{ card.anim_name }} {{ '%.4f'|format(card.step.dur) }}s var(--ease) {{ '%.4f'|format(card.step.start) }}s both;">
+      {%- if card.icon_template %}
+      <div class="cf-ico" aria-hidden="true">{% include card.icon_template %}</div>
+      {%- endif %}
+      <div class="cf-body">
+        <div class="cf-label">{{ card.label }}</div>
+        {%- if card.sub %}
+        <div class="cf-sub">{{ card.sub }}</div>
+        {%- endif %}
+      </div>
+    </div>
+    {%- endfor %}
+  </div>
+</div>

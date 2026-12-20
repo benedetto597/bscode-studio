@@ -1,0 +1,27 @@
+<div class="zone">
+  <div class="cta-glow" aria-hidden="true" style="animation: fadeIn {{ '%.4f'|format(ctx.step_logo.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_logo.start) }}s both;"></div>
+  <img class="cta-logo" src="logo.png" alt="BSCode" style="animation: pop {{ '%.4f'|format(ctx.step_logo.dur) }}s var(--spring) {{ '%.4f'|format(ctx.step_logo.start) }}s both;">
+  <div class="cta-brand" style="animation: rise {{ '%.4f'|format(ctx.step_brand.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_brand.start) }}s both;">BS<span class="cta-brand-accent">Code</span></div>
+  <div class="cta-handle" style="animation: rise {{ '%.4f'|format(ctx.step_brand.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_brand.start) }}s both;">{{ handle }}</div>
+  {%- if ctx.repo_label %}
+  <div class="cta-repo" style="font-size: {{ ctx.repo_size }}px; animation: rise {{ '%.4f'|format(ctx.step_repo.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_repo.start) }}s both;">
+    <span class="cta-repo-ico" aria-hidden="true">{% include "icons/code.svg" %}</span>
+    <span class="cta-repo-text">{{ ctx.repo_label }}</span>
+  </div>
+  {%- endif %}
+  <div class="cta-action" style="animation: rise {{ '%.4f'|format(ctx.step_btn.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_btn.start) }}s both;">
+    <div class="cta-btn" style="animation: a-press {{ '%.4f'|format(ctx.click_dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_press.start) }}s both, a-btn-glow {{ '%.4f'|format(ctx.bg_dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_press.start) }}s forwards;">
+      <div class="cta-btn-bg-wrap" aria-hidden="true">
+        <div class="cta-btn-bg" style="animation: a-follow-bg {{ '%.4f'|format(ctx.bg_dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_press.start) }}s forwards;"></div>
+        <div class="cta-ripple" style="animation: a-ripple {{ '%.4f'|format(ctx.step_press.dur) }}s ease-out {{ '%.4f'|format(ctx.step_press.start) }}s both;"></div>
+      </div>
+      <span class="cta-label-before" style="animation: out {{ '%.4f'|format(ctx.out_dur) }}s ease-in {{ '%.4f'|format(ctx.step_press.start) }}s forwards;">Seguir</span>
+      <span class="cta-label-after" style="animation: pop {{ '%.4f'|format(ctx.after_dur) }}s var(--spring) {{ '%.4f'|format(ctx.after_start) }}s both;">Siguiendo ✓</span>
+    </div>
+    <div class="cta-cursor-wrap" aria-hidden="true" style="animation: a-cursor-in {{ '%.4f'|format(ctx.step_cursor.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_cursor.start) }}s both;">
+      <svg class="cta-cursor" viewBox="0 0 24 24" style="animation: a-cursor-click {{ '%.4f'|format(ctx.click_dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_press.start) }}s both;">
+        <path d="M5 3l14 8-6 1.6L10 19z"/>
+      </svg>
+    </div>
+  </div>
+</div>

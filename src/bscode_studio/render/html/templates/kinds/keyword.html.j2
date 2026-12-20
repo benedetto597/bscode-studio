@@ -1,0 +1,15 @@
+<div class="zone">
+  <div class="kw-glow" aria-hidden="true" style="animation: fadeIn {{ '%.4f'|format(ctx.step_word.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_word.start) }}s both;"></div>
+  <div class="kw-word" style="font-size: {{ ctx.word_size }}px; animation: pop {{ '%.4f'|format(ctx.step_word.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_word.start) }}s both;">{{ ctx.word }}</div>
+  <div class="kw-rule" aria-hidden="true" style="animation: fill {{ '%.4f'|format(ctx.step_word.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_word.start) }}s both;"></div>
+  {%- if ctx.chips %}
+  <div class="kw-chips">
+    {%- for chip in ctx.chips %}
+    <div class="kw-chip" style="font-size: {{ ctx.chip_size }}px; animation: rise {{ '%.4f'|format(chip.step.dur) }}s var(--ease) {{ '%.4f'|format(chip.step.start) }}s both;">
+      <span class="kw-dot" aria-hidden="true"></span>
+      <span class="kw-chip-text">{{ chip.text }}</span>
+    </div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+</div>
