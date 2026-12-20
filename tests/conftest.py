@@ -122,7 +122,7 @@ class FakeExamples:
         return "sha123", f"https://github.com/x/examples/tree/main/{rel}"
 
 
-def fake_render(sb, durations, out, preset, custom_code, brand_dir):
+def fake_render(sb, durations, out, preset, custom_code, brand_dir, **kwargs):
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"\x00")

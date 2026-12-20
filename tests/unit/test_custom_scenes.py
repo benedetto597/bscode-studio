@@ -353,7 +353,7 @@ def test_draft_render_uses_stored_storyboard_only(_restore_root_handlers, monkey
     def author_must_not_be_called(*a, **k):
         raise AssertionError("draft render must not call the author")
 
-    def render(sb_, durations, out, preset, codes, brand_dir):
+    def render(sb_, durations, out, preset, codes, brand_dir, **kwargs):
         rendered.update(sb=sb_, codes=codes)
 
     svc = SimpleNamespace(

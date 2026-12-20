@@ -210,7 +210,9 @@ def _finalize(
         silent = resolve_footage_path(mdir, sb)
     else:
         durations = [max(t.end - t.start, 0.1) for t in timings]
-        silent = svc.render(sb, durations, mdir / SILENT, svc.final_preset, codes, svc.brand_dir)
+        silent = svc.render(
+            sb, durations, mdir / SILENT, svc.final_preset, codes, svc.brand_dir, words=words
+        )
 
     ass = mdir / BURN_ASS
     ass.write_text(

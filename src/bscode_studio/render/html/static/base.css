@@ -1,0 +1,408 @@
+/* Base styles and shared motion primitives for the BSCode HTML scene engine.
+ * Design space: 540x960 CSS px. Colors come exclusively from brand CSS tokens.
+ */
+
+:root {
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@property --n {
+  syntax: '<integer>';
+  inherits: false;
+  initial-value: 0;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 540px;
+  height: 960px;
+  overflow: hidden;
+  background: var(--deep);
+  color: var(--fg);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- Global stage and ambient layers ------------------------------------ */
+
+.stage {
+  position: relative;
+  width: 540px;
+  height: 960px;
+  overflow: hidden;
+  background: var(--bg);
+  animation: drift var(--total-dur, 10s) linear both;
+}
+
+.grid {
+  position: absolute;
+  inset: -48px;
+  background-image:
+    linear-gradient(rgba(var(--fg-rgb), 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--fg-rgb), 0.055) 1px, transparent 1px);
+  background-size: 48px 48px;
+  animation:
+    fadeIn 0.8s ease-out both,
+    gridPan 10s linear infinite;
+}
+
+.glow-bg {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    58% 38% at 50% 32%,
+    rgba(var(--accent-rgb), 0.18),
+    transparent 70%
+  );
+  pointer-events: none;
+}
+
+.vignette {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    128% 88% at 50% 44%,
+    transparent 52%,
+    rgba(var(--deep-rgb), 0.92) 100%
+  );
+  pointer-events: none;
+  z-index: 5;
+}
+
+.sparkles {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.sparkle {
+  position: absolute;
+  font-family: var(--mono);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent-tint);
+  text-shadow: 0 0 10px rgba(var(--accent-rgb), 0.55);
+  animation: twinkle var(--dur, 3.6s) ease-in-out var(--delay, 0s) infinite;
+}
+
+/* ---- Positioning utilities ---------------------------------------------- */
+
+.abs {
+  position: absolute;
+}
+
+.center-x {
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+}
+
+/* ---- Shared motion keyframes -------------------------------------------- */
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes beatIn {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+    filter: blur(12px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.04);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes slideL {
+  from {
+    opacity: 0;
+    transform: translateX(-36px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes slideR {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+
+@keyframes out {
+  from {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-26px) scale(0.97);
+    filter: blur(10px);
+  }
+}
+
+@keyframes drift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.035);
+  }
+}
+
+@keyframes gridPan {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-48px);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: var(--len, 100);
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes type {
+  from {
+    width: 0;
+  }
+  to {
+    width: var(--chars);
+  }
+}
+
+@keyframes blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes count {
+  from {
+    --n: var(--from, 0);
+  }
+  to {
+    --n: var(--to, 100);
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.14;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 0.52;
+    transform: scale(1.1);
+  }
+}
+
+/* ---- Section pill (ONLY section pills use the .pill class) -------------- */
+
+.pill {
+  position: absolute;
+  top: 76px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  z-index: 20;
+}
+
+.pill > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.1);
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--accent-tint);
+  box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.2);
+}
+
+.pill b {
+  background: var(--accent);
+  color: var(--fg);
+  border-radius: 6px;
+  padding: 3px 6px;
+  letter-spacing: 0.04em;
+}
+
+/* ---- Shared components -------------------------------------------------- */
+
+.card {
+  background: rgba(var(--surface-rgb), 0.94);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.card-focus {
+  border-color: rgba(var(--accent-rgb), 0.72);
+  box-shadow:
+    0 0 34px rgba(var(--accent-rgb), 0.28),
+    inset 0 0 22px rgba(var(--accent-rgb), 0.08);
+}
+
+.chip,
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-rgb), 0.45);
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--accent-tint);
+}
+
+.dot {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 9px;
+  height: 9px;
+  margin: -4.5px 0 0 -4.5px;
+  border-radius: 50%;
+  opacity: 0;
+  background: var(--accent-tint);
+  box-shadow: 0 0 10px 2px rgba(var(--accent-rgb), 0.9);
+}
+
+/* ---- Beat container & content zone -------------------------------------- */
+
+.beat {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+.beat[hidden] {
+  display: none !important;
+}
+
+/* Content zone: y in [8%, 58%] (77px..557px), leaving room for pill at top
+ * and keeping the right 10% (54px) free for platform UI. */
+.zone {
+  position: absolute;
+  top: 124px;
+  left: 28px;
+  right: 56px;
+  height: 428px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- Fallback beat headline --------------------------------------------- */
+
+.fallback-headline {
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 52px;
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  text-align: center;
+  color: var(--fg);
+  overflow-wrap: break-word;
+  max-width: 100%;
+  text-shadow:
+    0 0 18px rgba(var(--accent-rgb), 0.58),
+    0 0 56px rgba(var(--accent-rgb), 0.35);
+}
+
+.fallback-rule {
+  height: 3px;
+  width: 180px;
+  margin-top: 18px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  transform-origin: center;
+}

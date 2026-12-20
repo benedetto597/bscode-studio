@@ -40,6 +40,7 @@ from bscode_studio.publish.tiktok_auth import (
 )
 from bscode_studio.publish.youtube import YouTubePublisher
 from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service, run_youtube_auth
+from bscode_studio.render.engine import render_storyboard
 from bscode_studio.thumbnail.render import render_thumbnail
 
 log = logging.getLogger(__name__)
@@ -237,6 +238,7 @@ def build_services(settings: Settings) -> Services:
         ),
         brand=brand,
         brand_dir=DEFAULT_BRAND_DIR,
+        render=partial(render_storyboard, browsers_path=settings.playwright_browsers_path),
         thumbnail=partial(render_thumbnail, browsers_path=settings.playwright_browsers_path),
         publisher_factory=partial(build_publisher, settings),
     )

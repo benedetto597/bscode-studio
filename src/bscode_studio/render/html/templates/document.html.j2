@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+{{ font_faces_css }}
+{{ tokens_css }}
+{{ accent_override_css }}
+{{ base_css }}
+</style>
+<script>
+{{ runtime_js }}
+</script>
+</head>
+<body>
+<div class="stage" style="--total-dur: {{ '%.4f'|format(total_duration) }}s;">
+  <div class="grid"></div>
+  <div class="glow-bg"></div>
+  <div class="vignette"></div>
+  <div class="sparkles" aria-hidden="true">
+    {%- for sp in sparkles %}
+    <span class="sparkle" style="left: {{ sp.x }}px; top: {{ sp.y }}px; font-size: {{ sp.size }}px; --delay: {{ '%.2f'|format(sp.delay) }}s; --dur: {{ '%.2f'|format(sp.dur) }}s;">+</span>
+    {%- endfor %}
+  </div>
+  {%- for pill in pills %}
+  {% include "partials/pill.html.j2" %}
+  {%- endfor %}
+  {%- for beat in beats %}
+  <section class="beat {{ beat.kind_class }}" data-kind="{{ beat.kind }}" data-start="{{ '%.4f'|format(beat.start) }}" data-end="{{ '%.4f'|format(beat.end) }}" data-label="{{ beat.on_screen_text }}"{% if beat.animation %} style="animation: {{ beat.animation }};"{% endif %}>
+    {%- set ctx = beat.ctx %}
+    {% include beat.template %}
+  </section>
+  {%- endfor %}
+</div>
+</body>
+</html>
