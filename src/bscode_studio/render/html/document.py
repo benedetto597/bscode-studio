@@ -183,6 +183,7 @@ def build_document(
         accent_override_css=Markup(accent_override),
         base_css=Markup(_static_text("base.css") + "\n" + _kind_css()),
         runtime_js=Markup(_static_text("runtime.js")),
+        handle=brand.handle,
         total_duration=total_duration,
         sparkles=_SPARKLES,
         pills=pills,
