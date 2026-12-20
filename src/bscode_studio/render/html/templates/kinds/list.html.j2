@@ -1,0 +1,20 @@
+<div class="c-list-floor" aria-hidden="true">
+  <div class="c-list-floor-horizon"></div>
+  <div class="c-list-floor-plane"></div>
+</div>
+<div class="zone c-list-zone{% if ctx.dense %} c-list-dense{% endif %}">
+  <div class="c-list-wrap">
+    <h2 class="c-list-title" style="animation: rise {{ '%.4f'|format(ctx.title_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.title_step.start) }}s both;">{{ ctx.title }}</h2>
+    <ol class="c-list-items">
+      {%- for item in ctx.entries %}
+      <li class="card c-list-row" style="animation: slideL {{ '%.4f'|format(item.step.dur) }}s var(--ease) {{ '%.4f'|format(item.step.start) }}s both;">
+        <span class="c-list-num">{{ item.num }}</span>
+        <span class="c-list-label">{{ item.label }}</span>
+        {%- if item.tag %}
+        <span class="c-list-tag c-list-tag--{{ item.tag_tone }}">{{ item.tag }}</span>
+        {%- endif %}
+      </li>
+      {%- endfor %}
+    </ol>
+  </div>
+</div>

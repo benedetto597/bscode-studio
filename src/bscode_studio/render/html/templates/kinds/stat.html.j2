@@ -1,0 +1,21 @@
+<div class="c-stat-glow" aria-hidden="true"></div>
+<div class="zone c-stat-zone c-stat-n{{ ctx.count }}">
+  <div class="c-stat-stack">
+    {%- for item in ctx.cards %}
+    <article class="card c-stat-card{% if loop.first %} c-stat-card--lead{% endif %}" style="animation: rise {{ '%.4f'|format(item.card_dur) }}s var(--ease) {{ '%.4f'|format(item.card_start) }}s both;">
+      <div class="c-stat-head">
+        <span class="c-stat-num" data-count data-from="0" data-to="{{ item.to }}" data-start="{{ '%.4f'|format(item.count_start) }}" data-dur="{{ '%.4f'|format(item.count_dur) }}" data-decimals="{{ item.decimals }}">0</span>
+        {%- if item.unit %}
+        <span class="c-stat-unit">{{ item.unit }}</span>
+        {%- endif %}
+      </div>
+      <div class="c-stat-label">{{ item.label }}</div>
+      {%- if item.bar_pct is not none %}
+      <div class="c-stat-bar" aria-hidden="true">
+        <div class="c-stat-bar-fill" style="width: {{ '%.2f'|format(item.bar_pct) }}%; animation: fill {{ '%.4f'|format(item.count_dur) }}s var(--ease) {{ '%.4f'|format(item.count_start) }}s both;"></div>
+      </div>
+      {%- endif %}
+    </article>
+    {%- endfor %}
+  </div>
+</div>
