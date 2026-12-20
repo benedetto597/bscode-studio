@@ -43,7 +43,10 @@ def words_to_srt(words: list[Word]) -> str:
 
     cues = [
         _cue(i, g[0].start, g[-1].end, " ".join(w.text for w in g))
-        for i, g in enumerate(group_words(words), start=1)
+        # Side-file cues stay sentence-sized (up to 5 words), unlike the burned-in phrases.
+        for i, g in enumerate(
+            group_words(words, max_words=5, max_chars=10_000, min_words=2), start=1
+        )
     ]
     return "\n".join(cues)
 

@@ -10,7 +10,8 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from bscode_studio.captions.ass import build_ass
+from bscode_studio.brand_tokens import accent_hex
+from bscode_studio.captions.ass import build_ass, emphasis_terms
 from bscode_studio.captions.srt import beats_to_srt, srt_to_vtt, words_to_srt
 from bscode_studio.db.models import Draft, Publication
 from bscode_studio.db.session import record_event
@@ -197,7 +198,15 @@ def _finalize(
         silent = svc.render(sb, durations, mdir / SILENT, svc.final_preset, codes, svc.brand_dir)
 
     ass = mdir / BURN_ASS
-    ass.write_text(build_ass(words, svc.brand), encoding="utf-8")
+    ass.write_text(
+        build_ass(
+            words,
+            svc.brand,
+            emphasis=emphasis_terms(sb),
+            accent=accent_hex(svc.brand, sb.accent),
+        ),
+        encoding="utf-8",
+    )
     final = compose_final(
         silent, mdir / VOICE_CLEAN, ass, mdir / FINAL, fonts_dir=svc.brand_dir / "fonts"
     )

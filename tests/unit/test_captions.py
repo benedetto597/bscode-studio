@@ -21,43 +21,94 @@ def test_timestamp_formats():
     assert fmt_ts(3725.0006) == "01:02:05,001"
 
 
-def test_grouping_sizes_and_breaks():
-    assert [len(g) for g in group_words(_words(12))] == [5, 5, 2]
-    ws = _words(6)
-    ws[3:] = [Word(w.text, w.start + 0.6, w.end + 0.6, 0.9) for w in ws[3:]]  # 0.7 s gap
-    assert [len(g) for g in group_words(ws)] == [3, 3]
-    ws = _words(6, texts=["a", "b", "c.", "d", "e", "f"])
-    assert [len(g) for g in group_words(ws)] == [3, 3]
+def test_groups_at_most_3_words_16_chars():
+    ws = _words(7, texts=["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete"])
+    groups = group_words(ws)
+    assert [[w.text for w in g] for g in groups] == [
+        ["uno", "dos", "tres"],
+        ["cuatro", "cinco"],  # + "seis" would be 17 chars
+        ["seis", "siete"],
+    ]
+    long = _words(3, texts=["procesamiento", "de", "datos"])
+    assert [len(g) for g in group_words(long)] == [2, 1]  # "procesamiento de datos" = 22 chars
+    for g in group_words(_words(9, texts=["abcdefgh"] * 9)):
+        assert len(" ".join(w.text for w in g)) <= 16 or len(g) == 1
+
+
+def test_breaks_on_punctuation_and_gaps():
+    ws = _words(5, texts=["Hola,", "mundo", "cruel.", "Otra", "vez"])
+    assert [len(g) for g in group_words(ws)] == [1, 2, 2]
+    ws = _words(4)
+    ws[2:] = [Word(w.text, w.start + 0.7, w.end + 0.7, 0.9) for w in ws[2:]]
+    assert [len(g) for g in group_words(ws)] == [2, 2]
+
+
+def test_srt_keeps_longer_cues():
+    srt = words_to_srt(_words(12))
+    assert srt.count("-->") == 3  # 5 + 5 + 2 words, as before
 
 
 def test_hex_to_ass():
     assert hex_to_ass("#2f81f7") == "&H00F7812F"
 
 
-def test_ass_structure_and_karaoke_sums():
+def _dialogues(ass: str) -> list[str]:
+    return [ln for ln in ass.splitlines() if ln.startswith("Dialogue:")]
+
+
+def test_style_line_values():
     brand = Brand()
-    ws = _words(7, texts=["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete"])
-    ass = build_ass(ws, brand)
+    ass = build_ass(_words(3), brand)
     assert "PlayResX: 1080" in ass and "PlayResY: 1920" in ass
-    assert brand.font_sans in ass
-    assert ",540,1" in ass.replace(" ", "") or "540" in ass
-    dialogues = [ln for ln in ass.splitlines() if ln.startswith("Dialogue:")]
-    groups = group_words(ws)
-    assert len(dialogues) == len(groups)
-    for line, g in zip(dialogues, groups, strict=True):
-        total = sum(int(m) for m in re.findall(r"\\k(\d+)", line))
-        assert abs(total - round((g[-1].end - g[0].start) * 100)) <= 2
+    style = next(ln for ln in ass.splitlines() if ln.startswith("Style: Cap,"))
+    f = style.split(",")
+    assert f[1] == brand.font_sans and f[2] == "76"
+    assert f[7] == "-1"  # bold
+    assert (f[16], f[17], f[18]) == ("6", "2", "2")  # outline, shadow, bottom-center
+    assert f[21] == "680"
 
 
-def test_ass_escapes_and_wraps():
-    ws = [
-        Word("{x}\\", 0, 0.5, 1),
-        Word("anticonstitucionalmente", 0.5, 1.0, 1),
-        Word("largo", 1.0, 1.5, 1),
-    ]
-    text = build_ass(ws, Brand())
-    assert r"\{x\}\\" in text
-    assert r"\N" in text
+def test_no_karaoke_tags_and_fade():
+    ass = build_ass(_words(7), Brand())
+    lines = _dialogues(ass)
+    assert len(lines) == len(group_words(_words(7)))
+    assert all("\\k" not in ln for ln in lines)
+    assert all("{\\fad(120,0)}" in ln for ln in lines)
+
+
+def test_emphasis_word_colored_accent():
+    brand = Brand()
+    ws = _words(3, texts=["El", "algoritmo", "Función,"])
+    ass = build_ass(ws, brand, emphasis={"algoritmo", "funcion"}, accent=brand.warn)
+    line = " ".join(_dialogues(ass))
+    color = hex_to_ass(brand.warn)[4:]  # BBGGRR
+    assert f"{{\\c&H{color}&}}algoritmo" in line
+    assert f"{{\\c&H{color}&}}Función," in line
+    assert line.count(f"\\c&H{color}&") == 2
+    assert "El" in line and f"{{\\c&H{color}&}}El" not in line
+
+
+def test_ass_escapes():
+    ws = [Word("{x}\\", 0, 0.5, 1), Word("ok", 0.5, 1.0, 1)]
+    assert r"\{x\}\\" in build_ass(ws, Brand())
+
+
+def test_emphasis_terms_from_storyboard():
+    from importlib import resources
+
+    from bscode_studio.captions.ass import emphasis_terms
+    from bscode_studio.pipeline.services import load_storyboard
+
+    raw = (
+        resources.files("bscode_studio.authoring")
+        .joinpath("fake_storyboard.json")
+        .read_text(encoding="utf-8")
+    )
+    sb = load_storyboard(raw)
+    sb.beats[1].section = "Dos punteros"
+    terms = emphasis_terms(sb)
+    assert "pointers" in terms and "punteros" in terms
+    assert "dos" not in terms  # shorter than 4 characters
 
 
 def test_overlap_and_empty_words_are_clamped():
