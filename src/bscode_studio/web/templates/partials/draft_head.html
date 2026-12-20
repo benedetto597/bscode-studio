@@ -1,7 +1,7 @@
 <div id="draft-head" class="draft-head"
-     {% if poll %}hx-get="/drafts/{{ draft.id }}/header" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+     {% if poll %}hx-get="/drafts/{{ draft.id }}/header" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
   <div class="draft-top-row">
-    <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Hoy</a>
+    <a id="back-{{ draft.id }}" class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Hoy</a>
     <p class="pill"><span class="pill-badge" aria-hidden="true">{{ '%02d'|format(step_index + 1) }}</span><span>{{ steps[step_index] }}</span></p>
   </div>
   <h1>{{ title }}</h1>

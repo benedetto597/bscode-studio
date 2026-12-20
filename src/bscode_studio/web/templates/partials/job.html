@@ -1,5 +1,5 @@
 <div id="job-{{ job.id }}" class="job job-{{ status }}" role="status"
-     {% if active %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}
+     {% if active %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 2s" hx-swap="outerHTML transition:false"{% endif %}
      {% if status == 'done' %}data-announce="{{ label }}: listo."{% elif status == 'failed' %}data-announce="{{ message }}"{% endif %}>
   <p class="job-label">{{ label }}</p>
   {% if status == 'queued' %}
@@ -14,12 +14,12 @@
   <p class="pub-error"><span aria-hidden="true">⚠</span><span>{{ message }}</span></p>
   <div class="row">
     {% if retry %}
-    <button type="button" class="btn btn-primary" hx-post="{{ retry.url }}"
+    <button id="job-retry-{{ job.id }}" type="button" class="btn btn-primary" hx-post="{{ retry.url }}"
             {% if retry.vals %}hx-vals='{{ retry.vals|tojson }}'{% endif %}
             hx-target="closest .job" hx-swap="outerHTML">Reintentar</button>
     {% endif %}
-    <button type="button" class="btn" data-reload>Recargar</button>
+    <button id="job-reload-{{ job.id }}" type="button" class="btn" data-reload>Recargar</button>
   </div>
-  {% if job.error %}<details class="job-details"><summary>Detalles</summary><pre>{{ job.error }}</pre></details>{% endif %}
+  {% if job.error %}<details class="job-details"><summary id="job-details-{{ job.id }}">Detalles</summary><pre>{{ job.error }}</pre></details>{% endif %}
   {% endif %}
 </div>

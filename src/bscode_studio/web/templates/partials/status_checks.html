@@ -1,8 +1,8 @@
 <div id="status-checks"
-     {% if poll %}hx-get="/status/checks" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+     {% if poll %}hx-get="/status/checks" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
   <ul class="checks">
     {% for c in checks %}
-    <li class="check-card stagger {{ 'ok' if c.ok else ('bad' if c.required else 'soft') }}" style="--i: {{ loop.index0 }}">
+    <li class="check-card{% if not request.headers.get('hx-request') %} stagger{% endif %} {{ 'ok' if c.ok else ('bad' if c.required else 'soft') }}" style="--i: {{ loop.index0 }}">
       <div class="check-top">
         <span class="check-name">{{ c.name }}</span>
         {% if c.ok %}

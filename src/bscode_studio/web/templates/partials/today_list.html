@@ -1,14 +1,14 @@
 <div id="today-list"
-     {% if poll %}hx-get="/today/list" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+     {% if poll %}hx-get="/today/list" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
 {% set card_idx = namespace(n=0) %}
 {% for key, label, cards in groups if cards %}
 <section id="group-{{ key }}" class="group{% if cards|length > 1 %} group-multi{% endif %}">
   <h2>{{ label }} <span class="count">{{ cards|length }}</span></h2>
   <ul class="drafts">
     {% for c in cards %}
-    <li class="draft-card stagger" style="--i: {{ card_idx.n }}">
+    <li class="draft-card{% if not request.headers.get('hx-request') %} stagger{% endif %}" style="--i: {{ card_idx.n }}">
       {% set card_idx.n = card_idx.n + 1 %}
-      <a class="draft-row" href="/drafts/{{ c.id }}">
+      <a id="open-{{ c.id }}" class="draft-row" href="/drafts/{{ c.id }}">
         {% if c.thumb %}
         <img class="thumb" src="/drafts/{{ c.id }}/media/thumb.png" alt="" loading="lazy">
         {% else %}
@@ -32,11 +32,11 @@
       {% if c.can_discard or c.can_delete %}
       <div class="quick-actions">
         {% if c.can_discard %}
-        <button type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
+        <button id="discard-{{ c.id }}" type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
                 data-confirm="¿Descartar «{{ c.title }}»? Sale de Hoy.">Descartar</button>
         {% endif %}
         {% if c.can_delete %}
-        <button type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
+        <button id="delete-{{ c.id }}" type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
                 hx-vals='{"confirm": "eliminar"}'
                 data-confirm="¿Eliminar «{{ c.title }}» definitivamente? Se borra todo, también el video. No se puede deshacer."
                 data-confirm-danger>Eliminar</button>

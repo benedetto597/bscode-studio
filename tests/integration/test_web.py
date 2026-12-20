@@ -1188,3 +1188,62 @@ def test_draft_page_flags_custom_scene_fallback(env):
         s.commit()
     html = client.get(f"/drafts/{draft_id}").text
     assert "1 escena animada no pasó la revisión" in html
+
+
+def test_today_poll_swap_skips_entry_animation_and_keeps_ids(env):
+    svc, draft_id, client, _ = env
+    _set_state(svc, draft_id, DraftState.processing_voice)
+    r = client.get("/today/list", headers={"HX-Request": "true"})
+    assert r.status_code == 200
+    assert "stagger" not in r.text
+    assert "transition:false" in r.text
+    assert f'id="open-{draft_id}"' in r.text
+    assert "stagger" in client.get("/").text
+
+    _set_state(svc, draft_id, DraftState.failed, "boom")
+    failed_html = client.get("/today/list", headers={"HX-Request": "true"}).text
+    assert f'id="open-{draft_id}"' in failed_html
+    assert f'id="discard-{draft_id}"' in failed_html
+    assert f'id="delete-{draft_id}"' in failed_html
+
+
+def test_status_poll_swap_skips_entry_animation(env, monkeypatch):
+    svc, draft_id, client, _ = env
+    monkeypatch.setattr(
+        web_app,
+        "run_checks",
+        lambda settings: [Check("ffmpeg", True, "ok"), Check("gh auth", False, "nope", False)],
+    )
+    with svc.session_factory() as s:
+        s.add(Job(draft_id=draft_id, kind="voice", status=JobStatus.running))
+        s.commit()
+    poll_html = client.get("/status/checks", headers={"HX-Request": "true"}).text
+    assert "stagger" not in poll_html
+    assert "transition:false" in poll_html
+    assert "stagger" in client.get("/status").text
+
+
+def test_polling_partials_never_use_plain_outerhtml_swap():
+    import re
+    from pathlib import Path
+
+    templates_dir = Path(web_app.__file__).parent / "templates"
+    tag_re = re.compile(r"<(?:{%.*?%}|{{.*?}}|[^<>])*>", re.DOTALL)
+    polling_tags = 0
+    for path in sorted(templates_dir.rglob("*.html")):
+        html = path.read_text(encoding="utf-8")
+        for tag in tag_re.findall(html):
+            if 'hx-trigger="every' in tag:
+                polling_tags += 1
+                assert 'hx-swap="outerHTML"' not in tag, f"{path.name} uses plain outerHTML: {tag}"
+                assert "transition:false" in tag, f"{path.name} missing transition:false: {tag}"
+    assert polling_tags >= 4
+
+
+def test_app_js_pauses_polling_while_dialog_open():
+    from pathlib import Path
+
+    js = (Path(web_app.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+    assert "htmx:beforeRequest" in js
+    assert "dialog[open]" in js
+    assert "preventDefault" in js

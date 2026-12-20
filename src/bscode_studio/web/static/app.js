@@ -265,6 +265,15 @@
     else if (detail && detail.value) announce(detail.value);
   });
 
+  document.addEventListener("htmx:beforeRequest", function (e) {
+    var elt = e.detail && e.detail.elt;
+    if (!elt || !elt.getAttribute) return;
+    var trigger = (elt.getAttribute("hx-trigger") || "").trim();
+    if (/^every\b/.test(trigger) && document.querySelector("dialog[open]")) {
+      e.preventDefault();
+    }
+  });
+
   document.addEventListener("htmx:afterSwap", function (e) {
     var target = e.target;
     if (target.id === "toast") {
