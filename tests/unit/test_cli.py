@@ -343,3 +343,28 @@ def test_refresh_publishers_switches_tiktok_to_api_without_restart(monkeypatch):
     _write_tiktok_token(settings)  # what the OAuth callback does
     svc.refresh_publishers(Platform.tiktok)
     assert isinstance(svc.publishers[Platform.tiktok], TikTokInboxPublisher)
+
+
+def test_draft_rerender_needs_one_target():
+    res = runner.invoke(cli.app, ["draft", "rerender"])
+    assert res.exit_code == 2
+    res = runner.invoke(cli.app, ["draft", "rerender", "abc", "--all-open"])
+    assert res.exit_code == 2
+
+
+def test_draft_rerender_all_open_prints_each_result(monkeypatch):
+    import bscode_studio.pipeline.rerender as rr
+
+    monkeypatch.setattr(cli, "build_services", lambda s: object())
+    monkeypatch.setattr(rr, "open_draft_ids", lambda svc: ["d1", "d2", "d3"])
+    results = {"d1": "preview", "d2": "final"}
+
+    def fake(svc, draft_id):
+        if draft_id == "d3":
+            raise RuntimeError("boom")
+        return results[draft_id]
+
+    monkeypatch.setattr(rr, "rerender_draft", fake)
+    res = runner.invoke(cli.app, ["draft", "rerender", "--all-open"])
+    assert res.exit_code == 1
+    assert res.output.splitlines() == ["d1 preview", "d2 final", "d3 error: boom"]

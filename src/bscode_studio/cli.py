@@ -358,6 +358,36 @@ def draft_render(
     typer.echo(str(Path(out)))
 
 
+@draft_app.command("rerender")
+def draft_rerender(
+    draft_id: str | None = typer.Argument(None, help="Draft id (omit with --all-open)."),
+    all_open: bool = typer.Option(
+        False, "--all-open", help="Every draft awaiting voice or in review."
+    ),
+) -> None:
+    """Re-render drafts with the current engine from saved inputs (no LLM, no new voice).
+
+    Approved, rejected and failed drafts are skipped."""
+    from bscode_studio.pipeline.rerender import open_draft_ids, rerender_draft
+
+    if (draft_id is None) != all_open:
+        raise _fail("give one DRAFT_ID or --all-open", code=2)
+    svc = build_services(get_settings())
+    ids = open_draft_ids(svc) if all_open else [draft_id]
+    failures = 0
+    for i in ids:
+        try:
+            done = rerender_draft(svc, i)
+        except LookupError as exc:
+            raise _fail(str(exc)) from None
+        except Exception as exc:  # keep going: one broken draft must not stop the rest
+            failures += 1
+            done = f"error: {exc}"
+        typer.echo(f"{i} {done}")
+    if failures:
+        raise typer.Exit(1)
+
+
 @draft_app.command("import")
 def draft_import(
     video: Annotated[Path, typer.Option("--video", help="Path to source video file.")],

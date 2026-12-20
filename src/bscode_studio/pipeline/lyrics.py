@@ -11,6 +11,7 @@ import unicodedata
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import func, select
@@ -43,6 +44,7 @@ from bscode_studio.storyboard.schema import (
 
 LINE = "lyrics"
 REQUEST = "lyrics_request.json"
+CODE_FILE = "lyrics_code.json"
 ON_SCREEN_HANDLE = "@bscode.dev"  # IG/TikTok handle; lyrics are not meant for YouTube
 LANG_LABEL = {"sql": "SQL", "python": "Python", "javascript": "JavaScript"}
 
@@ -225,13 +227,30 @@ def _write_code(
     raise LyricsError(f"author kept returning invalid code: {error}")
 
 
+def _saved_code(mdir: Path) -> tuple[LyricsCode, Style] | None:
+    """The code and style of the last build, if both were saved."""
+    code_path, sb_path = mdir / CODE_FILE, mdir / STORYBOARD
+    if not (code_path.is_file() and sb_path.is_file()):
+        return None
+    sound = json.loads(sb_path.read_text(encoding="utf-8")).get("sound") or {}
+    style = sound.get("style")
+    if style not in STYLE_LANGUAGES:
+        return None
+    return LyricsCode.model_validate_json(code_path.read_text(encoding="utf-8")), style
+
+
 def build_lyrics_draft(
     svc: Services,
     draft_id: str,
     fetch: Callable[[str, str], Track] = fetch_synced,
     render: Callable[..., Path] = render_lyrics_video,
+    *,
+    reuse_code: bool = False,
 ) -> None:
-    """Fill an ``authoring`` lyrics draft and move it to ``ready_for_review``."""
+    """Fill an ``authoring`` lyrics draft and move it to ``ready_for_review``.
+
+    ``reuse_code`` rebuilds from the saved ``lyrics_code.json`` and the saved style
+    (no author call): used to re-render existing drafts with a new look."""
     mdir = svc.media_dir(draft_id)
     try:
         req = LyricsRequest(**json.loads((mdir / REQUEST).read_text(encoding="utf-8")))
@@ -242,11 +261,12 @@ def build_lyrics_draft(
         frag = pick_fragment(
             track.lines, parse_clock(req.start), parse_clock(req.end), track.duration
         )
-        style = _resolve_style(svc, draft_id, req.style)
+        saved = _saved_code(mdir) if reuse_code else None
+        style = saved[1] if saved else _resolve_style(svc, draft_id, req.style)
         languages = STYLE_LANGUAGES[style]
         lyric_texts = [ln.text for ln in frag.lines]
 
-        code = _write_code(svc, track, lyric_texts, languages, style)
+        code = saved[0] if saved else _write_code(svc, track, lyric_texts, languages, style)
         texts = _texts(track, code, req.language)
         _validate_texts(svc, texts)
         sb = _storyboard(track, frag, code, style, req.language, texts)
@@ -260,7 +280,7 @@ def build_lyrics_draft(
         render(code, frag, style, mdir / FINAL, **common)
         render_lyrics_frame(code, frag, style, mdir / THUMB, **common)
         write_json(mdir / STORYBOARD, sb.model_dump(mode="json"))
-        write_json(mdir / "lyrics_code.json", code.model_dump(mode="json"))
+        write_json(mdir / CODE_FILE, code.model_dump(mode="json"))
     except Exception as exc:
         fail_draft(svc, draft_id, f"lyrics failed: {short_error(exc)}")
         raise
@@ -316,7 +336,7 @@ def build_lyrics_draft(
             session.commit()
 
 
-def rebuild_lyrics_draft(svc: Services, draft_id: str, **build_kw) -> None:
+def rebuild_lyrics_draft(svc: Services, draft_id: str, **build_kw: Any) -> None:
     """Failed (or unpublished) lyrics draft -> authoring -> built again."""
     with svc.session_factory() as session:
         if not claim_draft(
