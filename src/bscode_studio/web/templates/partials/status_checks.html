@@ -1,0 +1,20 @@
+<div id="status-checks"
+     {% if poll %}hx-get="/status/checks" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  <ul class="checks">
+    {% for c in checks %}
+    <li class="check-card stagger {{ 'ok' if c.ok else ('bad' if c.required else 'soft') }}" style="--i: {{ loop.index0 }}">
+      <div class="check-top">
+        <span class="check-name">{{ c.name }}</span>
+        {% if c.ok %}
+        <span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>OK</span></span>
+        {% elif c.required %}
+        <span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Fallo</span></span>
+        {% else %}
+        <span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Aviso</span></span>
+        {% endif %}
+      </div>
+      <span class="check-detail">{{ c.detail }}{% if not c.ok and not c.required %} (aviso){% endif %}</span>
+    </li>
+    {% endfor %}
+  </ul>
+</div>

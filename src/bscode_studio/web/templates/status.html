@@ -1,71 +1,71 @@
 {% extends "base.html" %}
 {% block title %}Estado · BSCode Studio{% endblock %}
 {% block main %}
-<header class="page-head">
+<div class="page-head">
+  <p class="pill"><span class="pill-badge" aria-hidden="true">03</span><span>Sistema</span></p>
   <h1>Estado</h1>
   <p class="lede">{% if failing %}{{ failing }} comprobación{{ 'es' if failing != 1 }} con fallo{% else %}Todo lo necesario funciona{% endif %}</p>
-</header>
+</div>
 
-<section class="group">
+<section class="group card">
   <h2>Cuota de YouTube hoy</h2>
   <p class="quota"><span id="quota-today">{{ quota }}</span> <span class="meta">de {{ quota_daily }} unidades; se reinicia a medianoche del Pacífico</span></p>
   <div class="meter" aria-hidden="true"><span style="width: {{ [quota * 100 // quota_daily, 100]|min }}%"></span></div>
 </section>
 
-<section class="group">
+<section class="group card">
   <h2>Cola de ideas</h2>
   {% if usable is none %}
-  <p class="notice warn">No se pudo leer la cola de ideas.</p>
+  <p class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> No se pudo leer la cola de ideas.</p>
   {% else %}
   <p>{{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }} para el próximo lote.</p>
-  {% if idea_low %}<p id="idea-low" class="notice warn">Quedan menos de 4: añade ideas desde Hoy.</p>{% endif %}
+  {% if idea_low %}<p id="idea-low" class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> Quedan menos de 4: añade ideas desde Hoy.</p>{% endif %}
   {% endif %}
 </section>
 
 <section class="group">
   <h2>Comprobaciones</h2>
-  <ul class="checks">
-    {% for c in checks %}
-    <li class="check {{ 'ok' if c.ok else ('bad' if c.required else 'soft') }}">
-      <span class="dot" aria-hidden="true"></span>
-      <span class="check-name">{{ c.name }}</span>
-      <span class="check-detail">{{ c.detail }}{% if not c.ok and not c.required %} (aviso){% endif %}</span>
-    </li>
-    {% endfor %}
-  </ul>
+  {% include "partials/status_checks.html" %}
 </section>
 
-<section class="group">
-  <h2>Meta</h2>
-  {% if meta_connected %}
-  <p id="meta-status">Meta: conectado ({{ meta_page }}{% if meta_ig %} · @{{ meta_ig }}{% endif %})</p>
-  {% elif meta_revoked %}
-  <p id="meta-status">Meta: desconectado — reconecta</p>
-  {% else %}
-  <p id="meta-status">Meta: no conectado</p>
-  {% endif %}
-  <p><a href="/auth/meta/start">Conectar Meta</a></p>
-</section>
+<div class="connect-grid group">
+  <section class="card">
+    <h2>Meta</h2>
+    {% if meta_connected %}
+    <p id="meta-status" class="connect-status"><span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>Conectado</span></span><span>Meta: conectado ({{ meta_page }}{% if meta_ig %} · @{{ meta_ig }}{% endif %})</span></p>
+    {% elif meta_revoked %}
+    <p id="meta-status" class="connect-status"><span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Reconectar</span></span><span>Meta: desconectado — reconecta</span></p>
+    {% else %}
+    <p id="meta-status" class="connect-status"><span class="chip chip-muted"><span class="chip-glyph" aria-hidden="true">◌</span><span>Sin conexión</span></span><span>Meta: no conectado</span></p>
+    {% endif %}
+    <p><a class="btn" href="/auth/meta/start">Conectar Meta</a></p>
+  </section>
 
-<section class="group">
-  <h2>TikTok</h2>
-  {% if tiktok_flash %}<p class="flash ok" role="status">{{ tiktok_flash }}</p>{% endif %}
-  {% if tiktok_connected %}
-  <p id="tiktok-status">TikTok: conectado</p>
-  {% elif tiktok_revoked %}
-  <p id="tiktok-status">TikTok: desconectado — reconecta</p>
-  {% else %}
-  <p id="tiktok-status">TikTok: no conectado</p>
-  {% endif %}
-  <p><a href="/auth/tiktok/start">Conectar TikTok</a></p>
-</section>
+  <section class="card">
+    <h2>TikTok</h2>
+    {% if tiktok_flash %}<p class="flash ok" role="status"><span class="flash-glyph" aria-hidden="true">✓</span> {{ tiktok_flash }}</p>{% endif %}
+    {% if tiktok_connected %}
+    <p id="tiktok-status" class="connect-status"><span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>Conectado</span></span><span>TikTok: conectado</span></p>
+    {% elif tiktok_revoked %}
+    <p id="tiktok-status" class="connect-status"><span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Reconectar</span></span><span>TikTok: desconectado — reconecta</span></p>
+    {% else %}
+    <p id="tiktok-status" class="connect-status"><span class="chip chip-muted"><span class="chip-glyph" aria-hidden="true">◌</span><span>Sin conexión</span></span><span>TikTok: no conectado</span></p>
+    {% endif %}
+    <p><a class="btn" href="/auth/tiktok/start">Conectar TikTok</a></p>
+  </section>
+</div>
 
 <section class="group">
   <h2>Plataformas</h2>
   <ul class="checks">
     {% for name, mode in adapters %}
-    <li class="check ok"><span class="dot" aria-hidden="true"></span><span class="check-name">{{ name }}</span>
-      <span class="check-detail">{{ 'API' if mode == 'api' else 'a mano (paquete)' }}</span></li>
+    <li class="check-card ok">
+      <div class="check-top">
+        <span class="check-name">{{ name }}</span>
+        <span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>{{ 'API' if mode == 'api' else 'Manual' }}</span></span>
+      </div>
+      <span class="check-detail">{{ 'API' if mode == 'api' else 'a mano (paquete)' }}</span>
+    </li>
     {% endfor %}
   </ul>
   <p class="meta">Horas en {{ timezone }}.</p>

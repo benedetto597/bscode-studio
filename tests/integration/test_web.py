@@ -981,3 +981,210 @@ def test_lyrics_suggestions_empty_without_radar_lyrics(env):
     _, _, client, _ = env
     client.app.state.lyrics_search = lambda q: (_ for _ in ()).throw(AssertionError("no lookup"))
     assert client.get("/lyrics/suggestions").text.strip() == ""
+
+
+# --- Panel modernization (Tasks 12-14) --------------------------------------------------
+
+
+def test_tokens_css_route_and_stylesheet_order(env):
+    _, _, client, _ = env
+    r = client.get("/tokens.css")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/css")
+    css = r.text
+    for token in ("--bg:", "--surface:", "--fg:", "--muted:", "--line:", "--accent:", "--warn:"):
+        assert token in css
+    assert "@font-face" in css and "/static/fonts/" in css
+
+    html = client.get("/").text
+    tok_pos = html.index('href="/tokens.css"')
+    app_pos = html.index('href="/static/app.css"')
+    assert tok_pos < app_pos
+
+
+def test_today_polls_only_while_processing(env):
+    svc, draft_id, client, _ = env
+    # Idle (awaiting_voice, no active jobs) -> no polling attribute
+    assert 'hx-trigger="every 5s"' not in client.get("/").text
+    assert 'hx-trigger="every 5s"' not in client.get("/today/list").text
+
+    # Draft processing -> polling active
+    _set_state(svc, draft_id, DraftState.processing_voice)
+    today_html = client.get("/").text
+    assert 'hx-get="/today/list"' in today_html
+    assert 'hx-trigger="every 5s"' in today_html
+
+    # Back to ready_for_review, but a queued job exists -> polling still active
+    _make_ready(svc, draft_id)
+    with svc.session_factory() as s:
+        job = Job(draft_id=draft_id, kind="rerender", status=JobStatus.queued)
+        s.add(job)
+        s.commit()
+        job_id = job.id
+    assert 'hx-trigger="every 5s"' in client.get("/").text
+
+    # Job finishes -> polling stops
+    with svc.session_factory() as s:
+        s.get(Job, job_id).status = JobStatus.done
+        s.commit()
+    assert 'hx-trigger="every 5s"' not in client.get("/").text
+
+
+def test_status_polls_only_while_processing_and_uses_text_chips(env, monkeypatch):
+    svc, draft_id, client, _ = env
+    monkeypatch.setattr(
+        web_app,
+        "run_checks",
+        lambda settings: [Check("ffmpeg", True, "ok"), Check("gh auth", False, "nope", False)],
+    )
+    idle_html = client.get("/status").text
+    assert 'hx-trigger="every 5s"' not in idle_html
+    assert 'hx-trigger="every 5s"' not in client.get("/status/checks").text
+    assert "OK" in idle_html and "Aviso" in idle_html
+
+    with svc.session_factory() as s:
+        s.add(Job(draft_id=draft_id, kind="voice", status=JobStatus.running))
+        s.commit()
+    busy_html = client.get("/status").text
+    assert 'hx-get="/status/checks"' in busy_html
+    assert 'hx-trigger="every 5s"' in busy_html
+
+
+def test_stepper_marks_current_state_for_each_stage(env):
+    import re
+
+    svc, draft_id, client, _ = env
+
+    def current_step() -> str:
+        html = client.get(f"/drafts/{draft_id}").text
+        m = re.search(
+            r'<li[^>]*aria-current="step"[^>]*>.*?<span class="step-label">([^<]+)</span>',
+            html,
+            re.DOTALL,
+        )
+        assert m, "missing aria-current=step"
+        return m.group(1).strip()
+
+    assert current_step() == "Grabar"
+    assert 'hx-trigger="every 5s"' not in client.get(f"/drafts/{draft_id}").text
+
+    _set_state(svc, draft_id, DraftState.processing_voice)
+    assert current_step() == "Procesando"
+    assert 'hx-trigger="every 5s"' in client.get(f"/drafts/{draft_id}").text
+
+    _make_ready(svc, draft_id)
+    assert current_step() == "Revisar"
+    assert 'hx-trigger="every 5s"' not in client.get(f"/drafts/{draft_id}").text
+
+    _set_state(svc, draft_id, DraftState.approved)
+    _add_pub(svc, draft_id, Platform.youtube, PubStatus.scheduled)
+    assert current_step() == "Aprobar"
+
+    with svc.session_factory() as s:
+        for p in s.scalars(select(Publication).where(Publication.draft_id == draft_id)):
+            p.status = PubStatus.published
+        s.commit()
+    assert current_step() == "Publicado"
+
+
+def test_beat_timeline_segments_sum_to_100_and_mark_low_confidence(env):
+    import re
+
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    # Uneven durations to verify proportionality and exact 100% sum.
+    durs = [3.0, 7.5, 4.2, 8.1, 2.2]
+    t = 0.0
+    beats = []
+    for dur, conf in zip(durs, CONFIDENCES, strict=True):
+        beats.append({"start": t, "end": t + dur, "confidence": conf, "words": []})
+        t += dur
+    with svc.session_factory() as s:
+        s.get(Draft, draft_id).alignment_json = json.dumps({"words": [], "beats": beats})
+        s.commit()
+
+    html = client.get(f"/drafts/{draft_id}").text
+    pcts = [float(x) for x in re.findall(r'data-pct="([0-9.]+)"', html)]
+    assert len(pcts) == 5
+    assert sum(pcts) == pytest.approx(100.0, abs=0.05)
+    # Longest beat (index 3, 8.1s) must be wider than shortest beat (index 4, 2.2s)
+    assert pcts[3] > pcts[1] > pcts[2] > pcts[0] > pcts[4]
+    # Low-confidence beats get text "baja" (not color alone)
+    timeline_html = html.split('class="beat-timeline"', 1)[1].split('<ol class="beat-list"', 1)[0]
+    assert timeline_html.count("baja") == 2
+
+
+def test_video_vtt_track_present_only_when_file_exists(env):
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    html = client.get(f"/drafts/{draft_id}").text
+    expected = (
+        f'<track kind="captions" srclang="es" label="Español" '
+        f'src="/drafts/{draft_id}/media/captions.es.vtt" default>'
+    )
+    assert expected in html
+
+    (svc.media_dir(draft_id) / "captions.es.vtt").unlink()
+    html_no_vtt = client.get(f"/drafts/{draft_id}").text
+    assert "<track " not in html_no_vtt
+
+
+def test_form_errors_include_aria_invalid_and_describedby(env):
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    r = client.post(f"/drafts/{draft_id}/texts/youtube", data=_yt_form(title_es="x" * 101))
+    assert r.status_code == 422
+    assert 'id="errors-youtube"' in r.text
+    assert 'aria-invalid="true" aria-describedby="errors-youtube"' in r.text
+
+    _add_pub(svc, draft_id, Platform.instagram, PubStatus.manual, adapter="manual")
+    (pub,) = _pubs(svc, draft_id)
+    bad_url = client.post(f"/publications/{pub.id}/mark-published", data={"url": "not-a-url"})
+    assert bad_url.status_code == 422
+    assert f'id="pub-err-{pub.id}"' in bad_url.text
+    assert f'aria-invalid="true" aria-describedby="pub-err-{pub.id}"' in bad_url.text
+
+
+def test_destructive_confirmations_use_data_confirm_not_hx_confirm(env):
+    svc, draft_id, client, _ = env
+    _set_state(svc, draft_id, DraftState.failed, "boom")
+    for path in ("/", f"/drafts/{draft_id}"):
+        html = client.get(path).text
+        assert "hx-confirm=" not in html
+        assert "data-confirm=" in html
+        assert """hx-vals='{"confirm": "eliminar"}'""" in html
+
+
+def test_brand_logo_route_serves_png_and_404_when_missing(env, tmp_path, monkeypatch):
+    svc, _, client, _ = env
+    r = client.get("/logo.png")
+    assert r.status_code == 200
+    assert r.headers["content-type"] == "image/png"
+    assert r.headers["cache-control"] == "public, max-age=86400"
+    assert r.content.startswith(b"\x89PNG\r\n\x1a\n")
+
+    html = client.get("/").text
+    assert 'src="/logo.png"' in html
+    assert "brand-badge" not in html
+
+    monkeypatch.setattr(svc, "brand_dir", tmp_path)
+    missing = client.get("/logo.png")
+    assert missing.status_code == 404
+
+
+def test_draft_page_flags_custom_scene_fallback(env):
+    from bscode_studio.db.session import record_event
+
+    svc, draft_id, client, _ = env
+    assert "escena animada" not in client.get(f"/drafts/{draft_id}").text
+    from bscode_studio.storyboard.fallback import keyword_fallback
+
+    sb = _storyboard(svc, draft_id)
+    replaced = keyword_fallback(sb.beats[1])
+    sb = sb.model_copy(update={"beats": [sb.beats[0], replaced, *sb.beats[2:]]})
+    with svc.session_factory() as s:
+        s.get(Draft, draft_id).storyboard_json = sb.model_dump_json()
+        record_event(s, draft_id, "custom_fallback", {"beats": [replaced.id, "gone"]})
+        s.commit()
+    html = client.get(f"/drafts/{draft_id}").text
+    assert "1 escena animada no pasó la revisión" in html

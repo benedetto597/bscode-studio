@@ -13,10 +13,11 @@ from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from bscode_studio.brand_tokens import css_tokens, font_faces
 from bscode_studio.doctor import run_checks
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.pipeline.services import Services
@@ -97,6 +98,23 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
         response.headers.setdefault("Referrer-Policy", "same-origin")
         response.headers.setdefault("X-Frame-Options", "DENY")
         return response
+
+    tokens_stylesheet = css_tokens(svc.brand) + "\n" + font_faces(svc.brand, "/static/fonts")
+
+    @app.get("/tokens.css")
+    def tokens_css():
+        return Response(content=tokens_stylesheet, media_type="text/css")
+
+    @app.get("/logo.png")
+    def brand_logo():
+        path = svc.brand_dir / svc.brand.logo
+        if not path.is_file():
+            return PlainTextResponse("not found", status_code=404)
+        return FileResponse(
+            path,
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")

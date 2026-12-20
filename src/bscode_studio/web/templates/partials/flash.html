@@ -1,4 +1,5 @@
-<div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}">
+<div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" data-announce="{{ message }}">
+  <span class="flash-glyph" aria-hidden="true">{{ '⚠' if kind == 'error' else '✓' }}</span>
   <p>{{ message }}</p>
   <button type="button" class="flash-close" data-dismiss aria-label="Cerrar">×</button>
 </div>

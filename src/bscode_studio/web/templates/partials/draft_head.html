@@ -1,0 +1,28 @@
+<div id="draft-head" class="draft-head"
+     {% if poll %}hx-get="/drafts/{{ draft.id }}/header" hx-trigger="every 5s" hx-swap="outerHTML"{% endif %}>
+  <div class="draft-top-row">
+    <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Hoy</a>
+    <p class="pill"><span class="pill-badge" aria-hidden="true">{{ '%02d'|format(step_index + 1) }}</span><span>{{ steps[step_index] }}</span></p>
+  </div>
+  <h1>{{ title }}</h1>
+  <div class="draft-head-row">
+    <span class="chip state-{{ state.value }}">
+      <span class="chip-glyph" aria-hidden="true">{{ state_glyph }}</span>
+      <span>{{ state_label }}</span>
+    </span>
+  </div>
+  {% if draft.error %}
+  <p class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> {{ draft.error }}</p>
+  {% endif %}
+  <nav class="stepper-wrap" aria-label="Progreso del borrador">
+    <ol class="stepper">
+      {% for step_label in steps %}
+      <li class="step {{ 'is-done' if loop.index0 < step_index else ('is-current' if loop.index0 == step_index else 'is-todo') }}"
+          {% if loop.index0 == step_index %}aria-current="step"{% endif %}>
+        <span class="step-num" aria-hidden="true">{{ '✓' if loop.index0 < step_index else loop.index }}</span>
+        <span class="step-label">{{ step_label }}</span>
+      </li>
+      {% endfor %}
+    </ol>
+  </nav>
+</div>

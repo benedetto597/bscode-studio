@@ -82,15 +82,23 @@ def reschedule(request: Request, pub_id: str, scheduled_at: str = Form(...)):
     try:
         when = parse_local(scheduled_at, tz_of(svc))
     except ValueError:
-        return _row(request, pub_id, 422, error="Fecha u hora inválida.")
+        return _row(
+            request, pub_id, 422, error="Fecha u hora inválida.", error_field="scheduled_at"
+        )
     if (svc.clock() - when).total_seconds() > PAST_GRACE_SECONDS:
-        return _row(request, pub_id, 422, error="Esa hora ya pasó: elige una futura.")
+        return _row(
+            request,
+            pub_id,
+            422,
+            error="Esa hora ya pasó: elige una futura.",
+            error_field="scheduled_at",
+        )
     try:
         approval.reschedule(svc, pub_id, when)
     except KeyError:
         raise HTTPException(404) from None
     except InvalidTransition as exc:
-        return _row(request, pub_id, 409, error=str(exc))
+        return _row(request, pub_id, 409, error=str(exc), error_field="scheduled_at")
     return _row(request, pub_id, saved="Reprogramada.")
 
 
@@ -115,13 +123,15 @@ def retry(request: Request, pub_id: str):
 def mark_published(request: Request, pub_id: str, url: str = Form("")):
     url = url.strip()
     if not url.startswith(("https://", "http://")) or len(url) > 500:
-        return _row(request, pub_id, 422, error="Pega el enlace completo (https://…).")
+        return _row(
+            request, pub_id, 422, error="Pega el enlace completo (https://…).", error_field="url"
+        )
     try:
         approval.mark_manual_published(svc_of(request), pub_id, url)
     except KeyError:
         raise HTTPException(404) from None
     except InvalidTransition as exc:
-        return _row(request, pub_id, 409, error=str(exc))
+        return _row(request, pub_id, 409, error=str(exc), error_field="url")
     return _row(request, pub_id, saved="Marcada como publicada.")
 
 

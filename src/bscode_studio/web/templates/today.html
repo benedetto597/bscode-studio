@@ -1,54 +1,22 @@
 {% extends "base.html" %}
 {% block title %}Hoy · BSCode Studio{% endblock %}
 {% block main %}
-<header class="page-head">
+<div class="page-head">
+  <p class="pill"><span class="pill-badge" aria-hidden="true">01</span><span>Panel</span></p>
   <h1>Hoy</h1>
   <p class="lede">{% if total %}{{ total }} borrador{{ 'es' if total != 1 }} en marcha{% else %}Nada pendiente{% endif %}</p>
-</header>
+</div>
 
 {% if request.query_params.get('idea') == 'ok' %}
-<p class="flash ok" role="status">Idea guardada para el próximo lote.</p>
+<p class="flash ok" role="status"><span class="flash-glyph" aria-hidden="true">✓</span> Idea guardada para el próximo lote.</p>
 {% endif %}
 
-{% for key, label, cards in groups if cards %}
-<section id="group-{{ key }}" class="group">
-  <h2>{{ label }} <span class="count">{{ cards|length }}</span></h2>
-  <ul class="drafts">
-    {% for c in cards %}
-    <li>
-      <a class="draft-row" href="/drafts/{{ c.id }}">
-        {% if c.thumb %}<img class="thumb" src="/drafts/{{ c.id }}/media/thumb.png" alt="" loading="lazy">
-        {% else %}<span class="thumb thumb-empty" aria-hidden="true"></span>{% endif %}
-        <span class="draft-text">
-          <span class="draft-title">{{ c.title }}</span>
-          <span class="meta">{{ c.state_label }}{% if c.duration %}, {{ c.duration }}{% endif %}</span>
-          {% if c.note %}<span class="meta note">{{ c.note }}</span>{% endif %}
-          <span class="next">{{ c.action }}</span>
-        </span>
-      </a>
-      {% if c.can_discard or c.can_delete %}
-      <div class="quick-actions">
-        {% if c.can_discard %}
-        <button type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
-                hx-confirm="¿Descartar «{{ c.title }}»? Sale de Hoy.">Descartar</button>
-        {% endif %}
-        {% if c.can_delete %}
-        <button type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
-                hx-vals='{"confirm": "eliminar"}'
-                hx-confirm="¿Eliminar «{{ c.title }}» definitivamente? Se borra todo, también el video. No se puede deshacer.">Eliminar</button>
-        {% endif %}
-      </div>
-      {% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</section>
-{% endfor %}
+{% include "partials/today_list.html" %}
 
 {% if idea_low %}
 <section id="idea-low" class="notice warn">
-  <p><strong>Quedan {{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }}.</strong>
-    El lote de esta noche necesita al menos 4.</p>
+  <p class="notice-head"><span class="notice-glyph" aria-hidden="true">⚠</span><span><strong>Quedan {{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }}.</strong>
+    El lote de esta noche necesita al menos 4.</span></p>
   <details class="idea-add">
     <summary>Añadir idea</summary>
     {% include "partials/idea_form.html" %}
@@ -56,15 +24,14 @@
 </section>
 {% endif %}
 
-{% if not total %}
-<section class="empty">
-  <p>El lote nocturno crea los borradores. Si quieres un tema concreto, déjalo en la cola:</p>
-</section>
-{% endif %}
-
-<details class="idea-add">
+<details class="idea-add card-details">
   <summary>Nueva lyrics (letra como código)</summary>
-  <div class="lyrics-suggestions" hx-get="/lyrics/suggestions" hx-trigger="toggle once from:closest details" hx-swap="innerHTML"></div>
+  <div class="lyrics-suggestions" hx-get="/lyrics/suggestions" hx-trigger="toggle once from:closest details" hx-swap="innerHTML" hx-indicator="#lyrics-skel">
+    <div id="lyrics-skel" class="skeleton-wrap" aria-hidden="true">
+      <div class="skeleton"></div>
+      <div class="skeleton"></div>
+    </div>
+  </div>
   <form class="stack" method="post" action="/lyrics">
     <label>Artista
       <input name="artist" required maxlength="120" placeholder="Ej.: Bulin 47" autocomplete="off">
@@ -98,7 +65,7 @@
 </details>
 
 {% if not idea_low %}
-<details class="idea-add">
+<details class="idea-add card-details">
   <summary>Añadir idea</summary>
   {% include "partials/idea_form.html" %}
 </details>

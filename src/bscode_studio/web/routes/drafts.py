@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 
-from bscode_studio.db.models import Draft, Example, Job, PlatformText
+from bscode_studio.db.models import Draft, Event, Example, Job, PlatformText
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState, ExampleValidation, JobStatus, Platform, PubStatus
 from bscode_studio.domain.states import InvalidTransition
@@ -32,6 +32,7 @@ from bscode_studio.voice.clean import MAX_BYTES, MAX_SECONDS, MIN_SECONDS, Voice
 from bscode_studio.voice.transcribe import Word
 from bscode_studio.web import tiktok_view
 from bscode_studio.web.common import (
+    DRAFT_STATE_GLYPHS,
     DRAFT_STATE_LABELS,
     PAST_GRACE_SECONDS,
     PLATFORM_LABELS,
@@ -39,6 +40,7 @@ from bscode_studio.web.common import (
     PubView,
     alignment_of,
     default_slot,
+    draft_is_processing,
     draft_title,
     duration_of,
     final_text,
@@ -82,6 +84,24 @@ AUDIO_TYPES = {
 }
 NUDGE_DELTAS = {-0.25, 0.25}
 UPLOAD_SLACK = 1024 * 1024  # multipart overhead on top of the 50 MB audio limit
+DRAFT_STEPS = ("Grabar", "Procesando", "Revisar", "Aprobar", "Publicado")
+
+
+def _step_index(state: DraftState, pubs: list, *, has_sb: bool, has_final: bool) -> int:
+    if state is DraftState.awaiting_voice:
+        return 0
+    if state in (DraftState.authoring, DraftState.processing_voice):
+        return 1
+    if state is DraftState.ready_for_review:
+        return 2
+    if state is DraftState.approved:
+        active = [p for p in pubs if PubStatus(p.status) is not PubStatus.rejected]
+        if active and all(PubStatus(p.status) is PubStatus.published for p in active):
+            return 4
+        return 3
+    if state is DraftState.rejected:
+        return 2 if has_final else 0
+    return 2 if has_final else (0 if has_sb else 1)
 
 
 # --- view model ----------------------------------------------------------------------------
@@ -181,8 +201,15 @@ def _beats(draft: Draft) -> list[dict]:
     al = alignment_of(draft) or {}
     timings = al.get("beats") or []
     out = []
+    durs: list[float] = []
     for i, beat in enumerate(sb.beats if sb else []):
         t = timings[i] if i < len(timings) else None
+        dur = (
+            max(float(t["end"]) - float(t["start"]), 0.0)
+            if t
+            else max(float(beat.est_seconds), 0.1)
+        )
+        durs.append(dur)
         out.append(
             {
                 "index": i,
@@ -191,11 +218,38 @@ def _beats(draft: Draft) -> list[dict]:
                 "narration": beat.narration_es,
                 "start": t["start"] if t else None,
                 "end": t["end"] if t else None,
+                "dur": dur,
+                "pct": 0.0,
                 "conf": t["confidence"] if t else None,
                 "low": bool(t and t["confidence"] < LOW_CONFIDENCE),
             }
         )
+    if out:
+        total = sum(durs)
+        acc = 0.0
+        for i, item in enumerate(out):
+            if i == len(out) - 1:
+                item["pct"] = round(100.0 - acc, 2)
+            else:
+                pct = round((durs[i] / total * 100.0) if total > 0 else (100.0 / len(out)), 2)
+                item["pct"] = pct
+                acc += pct
     return out
+
+
+def _custom_fallbacks(session, draft: Draft) -> int:
+    """How many beats still show the keyword card that replaced a refused custom scene."""
+    event = session.scalars(
+        select(Event)
+        .where(Event.draft_id == draft.id, Event.type == "custom_fallback")
+        .order_by(Event.id.desc())
+        .limit(1)
+    ).first()
+    if event is None:
+        return 0
+    sb = storyboard_of(draft)
+    keyword_ids = {b.id for b in sb.beats if b.kind == "keyword"} if sb else set()
+    return len(keyword_ids & set((event.payload or {}).get("beats", [])))
 
 
 def _beats_ctx(svc, session, draft: Draft) -> dict:
@@ -203,6 +257,7 @@ def _beats_ctx(svc, session, draft: Draft) -> dict:
     pubs = pubs_of(session, draft.id)
     return {
         "draft_id": draft.id,
+        "custom_fallbacks": _custom_fallbacks(session, draft),
         "beats": _beats(draft),
         "aligned": bool(al.get("beats")),
         "dirty": bool(al.get("dirty")),
@@ -239,6 +294,14 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
         example = session.get(Example, draft_id)
         is_lyrics = draft.content_line == lyrics.LINE
         sound = sb.sound if sb else None
+        vtt_name = CAPTIONS["es"][1]
+        vtt_url = (
+            f"/drafts/{draft_id}/media/{vtt_name}"
+            if media[FINAL] and (svc.media_dir(draft_id) / vtt_name).is_file()
+            else None
+        )
+        step_index = _step_index(state, pubs, has_sb=sb is not None, has_final=media[FINAL])
+        poll = draft_is_processing(session, draft)
         return {
             "is_lyrics": is_lyrics,
             "sound": sound,
@@ -252,10 +315,15 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "title": draft_title(session, draft, sb),
             "state": state,
             "state_label": DRAFT_STATE_LABELS[state],
+            "state_glyph": DRAFT_STATE_GLYPHS[state],
+            "steps": DRAFT_STEPS,
+            "step_index": step_index,
+            "poll": poll,
             "sb": sb,
             "teleprompter": " ".join(b.narration_es for b in sb.beats) if sb else "",
             "video": FINAL if media[FINAL] else (PREVIEW if media[PREVIEW] else None),
             "is_final": media[FINAL],
+            "vtt_url": vtt_url,
             "thumb": media[THUMB],
             "can_record": not is_lyrics
             and state in (DraftState.awaiting_voice, DraftState.ready_for_review)
@@ -278,6 +346,12 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
 @router.get("/drafts/{draft_id}")
 def draft_page(request: Request, draft_id: str):
     return render(request, "draft.html", **_draft_ctx(request, draft_id))
+
+
+@router.get("/drafts/{draft_id}/header")
+def draft_header(request: Request, draft_id: str):
+    ctx = _draft_ctx(request, draft_id)
+    return render(request, "partials/draft_head.html", **ctx)
 
 
 # --- media ---------------------------------------------------------------------------------
@@ -378,7 +452,9 @@ async def upload_voice(request: Request, draft_id: str):
 # --- texts ---------------------------------------------------------------------------------
 
 
-def _validate_texts(svc, draft: Draft, platform: Platform, values: dict[str, str]) -> list[str]:
+def _validate_texts(
+    svc, draft: Draft, platform: Platform, values: dict[str, str]
+) -> tuple[list[str], set[str]]:
     tags = normalize_hashtags(values["hashtags"])
     texts = PlatformTextDraft.model_construct(
         title_es=values.get("title_es", ""),
@@ -388,25 +464,35 @@ def _validate_texts(svc, draft: Draft, platform: Platform, values: dict[str, str
         hashtags=tags,
     )
     fixed = fixed_lengths(svc, draft, platform)
-    checks: list[tuple[str, object]] = [("hashtags", tags)]
+    checks: list[tuple[str, object, tuple[str, ...]]] = [("hashtags", tags, ("hashtags",))]
     if platform is Platform.youtube:
         joined = " ".join(tags)
         checks += [
-            ("title", texts.title_es),
-            ("title", texts.title_en),
-            ("description", "x" * (len(texts.body_es) + len(joined) + fixed["desc_es"])),
-            ("description", "x" * (len(texts.body_en) + len(joined) + fixed["desc_en"])),
+            ("title", texts.title_es, ("title_es",)),
+            ("title", texts.title_en, ("title_en",)),
+            (
+                "description",
+                "x" * (len(texts.body_es) + len(joined) + fixed["desc_es"]),
+                ("body_es",),
+            ),
+            (
+                "description",
+                "x" * (len(texts.body_en) + len(joined) + fixed["desc_en"]),
+                ("body_en",),
+            ),
         ]
     else:
         total = len(texts.body_es) + len(texts.body_en) + len(" ".join(tags)) + fixed["caption"]
-        checks.append(("caption", "x" * total))
-    errors = []
-    for field_name, value in checks:
+        checks.append(("caption", "x" * total, ("body_es", "body_en")))
+    errors: list[str] = []
+    invalid: set[str] = set()
+    for field_name, value, fields in checks:
         try:
             validate_field(platform, field_name, value)  # type: ignore[arg-type]
         except ValueError as exc:
             errors.append(str(exc))
-    return errors
+            invalid.update(fields)
+    return errors, invalid
 
 
 @router.post("/drafts/{draft_id}/texts/{platform}")
@@ -434,9 +520,10 @@ def edit_texts(
         locked = pub is not None and (
             pub.external_id or PubStatus(pub.status) in (PubStatus.publishing, PubStatus.published)
         )
-        errors = _validate_texts(svc, draft, platform, values)
+        errors, invalid_fields = _validate_texts(svc, draft, platform, values)
         if locked:
             errors.append("Ya se subió: edita el texto en la plataforma.")
+            invalid_fields.update({"title_es", "title_en", "body_es", "body_en", "hashtags"})
         if errors or row is None:
             view = _platform_view(svc, session, draft, platform, pubs, values=values)
             return render(
@@ -446,6 +533,7 @@ def edit_texts(
                 p=view,
                 draft_id=draft_id,
                 errors=errors or ["No hay textos para esta plataforma."],
+                invalid_fields=invalid_fields or {"body_es", "body_en"},
             )
         row.body_es, row.body_en = values["body_es"], values["body_en"]
         if platform is Platform.youtube:
@@ -456,7 +544,13 @@ def edit_texts(
         session.commit()
         view = _platform_view(svc, session, draft, platform, pubs)
     return render(
-        request, "partials/platform.html", p=view, draft_id=draft_id, saved=True, errors=[]
+        request,
+        "partials/platform.html",
+        p=view,
+        draft_id=draft_id,
+        saved=True,
+        errors=[],
+        invalid_fields=set(),
     )
 
 
@@ -517,7 +611,7 @@ def nudge_boundary(request: Request, draft_id: str, boundary: int, delta: float 
         session.commit()
         _write_json(svc.media_dir(draft_id) / ALIGNMENT, al)
         ctx = _beats_ctx(svc, session, draft)
-    return render(request, "partials/beats.html", **ctx)
+    return render(request, "partials/beats.html", announce="Corte actualizado.", **ctx)
 
 
 @router.post("/drafts/{draft_id}/rerender")
@@ -621,8 +715,17 @@ def reject_platform(request: Request, draft_id: str, platform: Platform):
     except KeyError:
         raise HTTPException(404) from None
     except InvalidTransition as exc:
-        return _platform_partial(request, draft_id, platform, errors=[str(exc)])
-    return _platform_partial(request, draft_id, platform, errors=[])
+        return _platform_partial(
+            request, draft_id, platform, errors=[str(exc)], invalid_fields=set()
+        )
+    return _platform_partial(
+        request,
+        draft_id,
+        platform,
+        errors=[],
+        invalid_fields=set(),
+        announce=f"{PLATFORM_LABELS[platform]} rechazada.",
+    )
 
 
 # --- draft-level actions -------------------------------------------------------------------

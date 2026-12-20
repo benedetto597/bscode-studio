@@ -13,7 +13,7 @@ from bscode_studio.domain.enums import JobStatus
 from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.tiktok_auth import load_tiktok_token
 from bscode_studio.publish.youtube_auth import AuthMissing
-from bscode_studio.web.common import JOB_LABELS, render, svc_of
+from bscode_studio.web.common import JOB_LABELS, has_processing, render, svc_of
 
 router = APIRouter()
 
@@ -95,12 +95,29 @@ def quota_today(svc) -> int:
     return total
 
 
+def _status_checks_ctx(request: Request) -> dict:
+    svc = svc_of(request)
+    checks = request.app.state.checks(svc.settings)
+    with svc.session_factory() as session:
+        poll = has_processing(session)
+    return {
+        "checks": checks,
+        "failing": sum(1 for c in checks if not c.ok and c.required),
+        "poll": poll,
+    }
+
+
+@router.get("/status/checks")
+def status_checks(request: Request):
+    return render(request, "partials/status_checks.html", **_status_checks_ctx(request))
+
+
 @router.get("/status")
 def status_page(request: Request):
     from bscode_studio.web.routes.today import IDEA_LOW, usable_ideas
 
     svc = svc_of(request)
-    checks = request.app.state.checks(svc.settings)
+    checks_ctx = _status_checks_ctx(request)
     usable = usable_ideas(svc)
     try:
         meta = load_meta_token(svc.settings.secrets_dir)
@@ -122,12 +139,11 @@ def status_page(request: Request):
         tiktok_connected=tiktok is not None and tiktok.revoked_at is None,
         tiktok_revoked=tiktok is not None and tiktok.revoked_at is not None,
         tiktok_flash=tiktok_flash,
-        checks=checks,
-        failing=sum(1 for c in checks if not c.ok and c.required),
         quota=quota_today(svc),
         quota_daily=QUOTA_DAILY,
         usable=usable,
         idea_low=usable is not None and usable < IDEA_LOW,
         adapters=[(p.value, pub.mode) for p, pub in svc.publishers.items()],
         timezone=svc.settings.timezone,
+        **checks_ctx,
     )

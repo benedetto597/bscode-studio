@@ -1,7 +1,10 @@
-<div id="pub-{{ pv.id }}" class="pub s-{{ pv.status.value }}">
+<div id="pub-{{ pv.id }}" class="pub s-{{ pv.status.value }}"
+     {% if saved %}data-announce="{{ saved }}"{% elif error %}data-announce="{{ error }}"{% endif %}>
   <div class="pub-head">
-    <span class="chip s-{{ pv.status.value }}"><span class="dot" aria-hidden="true"></span>{{ pv.status_label }}</span>
-    {% if pv.overdue %}<span class="chip overdue">pendiente</span>{% endif %}
+    <div class="pub-chips">
+      <span class="chip s-{{ pv.status.value }}"><span class="chip-glyph" aria-hidden="true">{{ pv.status_glyph }}</span><span>{{ pv.status_label }}</span></span>
+      {% if pv.overdue %}<span class="chip overdue"><span class="chip-glyph" aria-hidden="true">⚠</span><span>pendiente</span></span>{% endif %}
+    </div>
     {% if pv.when %}<span class="pub-when">{{ pv.when }}</span>{% endif %}
   </div>
   {% if show_title is not defined or show_title %}
@@ -9,9 +12,9 @@
   {% endif %}
   {% if pv.url %}<a class="pub-link" href="{{ pv.url }}" rel="noopener noreferrer" target="_blank">Abrir en {{ pv.label }}</a>{% endif %}
   {% if pv.inbox %}<p class="hint">Ya se subió a tu bandeja. Ábrelo en la app de TikTok y publícalo; el panel lo marcará como publicado solo cuando TikTok lo confirme.</p>{% endif %}
-  {% if pv.error %}<p class="pub-error">{{ pv.error }}</p>{% endif %}
-  {% if error %}<p class="flash error" role="alert">{{ error }}</p>{% endif %}
-  {% if saved %}<p class="flash ok" role="status">{{ saved }}</p>{% endif %}
+  {% if pv.error %}<p class="pub-error"><span aria-hidden="true">⚠</span><span>{{ pv.error }}</span></p>{% endif %}
+  {% if error %}<p id="pub-err-{{ pv.id }}" class="flash error" role="alert"><span class="flash-glyph" aria-hidden="true">⚠</span><span>{{ error }}</span></p>{% endif %}
+  {% if saved %}<p class="flash ok" role="status"><span class="flash-glyph" aria-hidden="true">✓</span><span>{{ saved }}</span></p>{% endif %}
 
   {% if pv.can_mark %}
   <div class="manual">
@@ -22,7 +25,8 @@
     <textarea id="cap-{{ pv.id }}" class="copy-src" readonly rows="6" hidden>{{ pv.caption }}</textarea>
     <form class="stack" hx-post="/publications/{{ pv.id }}/mark-published" hx-target="#pub-{{ pv.id }}" hx-swap="outerHTML">
       <label>Enlace de la publicación
-        <input type="url" name="url" required inputmode="url" placeholder="https://" autocomplete="off">
+        <input type="url" name="url" required inputmode="url" placeholder="https://" autocomplete="off"
+               {% if error and error_field == 'url' %}aria-invalid="true" aria-describedby="pub-err-{{ pv.id }}"{% endif %}>
       </label>
       <button class="btn btn-ok" type="submit">Marcar como publicada</button>
     </form>
@@ -34,10 +38,11 @@
   {% endif %}
 
   {% if pv.can_reschedule %}
-  <details class="resched">
+  <details class="resched" {% if error and error_field == 'scheduled_at' %}open{% endif %}>
     <summary>Cambiar fecha</summary>
     <form class="stack" hx-post="/publications/{{ pv.id }}/reschedule" hx-target="#pub-{{ pv.id }}" hx-swap="outerHTML">
-      <input type="datetime-local" name="scheduled_at" value="{{ pv.when_input }}" required aria-label="Nueva fecha y hora">
+      <input type="datetime-local" name="scheduled_at" value="{{ pv.when_input }}" required aria-label="Nueva fecha y hora"
+             {% if error and error_field == 'scheduled_at' %}aria-invalid="true" aria-describedby="pub-err-{{ pv.id }}"{% endif %}>
       <button class="btn" type="submit">Guardar fecha</button>
     </form>
   </details>

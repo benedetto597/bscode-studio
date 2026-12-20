@@ -15,8 +15,8 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from bscode_studio.db.models import Draft, Event, PlatformText, Publication
-from bscode_studio.domain.enums import DraftState, Platform, PubStatus
+from bscode_studio.db.models import Draft, Event, Job, PlatformText, Publication
+from bscode_studio.domain.enums import DraftState, JobStatus, Platform, PubStatus
 from bscode_studio.domain.states import can_regenerate
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.metadata.build import build_caption, build_youtube
@@ -42,6 +42,15 @@ DRAFT_STATE_LABELS = {
     DraftState.rejected: "Descartado",
     DraftState.failed: "Con error",
 }
+DRAFT_STATE_GLYPHS = {
+    DraftState.authoring: "◌",
+    DraftState.awaiting_voice: "◉",
+    DraftState.processing_voice: "◌",
+    DraftState.ready_for_review: "◆",
+    DraftState.approved: "✓",
+    DraftState.rejected: "✕",
+    DraftState.failed: "⚠",
+}
 PUB_LABELS = {
     PubStatus.pending: "En cola",
     PubStatus.scheduled: "Programado",
@@ -50,6 +59,15 @@ PUB_LABELS = {
     PubStatus.rejected: "Rechazado",
     PubStatus.failed: "Falló",
     PubStatus.manual: "Publicar a mano",
+}
+PUB_GLYPHS = {
+    PubStatus.pending: "◌",
+    PubStatus.scheduled: "◷",
+    PubStatus.publishing: "◌",
+    PubStatus.published: "✓",
+    PubStatus.rejected: "✕",
+    PubStatus.failed: "⚠",
+    PubStatus.manual: "▸",
 }
 JOB_LABELS = {
     "voice": "Procesando tu voz y renderizando el video",
@@ -190,6 +208,37 @@ def pubs_of(session: Session, draft_id: str) -> list[Publication]:
     return list(session.scalars(select(Publication).where(Publication.draft_id == draft_id)))
 
 
+PROCESSING_STATES = (DraftState.authoring, DraftState.processing_voice)
+ACTIVE_JOB_STATUSES = (JobStatus.queued, JobStatus.running)
+
+
+def has_processing(session: Session) -> bool:
+    """True while any draft is processing or any job is queued/running."""
+    busy_draft = session.scalars(
+        select(Draft.id).where(Draft.state.in_(PROCESSING_STATES)).limit(1)
+    ).first()
+    if busy_draft is not None:
+        return True
+    busy_job = session.scalars(
+        select(Job.id).where(Job.status.in_(ACTIVE_JOB_STATUSES)).limit(1)
+    ).first()
+    return busy_job is not None
+
+
+def draft_is_processing(session: Session, draft: Draft) -> bool:
+    """True while this specific draft is processing or has a queued/running job."""
+    if DraftState(draft.state) in PROCESSING_STATES:
+        return True
+    return (
+        session.scalars(
+            select(Job.id)
+            .where(Job.draft_id == draft.id, Job.status.in_(ACTIVE_JOB_STATUSES))
+            .limit(1)
+        ).first()
+        is not None
+    )
+
+
 # --- final texts ---------------------------------------------------------------------------
 
 
@@ -279,6 +328,7 @@ class PubView:
     label: str
     status: PubStatus
     status_label: str
+    status_glyph: str
     title: str
     when: str
     when_input: str
@@ -323,6 +373,7 @@ def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) ->
         label=PLATFORM_LABELS[platform],
         status=status,
         status_label=TIKTOK_INBOX_LABEL if inbox else PUB_LABELS[status],
+        status_glyph="▸" if inbox else PUB_GLYPHS[status],
         title=draft_title(session, draft, sb),
         when=fmt_local(when, tz),
         when_input=input_local(pub.scheduled_at, tz) if pub.scheduled_at else "",

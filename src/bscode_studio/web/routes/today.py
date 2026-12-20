@@ -20,10 +20,12 @@ from bscode_studio.pipeline import discard, lyrics
 from bscode_studio.pipeline.batch import _recent_keywords
 from bscode_studio.pipeline.services import Services
 from bscode_studio.web.common import (
+    DRAFT_STATE_GLYPHS,
     DRAFT_STATE_LABELS,
     draft_title,
     duration_of,
     flash,
+    has_processing,
     in_tiktok_inbox,
     media_names,
     pubs_of,
@@ -57,7 +59,9 @@ GROUPS = (
 class Card:
     id: str
     title: str
+    state: str
     state_label: str
+    state_glyph: str
     duration: str
     thumb: bool
     action: str
@@ -90,9 +94,7 @@ def usable_ideas(svc: Services) -> int | None:
         return None
 
 
-@router.get("/")
-def today(request: Request):
-    svc = svc_of(request)
+def _today_list_ctx(svc: Services) -> dict:
     groups: dict[str, list[Card]] = {key: [] for key, _, _ in GROUPS}
     actions = {key: action for key, _, action in GROUPS}
     with svc.session_factory() as session:
@@ -123,7 +125,9 @@ def today(request: Request):
                 Card(
                     id=d.id,
                     title=draft_title(session, d, sb),
+                    state=state.value,
                     state_label=DRAFT_STATE_LABELS[state],
+                    state_glyph=DRAFT_STATE_GLYPHS[state],
                     duration=f"{secs:.0f} s" if secs else "",
                     thumb=media_names(svc, d.id)["thumb.png"],
                     action=actions[key],
@@ -133,16 +137,33 @@ def today(request: Request):
                     and discard.delete_blocker(state, pubs, session.get(Example, d.id)) is None,
                 )
             )
+        poll = has_processing(session)
+    return {
+        "groups": [(k, label, groups[k]) for k, label, _ in GROUPS],
+        "total": sum(len(v) for v in groups.values()),
+        "poll": poll,
+    }
+
+
+@router.get("/")
+def today(request: Request):
+    svc = svc_of(request)
+    ctx = _today_list_ctx(svc)
     usable = usable_ideas(svc)
     return render(
         request,
         "today.html",
         nav="today",
-        groups=[(k, label, groups[k]) for k, label, _ in GROUPS],
-        total=sum(len(v) for v in groups.values()),
         usable=usable,
         idea_low=usable is not None and usable < IDEA_LOW,
+        **ctx,
     )
+
+
+@router.get("/today/list")
+def today_list(request: Request):
+    svc = svc_of(request)
+    return render(request, "partials/today_list.html", **_today_list_ctx(svc))
 
 
 @router.post("/ideas")

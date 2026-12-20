@@ -1,27 +1,25 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} · BSCode Studio{% endblock %}
 {% block head %}<script src="/static/recorder.js" defer></script>{% endblock %}
+{% block body_class %} has-actionbar{% endblock %}
 {% block main %}
-<header class="draft-head">
-  <a class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Hoy</a>
-  <h1>{{ title }}</h1>
-  <p class="state state-{{ state.value }}"><span class="dot" aria-hidden="true"></span>{{ state_label }}</p>
-  {% if draft.error %}<p class="notice warn">{{ draft.error }}</p>{% endif %}
-</header>
+{% include "partials/draft_head.html" %}
 
 {% if video %}
 <section class="player" aria-label="Video">
-  <video controls playsinline preload="metadata"
-         src="/drafts/{{ draft.id }}/media/{{ video }}"
-         {% if thumb %}poster="/drafts/{{ draft.id }}/media/thumb.png"{% endif %}>
-    {% if is_final %}<track kind="captions" srclang="es" label="Español" src="/drafts/{{ draft.id }}/media/captions.es.vtt">{% endif %}
-  </video>
+  <div class="player-frame">
+    <video controls playsinline preload="metadata"
+           src="/drafts/{{ draft.id }}/media/{{ video }}"
+           {% if thumb %}poster="/drafts/{{ draft.id }}/media/thumb.png"{% endif %}>
+      {% if vtt_url %}<track kind="captions" srclang="es" label="Español" src="{{ vtt_url }}" default>{% endif %}
+    </video>
+  </div>
   <p class="meta">{{ 'Video final con tu voz' if is_final else 'Vista previa sin voz (tiempos estimados)' }}</p>
 </section>
 {% endif %}
 
 {% if is_lyrics %}
-<section id="voice" class="voice">
+<section id="voice" class="voice card">
   <h2>Sonido</h2>
   {% for job_id in jobs %}
   <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -40,7 +38,7 @@
   {% endif %}
 </section>
 {% else %}
-<section id="voice" class="voice">
+<section id="voice" class="voice card">
   <h2>Tu voz</h2>
   {% for job_id in jobs %}
   <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
@@ -48,14 +46,21 @@
 
   {% if sb %}
   {% if can_record %}
-  <div class="stage" data-teleprompter>
-    <div class="stage-scroll" id="teleprompter" data-wps="2.5" tabindex="0" role="button"
-         aria-label="Guion: toca para iniciar o pausar"><p>{{ teleprompter }}</p></div>
+  <div class="stage" data-teleprompter data-tp-size="m">
+    <div class="stage-scroll" id="teleprompter" data-wps="2.5" tabindex="0" role="region"
+         aria-label="Guion del teleprompter" aria-describedby="tp-hint"><p>{{ teleprompter }}</p></div>
     <div class="stage-guide" aria-hidden="true"></div>
   </div>
   <div class="stage-controls">
-    <p class="stage-hint" data-tp-hint>Toca el texto para empezar</p>
-    <button type="button" class="btn btn-quiet" data-tp-reset>Volver al inicio</button>
+    <p id="tp-hint" class="stage-hint" data-tp-hint>Toca el texto para empezar</p>
+    <div class="row">
+      <div class="tp-sizes" role="group" aria-label="Tamaño del guion">
+        <button type="button" class="btn btn-chip" data-tp-size="s" aria-pressed="false">S</button>
+        <button type="button" class="btn btn-chip" data-tp-size="m" aria-pressed="true">M</button>
+        <button type="button" class="btn btn-chip" data-tp-size="l" aria-pressed="false">L</button>
+      </div>
+      <button type="button" class="btn btn-quiet" data-tp-reset>Volver al inicio</button>
+    </div>
   </div>
 
   <div class="recorder" data-recorder data-upload="/drafts/{{ draft.id }}/voice">
@@ -66,7 +71,7 @@
     <div class="rec-review" data-rec-review hidden>
       <audio controls data-rec-audio></audio>
       <div class="row">
-        <button type="button" class="btn btn-primary" data-rec-upload>Subir esta toma</button>
+        <button type="button" class="btn btn-ok" data-rec-upload>Subir esta toma</button>
         <button type="button" class="btn btn-quiet" data-rec-again>Grabar otra</button>
       </div>
     </div>
@@ -90,34 +95,35 @@
   <p class="muted">El guion aparece cuando termine de escribirse.</p>
   {% endif %}
 </section>
-
 {% endif %}
 
 {% if sb %}
 {% if not is_lyrics %}{% include "partials/beats.html" %}{% endif %}
 
-<section class="platforms" aria-label="Plataformas">
+<section id="platforms" class="platforms" aria-label="Plataformas">
   <h2>Plataformas</h2>
-  <div class="tabs" role="tablist">
+  <div class="tabs" role="tablist" aria-label="Plataformas">
     {% for p in platforms %}
     <button type="button" role="tab" id="tab-{{ p.platform.value }}" aria-controls="pf-{{ p.platform.value }}"
-            aria-selected="{{ 'true' if loop.first else 'false' }}" data-tab="{{ p.platform.value }}">
-      {{ p.label }}{% if p.pub %}<span class="tab-dot s-{{ p.pub.status.value }}" aria-hidden="true"></span>{% endif %}
+            aria-selected="{{ 'true' if loop.first else 'false' }}"
+            tabindex="{{ '0' if loop.first else '-1' }}"
+            data-tab="{{ p.platform.value }}">
+      <span>{{ p.label }}</span>{% if p.pub %}<span class="tab-glyph s-{{ p.pub.status.value }}" aria-hidden="true">{{ p.pub.status_glyph }}</span>{% endif %}
     </button>
     {% endfor %}
   </div>
   {% for p in platforms %}
-  {% with hidden_panel = not loop.first, errors = [] %}{% include "partials/platform.html" %}{% endwith %}
+  {% with hidden_panel = not loop.first, errors = [], invalid_fields = [] %}{% include "partials/platform.html" %}{% endwith %}
   {% endfor %}
 </section>
 {% endif %}
 
-<section class="draft-actions">
+<section id="draft-actions" class="draft-actions card">
   <h2>Borrador</h2>
   {% if example %}
   <div class="example">
     <p>Ejemplo de código <code>{{ example.slug }}</code>:
-      {% if example.validation.value == 'passed' %}validado{% elif example.validation.value == 'failed' %}<strong class="warn-text">falló la validación</strong>{% elif example.validation.value == 'skipped' %}se publicará sin ejemplo{% else %}sin verificar{% endif %}{% if example.url %}, <a href="{{ example.url }}" rel="noopener noreferrer" target="_blank">ver en GitHub</a>{% endif %}</p>
+      {% if example.validation.value == 'passed' %}<span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>validado</span></span>{% elif example.validation.value == 'failed' %}<span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>falló la validación</span></span>{% elif example.validation.value == 'skipped' %}se publicará sin ejemplo{% else %}sin verificar{% endif %}{% if example.url %}, <a href="{{ example.url }}" rel="noopener noreferrer" target="_blank">ver en GitHub</a>{% endif %}</p>
     {% if example_skippable and example.validation.value != 'passed' %}
     <button type="button" class="btn" hx-post="/drafts/{{ draft.id }}/example/skip">Publicar sin ejemplo</button>
     {% endif %}
@@ -146,14 +152,42 @@
   {% endif %}
   <div id="regen-result"></div>
 
-  {% if can_reject_draft %}
-  <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/reject"
-          hx-confirm="¿Descartar este borrador? Se rechazan sus plataformas pendientes y sale de Hoy.">Descartar borrador</button>
-  {% endif %}
-  {% if can_delete_draft %}
-  <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/delete"
-          hx-vals='{"confirm": "eliminar"}'
-          hx-confirm="¿Eliminar definitivamente? Se borran el borrador, sus publicaciones, eventos, trabajos y el video. No se puede deshacer.">Eliminar definitivamente</button>
-  {% endif %}
+  <div class="row" style="margin-top: 14px">
+    {% if can_reject_draft %}
+    <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/reject"
+            data-confirm="¿Descartar este borrador? Se rechazan sus plataformas pendientes y sale de Hoy."
+            data-confirm-danger>Descartar borrador</button>
+    {% endif %}
+    {% if can_delete_draft %}
+    <button type="button" class="btn btn-danger" hx-post="/drafts/{{ draft.id }}/delete"
+            hx-vals='{"confirm": "eliminar"}'
+            data-confirm="¿Eliminar definitivamente? Se borran el borrador, sus publicaciones, eventos, trabajos y el video. No se puede deshacer."
+            data-confirm-danger>Eliminar definitivamente</button>
+    {% endif %}
+  </div>
 </section>
+
+<div class="action-bar" role="region" aria-label="Acción principal">
+  <div class="action-bar-inner">
+    <div class="action-bar-state">
+      <span class="action-bar-kicker">{{ steps[step_index] }}</span>
+      <span class="action-bar-label">{{ state_label }}</span>
+    </div>
+    {% if state.value == 'awaiting_voice' and can_record %}
+    <a class="btn btn-primary" href="#voice">Grabar voz</a>
+    {% elif state.value in ('authoring', 'processing_voice') %}
+    <a class="btn btn-primary" href="#voice">Ver avance</a>
+    {% elif state.value == 'ready_for_review' and dirty %}
+    <button type="button" class="btn btn-primary" hx-post="/drafts/{{ draft.id }}/rerender" hx-target="#beats-job">Renderizar cortes</button>
+    {% elif state.value == 'ready_for_review' %}
+    <a class="btn btn-primary" href="#platforms">Aprobar y programar</a>
+    {% elif state.value == 'approved' %}
+    <a class="btn btn-primary" href="/publications">Ver publicaciones</a>
+    {% elif state.value == 'failed' and (can_regenerate or can_rebuild) %}
+    <a class="btn btn-primary" href="#draft-actions">Regenerar</a>
+    {% else %}
+    <a class="btn btn-primary" href="/">Volver a Hoy</a>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}

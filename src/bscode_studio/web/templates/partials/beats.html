@@ -1,10 +1,28 @@
 {%- macro tc(s) -%}{{ (s // 60)|int }}:{{ '%05.2f'|format(s % 60) }}{%- endmacro -%}
-<section id="beats" class="beats">
+<section id="beats" class="beats" {% if announce %}data-announce="{{ announce }}"{% endif %}>
   <h2>Tramos</h2>
+  {% if custom_fallbacks %}
+  <p class="notice warn" role="note"><span class="notice-glyph" aria-hidden="true">⚠</span> {{ custom_fallbacks }} {{ 'escena animada no pasó' if custom_fallbacks == 1 else 'escenas animadas no pasaron' }} la revisión y {{ 'se muestra' if custom_fallbacks == 1 else 'se muestran' }} como tarjeta de palabra clave. Regenera el borrador para intentarlo otra vez.</p>
+  {% endif %}
   {% if not aligned %}
   <p class="muted">Los tiempos y la confianza aparecen cuando se procesa tu voz.</p>
   {% else %}
   <p class="muted">Confianza de la alineación por tramo. Bajo 80 %, revisa el corte en el video.</p>
+  {% endif %}
+  {% if beats %}
+  <div class="beat-timeline" role="list" aria-label="Línea de tiempo de tramos">
+    {% for b in beats %}
+    <div class="tl-seg{{ ' is-low' if b.low }}" role="listitem"
+         style="width: {{ b.pct }}%" data-pct="{{ b.pct }}"
+         title="Tramo {{ loop.index }}: {{ b.on_screen or b.kind }} ({{ '%.1f'|format(b.dur) }} s)">
+      <span class="tl-bar" aria-hidden="true"></span>
+      <span class="tl-meta">
+        <span>{{ loop.index }}</span>
+        {% if b.low %}<span class="tl-low"><span aria-hidden="true">⚠</span> baja</span>{% endif %}
+      </span>
+    </div>
+    {% endfor %}
+  </div>
   {% endif %}
   <ol class="beat-list">
     {% for b in beats %}
@@ -15,7 +33,7 @@
       </div>
       {% if b.conf is not none %}
       <div class="beat-side">
-        <span class="beat-conf{{ ' low' if b.low }}">{{ (b.conf * 100)|round|int }} %</span>
+        <span class="beat-conf{{ ' low' if b.low }}">{% if b.low %}<span aria-hidden="true">⚠</span> {{ (b.conf * 100)|round|int }} % · baja{% else %}<span aria-hidden="true">✓</span> {{ (b.conf * 100)|round|int }} %{% endif %}</span>
         <span class="beat-time">{{ tc(b.start) }}</span>
       </div>
       {% endif %}

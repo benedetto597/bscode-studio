@@ -1,16 +1,17 @@
 <div id="job-{{ job.id }}" class="job job-{{ status }}" role="status"
-     {% if active %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}>
+     {% if active %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 2s" hx-swap="outerHTML"{% endif %}
+     {% if status == 'done' %}data-announce="{{ label }}: listo."{% elif status == 'failed' %}data-announce="{{ message }}"{% endif %}>
   <p class="job-label">{{ label }}</p>
   {% if status == 'queued' %}
   <p class="meta">En espera: hay otro trabajo en curso.</p>
-  <div class="progress indeterminate"><span></span></div>
+  <div class="progress indeterminate" aria-hidden="true"><span></span></div>
   {% elif status == 'running' %}
   <p class="meta">Lleva {{ elapsed // 60 }}:{{ '%02d'|format(elapsed % 60) }}{% if job.kind in ('voice', 'rerender') %}, suele tardar 1 a 3 minutos{% endif %}.</p>
-  <div class="progress indeterminate"><span></span></div>
+  <div class="progress indeterminate" aria-hidden="true"><span></span></div>
   {% elif status == 'done' %}
-  <p class="meta">Listo. Actualizando…</p>
+  <p class="meta"><span aria-hidden="true">✓</span> Listo. Actualizando…</p>
   {% else %}
-  <p class="pub-error">{{ message }}</p>
+  <p class="pub-error"><span aria-hidden="true">⚠</span><span>{{ message }}</span></p>
   <div class="row">
     {% if retry %}
     <button type="button" class="btn btn-primary" hx-post="{{ retry.url }}"
