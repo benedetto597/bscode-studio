@@ -108,6 +108,7 @@ def test_lyrics_rebuild_reuses_saved_code_and_style(make_svc):
     def render(code, frag, style, out, **kw):
         seen.append(style)
         Path(out).write_bytes(b"mp4")
+        Path(kw["poster"]).write_bytes(b"png")
         return Path(out)
 
     monkeypatch_fetch = fake_fetch

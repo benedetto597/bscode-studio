@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import html as html_mod
+import re
+
 import httpx
 import pytest
 import respx
 
+from bscode_studio.brand import Brand
+from bscode_studio.brand_tokens import css_tokens
 from bscode_studio.lyrics.code import CodeLine, LyricsCode, next_style
-from bscode_studio.lyrics.fragment import clock, parse_clock, pick_fragment
+from bscode_studio.lyrics.fragment import TAIL_SECONDS, clock, parse_clock, pick_fragment
 from bscode_studio.lyrics.source import LRCLIB, LyricLine, LyricsError, fetch_synced, parse_lrc
-from bscode_studio.render.lyrics import THEMES, color_runs, type_schedule
+from bscode_studio.render.lyrics import type_schedule
 
 LRC = """\
 [00:01.00] intro line
@@ -102,11 +107,105 @@ def test_type_schedule_follows_lyric_times_and_splits_slots():
     assert all(s < e for s, e in sched)
 
 
-def test_color_runs_keep_every_char_per_line():
+def _doc(code: LyricsCode, frag, style: str, language: str = "es") -> str:
+    from bscode_studio.render.html.lyrics_doc import build_lyrics_document
+
+    return build_lyrics_document(
+        code,
+        frag,
+        style,
+        artist="Bulin 47",
+        title="Dame Hombro",
+        language=language,
+        handle="@bscode.dev",
+        brand=Brand(),
+        fps=30,
+    )
+
+
+def _text(doc: str) -> str:
+    return html_mod.unescape(re.sub(r"<[^>]+>", "", doc))
+
+
+def test_tail_is_1_8():
+    assert TAIL_SECONDS == 1.8
+
+
+def test_lyrics_document_keeps_every_code_char():
     code = _code((0, "SELECT a, 'b'"), (0, "FROM t; -- x"))
-    rows = color_runs(code, THEMES["sql"])
-    assert ["".join(t for t, _ in row) for row in rows] == ["SELECT a, 'b'", "FROM t; -- x"]
-    assert rows[0][0][1] == THEMES["sql"].keyword
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    lines = re.findall(
+        r'<[^>]*\bdata-start="[^"]*"[^>]*>(.*?)</div>', _doc(code, frag, "sql"), re.S
+    )
+    assert [_text(line).strip() for line in lines] == ["SELECT a, 'b'", "FROM t; -- x"]
+
+
+def test_lyrics_document_lines_follow_type_schedule():
+    code = _code((0, "SELECT hook"), (0, "FROM chorus"), (1, "WHERE two"), (2, "-- verse"))
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    doc = _doc(code, frag, "sql")
+    starts = [float(v) for v in re.findall(r'data-start="([0-9.]+)"', doc)]
+    ends = [float(v) for v in re.findall(r'data-end="([0-9.]+)"', doc)]
+    sched = type_schedule(code, frag)
+    assert starts == [round(s, 3) for s, _ in sched]
+    assert ends == [round(e, 3) for _, e in sched]
+
+
+def test_lyrics_document_uses_brand_colors_only():
+    code = _code((0, "SELECT a, 'b', 42"), (0, "FROM t; -- x"))
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    doc = _doc(code, frag, "sql")
+    allowed = {h.lower() for h in re.findall(r"#[0-9a-fA-F]{6}\b", css_tokens(Brand()))}
+    found = {h.lower() for h in re.findall(r"#[0-9a-fA-F]{3,8}\b", doc)}
+    assert found <= allowed, found - allowed
+    for catppuccin in ("cba6f7", "f5c2e7", "11111b", "1e1e2e"):
+        assert catppuccin not in doc.lower()
+
+
+@pytest.mark.parametrize(
+    ("style", "language", "chip"),
+    [
+        ("sql", "sql", "✓ query OK"),
+        ("sql", "python", "✓ ok"),
+        ("editor", "javascript", "✓ 0 errors"),
+    ],
+)
+def test_lyrics_document_status_chip_per_language(style, language, chip):
+    code = _code((0, "x = 1" if language != "sql" else "SELECT 1"), language=language)
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    text = _text(_doc(code, frag, style))
+    assert chip in text
+    others = {"✓ query OK", "✓ ok", "✓ 0 errors"} - {chip}
+    assert not any(o in text for o in others)
+
+
+def test_lyrics_document_shows_hook_credit_and_handle():
+    code = _code((0, "SELECT 1"))
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    text = _text(_doc(code, frag, "sql"))
+    assert "«Dame Hombro»" in text and "pero la letra es SQL" in text
+    assert "Bulin 47" in text and "@bscode.dev" in text and "song.sql" in text
+    en = _text(_doc(code, frag, "sql", language="en"))
+    assert "but the lyrics are SQL" in en
+
+
+def test_lyrics_document_escapes_code_and_titles():
+    code = _code((0, 'x = "<script>alert(1)</script>"'), language="python")
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    from bscode_studio.render.html.lyrics_doc import build_lyrics_document
+
+    doc = build_lyrics_document(
+        code,
+        frag,
+        "sql",
+        artist="<b>A</b>",
+        title="<i>T</i>",
+        language="es",
+        handle="@bscode.dev",
+        brand=Brand(),
+        fps=30,
+    )
+    assert "<script>alert" not in doc and "<b>A</b>" not in doc and "<i>T</i>" not in doc
 
 
 @respx.mock

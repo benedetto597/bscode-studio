@@ -31,6 +31,8 @@ def fake_fetch(artist: str, title: str) -> Track:
 def fake_render(code, frag, style, out: Path, **kw) -> Path:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(b"mp4")
+    if kw.get("poster") is not None:  # the poster comes out of the same render
+        Path(kw["poster"]).write_bytes(b"png")
     return out
 
 
