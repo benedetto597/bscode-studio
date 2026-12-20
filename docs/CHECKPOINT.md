@@ -9,7 +9,8 @@ Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sd
 Plan `docs/superpowers/plans/2026-12-19-motion-style.md`, spec `docs/superpowers/specs/2026-12-19-motion-style-design.md`, [ADR 0005](adr/0005-html-scene-engine.md). Gemini implemented most tasks through gemini-worker; Claude wrote the acceptance tests and reviewed.
 
 - Done: brand tokens + Anton, HTML scene engine, 10 kinds (groups A/B/C), sanitized `custom` fragments with keyword fallback, captions, cover, panel redesign (a11y tests + axe), lyrics on the HTML engine, `draft rerender`, Manim removed.
-- Left (Task 17): Edgar accepts one Short and one lyrics video end to end, a11y pass on the S23, back up `studio.db`, run `bscode-studio draft rerender --all-open`, whole-branch review, merge to `main` (ask first).
+- Task 17 (2026-12-20): samples accepted; `studio.db` and `media/` backed up (`bscode-data/backups/*-before-motion-rerender.*`); whole-branch review done and its five important findings fixed (rerender skips any video a platform took and never strands a draft, sanitizer keeps eased animations and refuses resource-loading CSS, Chromium reads only the staged folder, panel polling without re-animation/focus loss). `draft rerender --all-open`: 14 previews re-rendered, 17 skipped as frozen (already approved/published), 1 footage draft skipped. A first run re-rendered one published lyrics draft before the freeze rule existed; it was restored from the backup (event `restored`).
+- Left: restart the panel server so it loads this code, a11y pass on the S23, merge to `main` (ask first). Follow-ups: lyrics render in a killable subprocess, `custom_fallback` notice for stale cached code, capture should copy `brand.logo` by its configured name, 45 s render timing in the spike notes.
 
 ## Done (reviewed)
 
