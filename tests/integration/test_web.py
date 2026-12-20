@@ -1247,3 +1247,104 @@ def test_app_js_pauses_polling_while_dialog_open():
     assert "htmx:beforeRequest" in js
     assert "dialog[open]" in js
     assert "preventDefault" in js
+
+
+# --- Union style (Task 4) ---------------------------------------------------------------
+
+
+def test_today_groups_have_icon_heading(make_svc):
+    import re
+
+    svc = make_svc({"a": ["sql"], "b": ["python"], "c": ["git"]}, clock=lambda: CLOCK)
+    svc.settings.drafts_per_batch = 3
+    d_ready, d_voice, d_failed = run_batch(svc, NOW)
+    _make_ready(svc, d_ready)
+    _set_state(svc, d_failed, DraftState.failed, "boom")
+    queue = JobQueue(svc.session_factory, media_dir=svc.settings.media_dir)
+    client = TestClient(web_app.create_app(svc, queue, io_queue=queue), base_url=BASE)
+
+    html = client.get("/").text
+    for key, tone in (
+        ("ready_for_review", "tone-blue"),
+        ("awaiting_voice", "tone-orange"),
+        ("failed", "tone-red"),
+    ):
+        section = html.split(f'id="group-{key}"', 1)[1].split("</section>", 1)[0]
+        m = re.search(r"<h2\b[^>]*>(.*?)</h2>", section, re.DOTALL)
+        assert m, f"missing h2 in group-{key}"
+        h2 = m.group(1)
+        assert "sec-ico" in h2 and tone in h2, f"missing icon tile/tone in group-{key}: {h2}"
+        assert 'aria-hidden="true"' in h2
+        assert "<svg" in h2
+        sub = re.search(r'<small class="sec-sub">([^<]+)</small>', h2)
+        assert sub and sub.group(1).strip(), f"missing subtitle in group-{key}: {h2}"
+
+
+def test_publications_and_status_headings_have_icons(env, monkeypatch):
+    import re
+
+    svc, draft_id, client, _ = env
+    _make_ready(svc, draft_id)
+    _add_pub(
+        svc, draft_id, Platform.instagram, PubStatus.manual, scheduled_at=CLOCK, adapter="manual"
+    )
+    _add_pub(
+        svc,
+        draft_id,
+        Platform.youtube,
+        PubStatus.scheduled,
+        scheduled_at=CLOCK + timedelta(days=1),
+        adapter="api",
+    )
+    _add_pub(
+        svc,
+        draft_id,
+        Platform.tiktok,
+        PubStatus.published,
+        scheduled_at=CLOCK - timedelta(days=1),
+        adapter="api",
+    )
+    monkeypatch.setattr(
+        web_app,
+        "run_checks",
+        lambda settings: [Check("ffmpeg", True, "ok")],
+    )
+
+    for path, min_headings in (("/publications", 3), ("/status", 6), (f"/drafts/{draft_id}", 4)):
+        html = client.get(path).text
+        main = html.split("<main", 1)[1].split("</main>", 1)[0]
+        headings = re.findall(r"<h2\b[^>]*>.*?</h2>", main, re.DOTALL)
+        assert len(headings) >= min_headings, (
+            f"{path}: expected >= {min_headings} h2, got {len(headings)}"
+        )
+        for h2 in headings:
+            assert "sec-ico" in h2, f"{path}: h2 missing .sec-ico: {h2}"
+            assert 'aria-hidden="true"' in h2, f"{path}: h2 icon missing aria-hidden: {h2}"
+            sub = re.search(r'<small class="sec-sub">([^<]+)</small>', h2)
+            assert sub and sub.group(1).strip(), f"{path}: h2 missing .sec-sub: {h2}"
+
+
+def test_lede_is_serif_accent():
+    import re
+    from pathlib import Path
+
+    css = (Path(web_app.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    m = re.search(r"\.page-head\s+\.lede\s*\{([^}]*)\}", css, re.DOTALL)
+    assert m, "missing .page-head .lede rule in app.css"
+    body = m.group(1)
+    assert "var(--serif)" in body
+    assert "italic" in body
+    assert "var(--warn)" in body
+
+
+def test_card_accent_by_state():
+    import re
+    from pathlib import Path
+
+    css = (Path(web_app.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
+    for state in ("ready_for_review", "awaiting_voice", "failed"):
+        assert re.search(
+            rf"\.draft-card:has\(\.chip\.state-{state}\)[^{{]*\{{[^}}]*border-color:",
+            css,
+            re.DOTALL,
+        ), f"missing .draft-card state accent rule for {state}"

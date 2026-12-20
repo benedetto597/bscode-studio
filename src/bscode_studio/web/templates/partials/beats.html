@@ -1,6 +1,6 @@
 {%- macro tc(s) -%}{{ (s // 60)|int }}:{{ '%05.2f'|format(s % 60) }}{%- endmacro -%}
 <section id="beats" class="beats" {% if announce %}data-announce="{{ announce }}"{% endif %}>
-  <h2>Tramos</h2>
+  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="2.18"/><line x1="7" x2="7" y1="2" y2="22"/><line x1="17" x2="17" y1="2" y2="22"/><line x1="2" x2="22" y1="12" y2="12"/><line x1="2" x2="7" y1="7" y2="7"/><line x1="2" x2="7" y1="17" y2="17"/><line x1="17" x2="22" y1="17" y2="17"/><line x1="17" x2="22" y1="7" y2="7"/></svg></span><span class="sec-text"><span>Tramos</span><small class="sec-sub">cortes y confianza de alineación</small></span></h2>
   {% if custom_fallbacks %}
   <p class="notice warn" role="note"><span class="notice-glyph" aria-hidden="true">⚠</span> {{ custom_fallbacks }} {{ 'escena animada no pasó' if custom_fallbacks == 1 else 'escenas animadas no pasaron' }} la revisión y {{ 'se muestra' if custom_fallbacks == 1 else 'se muestran' }} como tarjeta de palabra clave. Regenera el borrador para intentarlo otra vez.</p>
   {% endif %}

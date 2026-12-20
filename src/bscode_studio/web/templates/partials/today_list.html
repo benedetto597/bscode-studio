@@ -2,8 +2,21 @@
      {% if poll %}hx-get="/today/list" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
 {% set card_idx = namespace(n=0) %}
 {% for key, label, cards in groups if cards %}
+{%- if key == 'ready_for_review' -%}
+  {%- set sec_tone, sec_sub = 'tone-blue', 'listos para tu visto bueno' -%}
+{%- elif key == 'awaiting_voice' -%}
+  {%- set sec_tone, sec_sub = 'tone-orange', 'esperan tu voz' -%}
+{%- elif key == 'failed' -%}
+  {%- set sec_tone, sec_sub = 'tone-red', 'necesitan otro intento' -%}
+{%- elif key == 'processing' -%}
+  {%- set sec_tone, sec_sub = 'tone-blue', 'trabajando en segundo plano' -%}
+{%- elif key == 'scheduled' -%}
+  {%- set sec_tone, sec_sub = 'tone-blue', 'en camino a tus redes' -%}
+{%- else -%}
+  {%- set sec_tone, sec_sub = 'tone-blue', 'en seguimiento' -%}
+{%- endif -%}
 <section id="group-{{ key }}" class="group{% if cards|length > 1 %} group-multi{% endif %}">
-  <h2>{{ label }} <span class="count">{{ cards|length }}</span></h2>
+  <h2 class="sec-head"><span class="sec-ico {{ sec_tone }}" aria-hidden="true"><svg viewBox="0 0 24 24">{% if key == 'ready_for_review' %}<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>{% elif key == 'awaiting_voice' %}<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>{% elif key == 'failed' %}<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>{% elif key == 'processing' %}<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>{% elif key == 'scheduled' %}<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>{% else %}<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>{% endif %}</svg></span><span class="sec-text"><span>{{ label }}</span><small class="sec-sub">{{ sec_sub }}</small></span> <span class="count">{{ cards|length }}</span></h2>
   <ul class="drafts">
     {% for c in cards %}
     <li class="draft-card{% if not request.headers.get('hx-request') %} stagger{% endif %}" style="--i: {{ card_idx.n }}">

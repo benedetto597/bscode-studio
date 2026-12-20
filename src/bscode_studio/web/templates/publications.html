@@ -8,8 +8,17 @@
 {% set ns = namespace(any=false, idx=0) %}
 {% for key, label, items in sections if items %}
 {% set ns.any = true %}
+{%- if key == 'action' -%}
+  {%- set sec_tone, sec_sub = 'tone-orange', 'esperan tu acción' -%}
+{%- elif key == 'upcoming' -%}
+  {%- set sec_tone, sec_sub = 'tone-blue', 'en cola para salir' -%}
+{%- elif key == 'done' -%}
+  {%- set sec_tone, sec_sub = 'tone-green', 'ya están en vivo' -%}
+{%- else -%}
+  {%- set sec_tone, sec_sub = 'tone-blue', 'publicaciones registradas' -%}
+{%- endif -%}
 <section id="pubs-{{ key }}" class="group">
-  <h2>{{ label }} <span class="count">{{ items|length }}</span></h2>
+  <h2 class="sec-head"><span class="sec-ico {{ sec_tone }}" aria-hidden="true"><svg viewBox="0 0 24 24">{% if key == 'action' %}<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>{% elif key == 'done' %}<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>{% else %}<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>{% endif %}</svg></span><span class="sec-text"><span>{{ label }}</span><small class="sec-sub">{{ sec_sub }}</small></span> <span class="count">{{ items|length }}</span></h2>
   <ul class="pubs">
     {% for pv in items %}
     <li class="stagger" style="--i: {{ ns.idx }}">
