@@ -1,4 +1,4 @@
-"""Final compose: mux the silent Manim video with the cleaned voice and burn ASS captions."""
+"""Final compose: mux the silent scene video with the cleaned voice and burn ASS captions."""
 
 from __future__ import annotations
 

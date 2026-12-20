@@ -4,10 +4,10 @@
 [![Nightly](https://github.com/benedetto597/bscode-studio/actions/workflows/nightly.yml/badge.svg)](https://github.com/benedetto597/bscode-studio/actions/workflows/nightly.yml)
 ![Python](https://img.shields.io/badge/python-3.13-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-HTMX-009688)
-![Manim](https://img.shields.io/badge/Manim-CE%200.22-orange)
+![Playwright](https://img.shields.io/badge/Playwright-Chromium-2EAD33)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A local, self-hosted content factory that turns programming and data topics into faceless, bilingual (ES/EN) vertical short videos narrated in the author's own voice. An overnight batch generates validated storyboards and Manim previews; during the day, the author records a single voice take and approves per-platform schedules from a mobile FastAPI + HTMX panel over Tailscale, triggering word-level alignment, final rendering, and scheduled publishing through official YouTube and Meta APIs.
+A local, self-hosted content factory that turns programming and data topics into faceless, bilingual (ES/EN) vertical short videos narrated in the author's own voice. An overnight batch generates validated storyboards and animated previews; during the day, the author records a single voice take and approves per-platform schedules from a mobile FastAPI + HTMX panel over Tailscale, triggering word-level alignment, final rendering, and scheduled publishing through official YouTube and Meta APIs.
 
 ![Panel demo: adding an idea, preview video, teleprompter, beats and bilingual platform texts from a phone](docs/media/demo.gif)
 
@@ -17,7 +17,7 @@ A local, self-hosted content factory that turns programming and data topics into
 
 Producing technical short-form videos daily usually stalls on repetitive editing, caption timing, cover generation, and cross-posting. BSCode Studio keeps creative control and voice authenticity with the human author while automating everything else on a single local machine:
 
-- **Overnight preparation:** A scheduled nightly batch picks top-scoring ideas (from an external trend-radar SQLite database or manual entries), generates a structured bilingual storyboard via Claude Code CLI (with Gemini API fallback), validates any companion code example, and renders a silent Manim preview.
+- **Overnight preparation:** A scheduled nightly batch picks top-scoring ideas (from an external trend-radar SQLite database or manual entries), generates a structured bilingual storyboard via Claude Code CLI (with Gemini API fallback), validates any companion code example, and renders a silent animated preview with the HTML scene engine.
 - **Phone-first human review:** From a phone on a private Tailscale tailnet, the author watches the preview, reads the teleprompter script, and records a single continuous voice take.
 - **Unattended finishing & publishing:** A serial job queue cleans audio, aligns spoken words to storyboard beats with `faster-whisper`, re-renders the final `1080x1920@30` video with burned karaoke captions and a Playwright cover thumbnail, pushes validated code examples to a public GitHub repo, and publishes to YouTube Shorts, Instagram Reels, and Facebook Reels (with manual packages for TikTok or disabled platforms).
 
@@ -34,15 +34,15 @@ Target human effort: **30–60 minutes per day** for 2 finished videos.
 | Review final video, nudge beat timings, edit texts, approve | Author | ~10 min |
 | Post TikTok (or any disabled platform) from manual package | Author | ~5 min |
 
-Measured on the development laptop (CPU-only; see [2026-11-24-cpu-and-cli.md](docs/spikes/2026-11-24-cpu-and-cli.md)): a final `1080x1920@30` Manim render of a 45 s video takes **~48.5 s**, and `faster-whisper` (`small`) transcribes 46 s of audio in **~16.6 s**.
+Measured on the development laptop (CPU-only; see [2026-11-24-cpu-and-cli.md](docs/spikes/2026-11-24-cpu-and-cli.md)): a final `1080x1920@30` render of a 38 s Short with the HTML scene engine takes **~2 min** (target: 45 s of video in at most 3 min), and `faster-whisper` (`small`) transcribes 46 s of audio in **~16.6 s**.
 
-Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authoring](docs/adr/0001-hybrid-authoring.md), [0002 single-take voice](docs/adr/0002-single-take-voice.md), [0003 Windows Task Scheduler](docs/adr/0003-windows-task-scheduler.md), [0004 Manim-only MVP](docs/adr/0004-manim-only-mvp.md)) and the full specifications ([studio design](docs/superpowers/specs/2026-11-23-bscode-studio-design.md), [social publishers design](docs/superpowers/specs/2026-11-30-social-publishers-design.md)).
+Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authoring](docs/adr/0001-hybrid-authoring.md), [0002 single-take voice](docs/adr/0002-single-take-voice.md), [0003 Windows Task Scheduler](docs/adr/0003-windows-task-scheduler.md), [0004 Manim-only MVP](docs/adr/0004-manim-only-mvp.md), superseded by [0005 HTML scene engine](docs/adr/0005-html-scene-engine.md)) and the full specifications ([studio design](docs/superpowers/specs/2026-11-23-bscode-studio-design.md), [social publishers design](docs/superpowers/specs/2026-11-30-social-publishers-design.md)).
 
 ## Features
 
 - **Dual idea ingestion & ranking:** Reads ideas from a shared trend-radar SQLite database (`bscode.db`, WAL mode) and manual ideas added via CLI or panel (`studio.db`), applying a priority boost to manual entries and avoiding keyword repeats from the last 30 days.
 - **Hybrid LLM authoring chain:** Generates Pydantic-validated bilingual storyboards via Claude Code CLI (`claude` subprocess with structured JSON output) and falls back automatically to the Google GenAI SDK (`GeminiAuthor`).
-- **Built-in & AST-guarded Manim scenes:** Ships 5 deterministic scene builders (`title_card`, `concept_flow`, `code_reveal`, `array_steps`, `cta`) using bundled OFL fonts (`Inter`, `JetBrains Mono NL`), plus LLM-authored `custom` scenes filtered by an AST allowlist (`manim`, `math`, `numpy`, `random`) and test-rendered in a scrubbed-environment subprocess.
+- **HTML scene engine (motion style):** Every video is one HTML document per draft, animated with CSS on an absolute timeline and captured frame by frame in headless Chromium into ffmpeg (deterministic, checked by per-frame MD5). Ten built-in kinds (`title_card`, `keyword`, `concept_flow`, `code_reveal`, `terminal`, `array_steps`, `stat`, `compare`, `list`, `cta`) in the BSCode palette with bundled OFL fonts (`Inter`, `JetBrains Mono NL`, `Noto Serif`, `Anton`); steps start on the spoken word when a voice alignment exists. LLM-authored `custom` scenes are HTML/SVG fragments passed through a strict allowlist sanitizer and a content-zone probe, with a `keyword` fallback.
 - **Single-take voice pipeline:** Cleans browser-recorded audio with `ffmpeg` 2-pass `loudnorm` (`-14 LUFS`, mono 48 kHz), extracts word timestamps with `faster-whisper` (`small`), aligns spoken narration to storyboard beats via fuzzy anchor matching, and lets the author nudge beat boundaries and re-render without re-recording.
 - **Captions, muxing & cover thumbnails:** Burns karaoke-style ASS captions directly into the final vertical video, generates Spanish and English `.srt`/`.vtt` tracks, and renders a `1080x1920` cover image with Playwright Chromium.
 - **Mobile approval panel (FastAPI + HTMX):** Phone-friendly UI served over loopback and exposed privately via `tailscale serve` (HTTPS), hardened with `TrustedHostMiddleware` (DNS rebinding guard), same-origin `Origin`/`Referer` checks on state-changing requests, and log redaction for tokens and OAuth query strings.
@@ -59,7 +59,7 @@ Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authorin
 | Facebook Reels | Meta Graph API `v23.0` (`rupload`) | Publisher loop, resumable (`fbv:`/`fbf:`) | `ENABLE_FACEBOOK` |
 | TikTok | Login Kit v2 (PKCE) + Content Posting API v2 | Publisher loop, inbox/draft upload (`ttp:`) | `ENABLE_TIKTOK` |
 - **Companion code examples:** Validates code snippets in isolation, scans for secrets (built-in regex + optional `gitleaks`), and commits them to a public GitHub examples repository (`EXAMPLES_REPO`) on first platform approval.
-- **Environment diagnostics:** `bscode-studio doctor` verifies `ffmpeg`/`ffprobe`, Manim, bundled fonts, writable data/secrets directories, Playwright Chromium, `gh` auth, `claude` CLI, YouTube/Meta OAuth tokens, Tailscale, and free disk space.
+- **Environment diagnostics:** `bscode-studio doctor` verifies `ffmpeg`/`ffprobe`, bundled fonts, writable data/secrets directories, Playwright Chromium, `gh` auth, `claude` CLI, YouTube/Meta OAuth tokens, Tailscale, and free disk space.
 
 ## Architecture
 
@@ -71,10 +71,10 @@ flowchart LR
     sched["Windows Task Scheduler<br/>(02:00 nightly batch)"] --> sel
     sel --> auth["LLM Authors<br/>(Claude Code, Gemini fallback)"]
     auth --> val["Storyboard validation<br/>(Pydantic + AST guard + example check)"]
-    val --> prev["Manim CE preview<br/>(silent, est_seconds)"]
+    val --> prev["HTML scene preview<br/>(silent, est_seconds)"]
     prev --> panel["Approval panel<br/>(FastAPI + HTMX)"]
     phone["Phone browser"] <-->|"Tailscale serve<br/>(HTTPS, tailnet only)"| panel
-    panel -->|"voice upload /<br/>beat nudge / regen"| cpuq["Serial CPU job queue<br/>(ffmpeg loudnorm, faster-whisper align,<br/>Manim 1080x1920, ASS captions, Playwright cover)"]
+    panel -->|"voice upload /<br/>beat nudge / regen"| cpuq["Serial CPU job queue<br/>(ffmpeg loudnorm, faster-whisper align,<br/>Chromium 1080x1920 capture, ASS captions, cover)"]
     cpuq -->|"ready_for_review"| panel
     panel -->|"approve per platform"| ioq["IO queue<br/>(immediate uploads and scheduling)"]
     ioq -->|"first publish"| exrepo["Companion examples<br/>(secret scan + GitHub push)"]
@@ -89,8 +89,8 @@ flowchart LR
 | Component | Responsibility |
 |---|---|
 | **Idea selection** (`ideas/`) | Merges trend-radar rows (`bscode.db`) with manual ideas (`studio.db`), applies `MANUAL_IDEA_BOOST`, filters by `ENABLED_LINES`, and avoids recent keyword overlap. |
-| **Authoring & guard** (`authoring/`, `storyboard/`) | Runs `ChainAuthor` (`ClaudeCodeAuthor` → `GeminiAuthor`) to emit a validated `Storyboard`; statically checks `custom` scene ASTs before sandboxed test-rendering. |
-| **Render & media** (`render/`, `voice/`, `captions/`, `thumbnail/`) | Runs Manim CE in a scrubbed-env subprocess worker, cleans audio with `ffmpeg`, aligns words with `faster-whisper`, burns ASS karaoke captions, and renders Playwright thumbnails. |
+| **Authoring & guard** (`authoring/`, `storyboard/`) | Runs `ChainAuthor` (`ClaudeCodeAuthor` → `GeminiAuthor`) to emit a validated `Storyboard`; sanitizes `custom` HTML fragments and probes them in Chromium before accepting them. |
+| **Render & media** (`render/`, `voice/`, `captions/`, `thumbnail/`) | Captures the HTML scene document in headless Chromium from a scrubbed-env subprocess worker, cleans audio with `ffmpeg`, aligns words with `faster-whisper`, burns ASS karaoke captions, and renders Playwright thumbnails. |
 | **Web panel & queues** (`web/`, `jobs/`) | FastAPI + HTMX UI backed by two SQLite-persisted `JobQueue` workers: a serial CPU queue for voice/render/regenerate jobs and a light `io_queue` so network uploads never block behind renders. |
 | **Publishers & loop** (`publish/`, `pipeline/approval.py`) | Pushes companion code examples once on first approval, uploads YouTube Shorts immediately (`native_schedule=True`), and schedules Instagram/Facebook Reels via the 60 s publisher loop with `claim_token` fencing and resumable checkpoints (`igc:`/`igp:`/`fbv:`/`fbf:`). |
 
@@ -104,7 +104,7 @@ flowchart LR
 | Configuration & validation | Pydantic v2, `pydantic-settings` |
 | CLI & automation | Typer, PowerShell scripts, Windows Task Scheduler |
 | LLM authoring | Claude Code CLI (primary), Google GenAI SDK / Gemini (fallback) |
-| Video, audio & thumbnails | Manim CE (`0.22.x`), `ffmpeg` / `ffprobe`, `faster-whisper`, PyAV, Playwright (Chromium) |
+| Video, audio & thumbnails | Playwright (Chromium) HTML scene capture, Jinja2, Pygments, `ffmpeg` / `ffprobe`, `faster-whisper`, PyAV |
 | Platform integrations | YouTube Data API v3 (`google-api-python-client`, `google-auth-oauthlib`), Meta Graph API (`v23.0`, `httpx`), GitHub CLI (`gh`), Tailscale |
 | Testing & quality | `pytest`, `pytest-cov`, `respx`, Ruff (`0.17.6`), `gitleaks` |
 
@@ -128,7 +128,7 @@ python -m playwright install chromium
 cp .env.example .env               # Windows PowerShell: Copy-Item .env.example .env
 ```
 
-On Windows, install `ffmpeg` via WinGet (`winget install Gyan.FFmpeg`). On Debian/Ubuntu (matching CI), install system dependencies first: `sudo apt-get install -y ffmpeg libcairo2-dev libpango1.0-dev pkg-config` and run `playwright install --with-deps chromium`.
+On Windows, install `ffmpeg` via WinGet (`winget install Gyan.FFmpeg`). On Debian/Ubuntu (matching CI), install `ffmpeg` (`sudo apt-get install -y ffmpeg`) and run `playwright install --with-deps chromium`.
 
 Edit `.env` to point `BSCODE_DATA_DIR` to a local folder outside git, then verify the environment:
 
@@ -251,7 +251,7 @@ Everything runs locally for free except the optional Gemini fallback author (whi
 - **YouTube unverified API lock:** Uploads from unverified Google API projects remain locked private until the compliance audit passes; the panel flags `Locked private` so visibility can be flipped in YouTube Studio in the meantime.
 - **TikTok inbox-only upload:** Unaudited TikTok apps only support inbox/draft uploads (`SEND_TO_USER_INBOX`); the video lands in TikTok drafts and the author taps Post in the app; the loop detects it. Direct Post (`TIKTOK_DIRECT_POST`) is built to TikTok's UX guidelines for the audit; until the audit passes it can only post privately.
 - **No placeholder captions in preview:** The silent preview omits captions; the mobile panel displays the full teleprompter script alongside it.
-- **Custom scene guard scope:** LLM-authored `custom` Manim scenes are AST-filtered and run in a scrubbed-env subprocess with a timeout, which is a defense-in-depth guard for self-authored prompts rather than a full untrusted-code sandbox.
+- **Custom scene scope:** LLM-authored `custom` scenes are HTML/SVG fragments, never code: a strict allowlist (elements, attributes, CSS properties; no scripts, URLs or event handlers) refuses anything else, and the capture blocks every non-`file:` request.
 - **Windows-first scripts:** Task Scheduler and Tailscale helper scripts are written in PowerShell; the Python package and CI test suite run on Linux.
 
 ## Testing
@@ -259,7 +259,7 @@ Everything runs locally for free except the optional Gemini fallback author (whi
 ```bash
 ruff check .
 ruff format --check .
-pytest -m "not slow" -q                             # matches CI: includes Manim/ffmpeg render and Playwright browser tests
+pytest -m "not slow" -q                             # matches CI: includes Chromium/ffmpeg render and browser tests
 pytest -m "not render and not browser and not slow" -q  # fast unit + core integration subset
 pytest -m slow                                      # downloads a faster-whisper model (run in nightly CI)
 ```
@@ -289,7 +289,7 @@ bscode-studio/
 │   ├── metadata/             # Platform limits and bilingual title/caption/tag builders
 │   ├── pipeline/             # Batch orchestration, voice pipeline, approval, and service container
 │   ├── publish/              # YouTube, Instagram Reels, Facebook Reels, and manual publishers + OAuth
-│   ├── render/               # Manim CE engine, subprocess worker, fonts, and 5 built-in scene kinds
+│   ├── render/               # HTML scene engine (Chromium capture), kinds, sanitizer, lyrics renderer
 │   ├── storyboard/           # Pydantic Storyboard schema and custom-scene AST guard
 │   ├── thumbnail/            # Playwright Chromium 1080x1920 cover renderer
 │   ├── voice/                # ffmpeg loudnorm cleanup, faster-whisper transcription, beat alignment

@@ -5,7 +5,7 @@ import math
 import numpy as np
 import pytest
 
-from bscode_studio.render.kinds._timing import (
+from bscode_studio.render.html.timing import (
     Plan,
     Step,
     anim_seconds,

@@ -103,7 +103,7 @@ def test_playwright_chromium_check(tmp_path, monkeypatch):
     monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
     s = Settings(_env_file=None, BSCODE_DATA_DIR=str(tmp_path))
     missing = next(c for c in doctor.run_checks(s) if c.name == "playwright chromium")
-    assert not missing.ok and not missing.required
+    assert not missing.ok and missing.required  # no renders without Chromium
     (tmp_path / "ms-playwright" / "chromium-1234").mkdir(parents=True)
     found = next(c for c in doctor.run_checks(s) if c.name == "playwright chromium")
     assert found.ok

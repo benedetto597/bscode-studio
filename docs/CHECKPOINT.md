@@ -4,6 +4,13 @@ Updated: 2026-12-11 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## Motion style (branch `feat/motion-style`, 2026-12-20)
+
+Plan `docs/superpowers/plans/2026-12-19-motion-style.md`, spec `docs/superpowers/specs/2026-12-19-motion-style-design.md`, [ADR 0005](adr/0005-html-scene-engine.md). Gemini implemented most tasks through gemini-worker; Claude wrote the acceptance tests and reviewed.
+
+- Done: brand tokens + Anton, HTML scene engine, 10 kinds (groups A/B/C), sanitized `custom` fragments with keyword fallback, captions, cover, panel redesign (a11y tests + axe), lyrics on the HTML engine, `draft rerender`, Manim removed.
+- Left (Task 17): Edgar accepts one Short and one lyrics video end to end, a11y pass on the S23, back up `studio.db`, run `bscode-studio draft rerender --all-open`, whole-branch review, merge to `main` (ask first).
+
 ## Done (reviewed)
 
 | Task | Commits | Notes |

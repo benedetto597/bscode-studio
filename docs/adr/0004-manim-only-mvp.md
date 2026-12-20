@@ -1,6 +1,6 @@
 # ADR 0004: Manim CE as the only render engine in the MVP
 
-Status: accepted (2026-11-24)
+Status: superseded by [ADR 0005](0005-html-scene-engine.md) (2026-12-20); accepted 2026-11-24
 
 ## Context
 The first content line (education) is diagram and code explanations, which are Manim-native. A second render toolchain adds setup and test surface.

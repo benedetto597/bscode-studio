@@ -119,7 +119,7 @@ def _beat_animation(index: int, total: int, start: float, end: float) -> str:
 
 
 def _custom_fragment(code: str | None, start: float) -> Markup | None:
-    """The sanitized fragment on the video clock, or None (unsafe, missing, or old Manim
+    """The sanitized fragment on the video clock, or None (unsafe, missing, or old Python
     code left in a draft's cache): the beat then renders as its keyword fallback."""
     if not code:
         return None

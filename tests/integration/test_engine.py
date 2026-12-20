@@ -3,17 +3,51 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 from importlib import resources
+from pathlib import Path
 
 import pytest
-from test_kinds import _ffprobe, probe  # noqa: F401
 
 from bscode_studio.brand import DEFAULT_BRAND_DIR
 from bscode_studio.render.engine import RenderPreset, render_storyboard
 from bscode_studio.storyboard.schema import Storyboard
 
 pytestmark = pytest.mark.render
+
+
+def _ffprobe() -> str:
+    found = shutil.which("ffprobe")
+    if found:
+        return found
+    winget = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft/WinGet/Links/ffprobe.exe"
+    if winget.is_file():  # R7: winget's Links dir may be missing from older shells' PATH
+        return str(winget)
+    pytest.fail("ffprobe not found on PATH")
+
+
+def probe(path: Path) -> tuple[float, int]:
+    out = subprocess.run(
+        [
+            _ffprobe(),
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "format=duration:stream=nb_frames",
+            "-of",
+            "json",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    data = json.loads(out)
+    return float(data["format"]["duration"]), int(data["streams"][0]["nb_frames"])
 
 
 def fake_storyboard() -> Storyboard:

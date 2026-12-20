@@ -6,8 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from bscode_studio import brand as brand_mod
-from bscode_studio.brand import DEFAULT_BRAND_DIR, Brand, load_brand, register_fonts
+from bscode_studio.brand import DEFAULT_BRAND_DIR, Brand, load_brand
 from bscode_studio.brand_tokens import accent_hex, css_tokens, font_faces, tint
 
 
@@ -57,22 +56,6 @@ def test_fonts_and_licenses_ship_with_the_repo():
     assert (fonts / "Inter" / "OFL.txt").is_file()
     assert (fonts / "JetBrainsMono" / "OFL.txt").is_file()
     assert len(list(fonts.rglob("*.ttf"))) >= 4
-
-
-def test_register_fonts_is_idempotent(monkeypatch, tmp_path: Path):
-    (tmp_path / "fonts" / "A").mkdir(parents=True)
-    (tmp_path / "fonts" / "A" / "a.ttf").write_bytes(b"x")
-    (tmp_path / "fonts" / "b.otf").write_bytes(b"x")
-    (tmp_path / "fonts" / "OFL.txt").write_text("license", encoding="utf-8")
-    calls: list[str] = []
-
-    import manimpango
-
-    monkeypatch.setattr(manimpango, "register_font", lambda p: calls.append(p) or True)
-    monkeypatch.setattr(brand_mod, "_REGISTERED", set())
-    register_fonts(tmp_path)
-    register_fonts(tmp_path)
-    assert sorted(Path(c).name for c in calls) == ["a.ttf", "b.otf"]
 
 
 def test_channel_handle_is_bscodedev():

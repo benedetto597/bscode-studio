@@ -1,4 +1,4 @@
-"""Frame-exact timing for scene kinds (pure Python, no Manim import).
+"""Frame-exact timing for scene kinds (pure Python).
 
 A builder splits its beat into steps. Each step plays one animation and then
 pauses; a final hold keeps the finished frame on screen. Everything is counted
@@ -12,9 +12,10 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-# Manim plays ``len(np.arange(0, run_time, 1 / fps))`` frames for an animation and
-# freezes ``int(run_time * fps)`` frames for a static wait. Nudging the seconds by a
-# tiny amount (well under one frame) makes both counts exact despite float error.
+# Kept from the Manim engine, which played ``len(np.arange(0, run_time, 1 / fps))``
+# frames for an animation and froze ``int(run_time * fps)`` frames for a static wait.
+# Nudging the seconds by far less than a frame keeps both counts exact despite float
+# error; the HTML engine reads the same frame plan.
 EPS = 1e-4
 
 

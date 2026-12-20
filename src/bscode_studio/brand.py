@@ -2,20 +2,16 @@
 
 from __future__ import annotations
 
-import logging
 import re
 import tomllib
 from dataclasses import dataclass, fields
 from pathlib import Path
-
-log = logging.getLogger(__name__)
 
 # The app runs as an editable install (see R8), so the repo's brand/ dir is the default.
 DEFAULT_BRAND_DIR = Path(__file__).resolve().parents[2] / "brand"
 
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _COLOR_FIELDS = ("bg", "fg", "accent", "accent2", "warn")
-_REGISTERED: set[Path] = set()
 
 
 @dataclass(frozen=True)
@@ -60,20 +56,3 @@ def load_brand(path: Path) -> Brand:
             values[key] = data[key]
     known = {f.name for f in fields(Brand)}
     return Brand(**{k: v for k, v in values.items() if k in known})
-
-
-def register_fonts(brand_dir: Path) -> None:
-    """Register every TTF/OTF under ``brand_dir/fonts`` with Pango. Idempotent."""
-    import manimpango  # lazy: only render paths need Pango
-
-    font_dir = Path(brand_dir) / "fonts"
-    for path in sorted(font_dir.rglob("*")):
-        if path.suffix.lower() not in {".ttf", ".otf"} or not path.is_file():
-            continue
-        key = path.resolve()
-        if key in _REGISTERED:
-            continue
-        if manimpango.register_font(str(key)) is False:
-            log.warning("could not register font %s; Pango will fall back", path.name)
-            continue
-        _REGISTERED.add(key)

@@ -149,50 +149,6 @@ def test_presets(name):
     assert (p.width, p.height, p.fps, p.timeout) == expected[name]
 
 
-class FakeRenderer:
-    def __init__(self):
-        self.frames = 0
-
-    def add_frame(self, frame, num_frames=1):
-        self.frames += num_frames
-
-
-class FakeScene:
-    """Writes frames through ``renderer.add_frame`` like Manim does."""
-
-    def __init__(self):
-        self.renderer = FakeRenderer()
-
-    def wait(self, seconds, frozen_frame=True):
-        self.renderer.add_frame(None, int(seconds * 10))
-
-
-def _run_custom(body: str, duration: float) -> FakeScene:
-    from manim import tempconfig
-
-    from bscode_studio.brand import Brand
-    from bscode_studio.render.kinds import custom
-
-    scene = FakeScene()
-    code = "def build(scene, duration):\n    " + body + "\n"
-    with tempconfig({"frame_rate": 10}):
-        custom.build(scene, code, duration, Brand())
-    return scene
-
-
-def test_custom_scene_short_build_is_padded_to_duration():
-    assert _run_custom("scene.wait(0.5)", 2.0).renderer.frames == 20
-
-
-def test_custom_scene_exact_build_is_untouched():
-    assert _run_custom("scene.wait(duration)", 2.0).renderer.frames == 20
-
-
-def test_custom_scene_one_frame_over_raises():
-    with pytest.raises(ValueError, match=r"build[(][)] must use"):
-        _run_custom("scene.wait(2.1)", 2.0)
-
-
 def _exec_sandboxed(code: str) -> dict:
     from bscode_studio.render.kinds import custom
 
@@ -201,53 +157,6 @@ def _exec_sandboxed(code: str) -> dict:
     ns["__builtins__"] = custom.build_builtins(proxies)
     exec(compile(code, "<t>", "exec"), ns)
     return ns
-
-
-@pytest.mark.parametrize(
-    "code",
-    [
-        "open('x.txt', 'w')",
-        "eval('1')",
-        "getattr(1, 'real')",
-        "__import__('os')",
-        "import os",
-        "from manim.utils.file_ops import open_file",
-        "np.load('x.npy')",
-        "np.save('x.npy', [1])",
-    ],
-)
-def test_sandbox_blocks_dangerous_access(code):
-    with pytest.raises((NameError, ImportError, AttributeError)):
-        _exec_sandboxed(code)
-
-
-def test_sandbox_allows_star_import_and_numpy():
-    ns = _exec_sandboxed(
-        "from manim import *\nimport numpy as np\nimport math\nx = Circle()\ny = np.arange(3).sum()"
-    )
-    assert ns["y"] == 3
-
-
-@pytest.mark.parametrize(
-    "name",
-    [
-        "open_file",
-        "guarantee_existence",
-        "guarantee_empty_existence",
-        "ensure_executable",
-        "config",
-        "tempconfig",
-        "logger",
-    ],
-)
-def test_namespace_hides_manim_file_and_config_helpers(name):
-    from bscode_studio.render.kinds.custom import build_namespace
-
-    ns = build_namespace()
-    assert name not in ns
-    assert {"math", "np", "random", "Circle"} <= set(ns)
-    for bad in ("load", "save", "fromfile", "memmap", "loadtxt"):
-        assert not hasattr(ns["np"], bad)
 
 
 def test_retry_feedback_includes_render_log_tail():
@@ -260,65 +169,6 @@ def test_retry_feedback_includes_render_log_tail():
 
     resolve_custom_scenes(make_storyboard(), author, failing)
     assert "NameError: bogus_name" in (author.errors[1] or "")
-
-
-def test_fade_out_reports_zero_frames_when_nothing_to_fade():
-    from bscode_studio.render.worker import _fade_out
-
-    class Empty:
-        mobjects: list = []
-        cleared = False
-
-        def clear(self):
-            self.cleared = True
-
-    scene = Empty()
-    assert _fade_out(scene, 3, 10) == 0
-    assert scene.cleared
-
-
-def test_font_scoping_picks_only_matching_files(tmp_path):
-    from types import SimpleNamespace
-
-    from bscode_studio.render.fonts import index_fonts, needed_fonts
-
-    fonts = tmp_path / "fonts" / "x"
-    fonts.mkdir(parents=True)
-    for n in ("Inter-Regular", "Inter-Bold", "JetBrainsMonoNL-Regular", "JetBrainsMonoNL-Bold"):
-        (fonts / f"{n}.ttf").write_bytes(b"")
-    idx = index_fonts(tmp_path)
-    got = needed_fonts([SimpleNamespace(font="JetBrains Mono NL", weight="BOLD")], idx)
-    assert [p.name for p in got] == ["JetBrainsMonoNL-Bold.ttf"]
-    got = needed_fonts([SimpleNamespace(font="Unknown", weight="NORMAL")], idx)
-    assert len(got) == 4  # unknown family: register everything
-
-
-@pytest.mark.parametrize(
-    "module",
-    [
-        "manim.utils.commands",
-        "manim.utils.module_ops",
-        "manim.utils.tex_file_writing",
-        "manim.cli",
-        "manim._config",
-        "manim.utils.file_ops",
-    ],
-)
-def test_sandbox_refuses_non_allowlisted_manim_submodules(module):
-    with pytest.raises(ImportError):
-        _exec_sandboxed(f"import {module}")
-    with pytest.raises(ImportError):
-        _exec_sandboxed(f"from {module} import something")
-
-
-def test_sandbox_allows_allowlisted_manim_submodules():
-    ns = _exec_sandboxed(
-        "from manim.utils.rate_functions import smooth\n"
-        "from manim.mobject.geometry.arc import Circle as C2\n"
-        "from manim import *\n"
-        "v = smooth(0.5)"
-    )
-    assert ns["v"] == 0.5
 
 
 @pytest.fixture

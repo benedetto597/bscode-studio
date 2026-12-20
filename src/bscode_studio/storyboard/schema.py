@@ -437,7 +437,7 @@ def storyboard_json_schema() -> dict[str, Any]:
     """JSON Schema for ``--json-schema`` (Claude) and Gemini structured output.
 
     ``params`` stays a generic object; per-kind validation happens in Python.
-    Footage fields are omitted so LLM authors only emit Manim storyboards.
+    Footage fields are omitted so LLM authors only emit animated (HTML scene) storyboards.
     """
     schema = Storyboard.model_json_schema()
     props = schema.get("properties")

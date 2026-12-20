@@ -13,7 +13,7 @@ import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from bscode_studio.render.kinds._timing import plan_steps
+from bscode_studio.render.html.timing import plan_steps
 from bscode_studio.voice.transcribe import Word
 
 LEAD = 0.15  # seconds a step starts before its anchor word

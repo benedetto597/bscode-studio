@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -64,9 +63,6 @@ def _writable(path: Path, name: str = "data dir writable") -> Check:
 
 def run_checks(settings: Settings) -> list[Check]:
     checks = [_which("ffmpeg"), _which("ffprobe")]
-
-    found = importlib.util.find_spec("manim") is not None
-    checks.append(Check("manim import", found, "manim installed" if found else "manim missing"))
 
     fonts = [
         p for p in (DEFAULT_BRAND_DIR / "fonts").rglob("*") if p.suffix.lower() in FONT_SUFFIXES
@@ -154,7 +150,7 @@ def run_checks(settings: Settings) -> list[Check]:
             if found
             else f"not found under {pw}: run `python -m playwright install chromium`"
             " with PLAYWRIGHT_BROWSERS_PATH set to it",
-            required=False,
+            required=True,  # every video, lyrics clip and cover renders in Chromium
         )
     )
 

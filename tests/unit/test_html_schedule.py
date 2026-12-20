@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from bscode_studio.render.html.schedule import StepSpec, Timed, schedule
-from bscode_studio.render.kinds._timing import plan_steps
+from bscode_studio.render.html.timing import plan_steps
 from bscode_studio.voice.transcribe import Word
 
 FPS = 30
