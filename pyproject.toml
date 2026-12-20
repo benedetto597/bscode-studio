@@ -31,7 +31,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "ruff==0.17.6", "respx"]
+dev = ["pytest", "pytest-cov", "ruff==0.17.6", "respx", "pillow"]
 
 [project.scripts]
 bscode-studio = "bscode_studio.cli:app"
