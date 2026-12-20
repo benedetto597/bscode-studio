@@ -128,3 +128,48 @@ def test_class_tokens_are_restricted():
         sanitize_fragment('<div class="a&quot;b">x</div>')
     with pytest.raises(UnsafeFragment):
         sanitize_fragment('<div class="pill">x</div>')  # reserved for section pills
+
+
+@pytest.mark.parametrize(
+    ("style", "expected"),
+    [
+        (
+            "animation: rise 0.5s cubic-bezier(.2,.8,.2,1) 1s both",
+            "animation: rise 0.5s cubic-bezier(.2,.8,.2,1) 4s both",
+        ),
+        (
+            "animation: rise 0.5s cubic-bezier(.2, .8, .2, 1) both, blink 1s steps(4, end) 2s",
+            "animation: rise 0.5s 3s cubic-bezier(.2, .8, .2, 1) both, blink 1s steps(4, end) 5s",
+        ),
+    ],
+)
+def test_time_offset_keeps_timing_functions_with_commas(style, expected):
+    out = sanitize_fragment(f'<div style="{style}">a</div>', time_offset=3.0)
+    assert expected in out
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        'background: image-set("file:///C:/Users/x.jpg" 1x)',
+        "background: -webkit-image-set('https://example.com/x.png' 1x)",
+        "background: cross-fade(50% , red, blue)",
+        "background: element(#x)",
+        "background: paint(worklet)",
+        "background: src('x.png')",
+        "filter: image(red)",
+    ],
+)
+def test_rejects_css_functions_that_can_load_resources(style):
+    with pytest.raises(UnsafeFragment, match="function"):
+        sanitize_fragment(f'<div style="{style}">x</div>')
+
+
+def test_keeps_drawing_css_functions():
+    style = (
+        "color: rgb(47, 129, 247); background: linear-gradient(90deg, #2f81f7, var(--accent2)); "
+        "transform: translate(-50%, 0) rotate(3deg) scale(1.1); width: calc(100% - 12px); "
+        "filter: drop-shadow(0 0 4px rgba(0, 0, 0, .4)) blur(1px)"
+    )
+    out = sanitize_fragment(f'<div style="{style}">x</div>')
+    assert "linear-gradient(" in out and "drop-shadow(" in out and "calc(" in out

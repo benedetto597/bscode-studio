@@ -34,11 +34,26 @@ STYLE_PROPERTIES = frozenset(
     ).split()
 )
 POSITIONS = frozenset({"absolute", "relative", "static"})
+# CSS functions that only draw (colors, math, transforms, gradients, filters, easing).
+# Anything else is refused: image-set(), cross-fade(), element(), paint()... can load or
+# show a resource, and url() is refused outright.
+FUNCTIONS = frozenset(
+    (
+        "rgb rgba hsl hsla color-mix var calc min max clamp "
+        "translate translatex translatey translate3d scale scalex scaley rotate rotatez "
+        "skew skewx skewy matrix "
+        "linear-gradient radial-gradient conic-gradient repeating-linear-gradient "
+        "repeating-radial-gradient "
+        "cubic-bezier steps "
+        "blur brightness contrast drop-shadow grayscale hue-rotate invert opacity saturate sepia"
+    ).split()
+)
 RESERVED_CLASSES = frozenset({"pill"})  # section pills belong to the engine
 
 _CLASS_TOKEN = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*$")
 _DECL = re.compile(r"^([a-zA-Z-]+)\s*:\s*(.+)$", re.DOTALL)
 _TIME = re.compile(r"^(-?\d*\.?\d+)(ms|s)$")
+_FUNCTION = re.compile(r"([A-Za-z_-][A-Za-z0-9_-]*)\s*\(")
 _FORBIDDEN_VALUE = re.compile(r"url\s*\(|expression\s*\(|javascript:|@import|[\\<>{}]", re.I)
 
 
@@ -58,11 +73,32 @@ def _fmt(seconds: float) -> str:
     return f"{round(seconds, 4):g}s"
 
 
+def _check_functions(value: str, where: str) -> None:
+    for name in _FUNCTION.findall(value):
+        if name.lower() not in FUNCTIONS:
+            raise UnsafeFragment(f"CSS function not allowed in {where}: {name}()")
+
+
+def _split_top_level(value: str) -> list[str]:
+    """Split on commas outside parentheses (``cubic-bezier(.2,.8,.2,1)`` stays whole)."""
+    parts, depth, start = [], 0, 0
+    for i, ch in enumerate(value):
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth = max(0, depth - 1)
+        elif ch == "," and depth == 0:
+            parts.append(value[start:i])
+            start = i + 1
+    parts.append(value[start:])
+    return parts
+
+
 def _shift_animation(value: str, offset: float) -> str:
     """Add ``offset`` to the delay of each comma-separated animation (the second time
     token; a missing delay becomes ``offset``)."""
     shifted = []
-    for part in value.split(","):
+    for part in _split_top_level(value):
         tokens = part.split()
         times = [i for i, tok in enumerate(tokens) if _seconds(tok) is not None]
         if len(times) >= 2:
@@ -90,6 +126,7 @@ def _clean_style(raw: str, offset: float) -> str:
             raise UnsafeFragment(f"style property not allowed: {prop}")
         if _FORBIDDEN_VALUE.search(value):
             raise UnsafeFragment(f"style value not allowed for {prop}: {value[:40]!r}")
+        _check_functions(value, prop)
         if prop == "position" and value.lower() not in POSITIONS:
             raise UnsafeFragment(f"position not allowed: {value}")
         if offset and prop == "animation":
@@ -134,6 +171,8 @@ class _Sanitizer(HTMLParser):
                 value = _clean_class(value)
             elif _FORBIDDEN_VALUE.search(value):
                 raise UnsafeFragment(f"value not allowed for {canonical}: {value[:40]!r}")
+            else:
+                _check_functions(value, canonical)
             parts.append(f'{canonical}="{html.escape(value, quote=True)}"')
         return "<" + " ".join(parts) + ("/>" if close else ">")
 

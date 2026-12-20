@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from bscode_studio.brand import load_brand
+from bscode_studio.render.html.capture import staged_url
 from bscode_studio.render.html.document import build_document
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -100,7 +101,7 @@ def measure_beat(
                 page.set_default_timeout(TIMEOUT_MS)
                 page.route(
                     "**/*",
-                    lambda r: r.continue_() if r.request.url.startswith("file:") else r.abort(),
+                    lambda r: r.continue_() if staged_url(r.request.url, root) else r.abort(),
                 )
                 page.goto((root / "index.html").as_uri())
                 page.evaluate("() => window.__ready")

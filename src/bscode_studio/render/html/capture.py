@@ -11,6 +11,8 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 
 from bscode_studio.voice.clean import _resolve as resolve_binary
 
@@ -44,6 +46,19 @@ def _validate_dimensions(width: int, height: int) -> float:
     return width / DESIGN_WIDTH
 
 
+def staged_url(url: str, root: Path) -> bool:
+    """Chromium may only read files inside the staged scene folder ``root``: no network,
+    no ``data:``, no other local file (a custom fragment must not paint one)."""
+    parsed = urlparse(url)
+    if parsed.scheme != "file" or parsed.netloc not in ("", "localhost"):
+        return False
+    try:
+        path = Path(url2pathname(unquote(parsed.path))).resolve()
+    except (OSError, ValueError):
+        return False
+    return path.is_relative_to(root.resolve())
+
+
 def _stage_document(tmp_path: Path, html: str, assets: Path) -> Path:
     index_file = tmp_path / "index.html"
     index_file.write_text(html, encoding="utf-8")
@@ -65,9 +80,11 @@ def _open_scene(browser, index_file: Path, scale: float, deadline: float, timeou
         device_scale_factor=scale,
     )
 
+    root = index_file.parent
+
     def _route(route: Route) -> None:
         url = route.request.url
-        if url.startswith("file:"):
+        if staged_url(url, root):
             route.continue_()
         else:
             log.warning("blocked request: %s", url)
