@@ -220,3 +220,12 @@ Behavior: stepper (Grabar → Procesando → Revisar → Aprobar → Publicado) 
 - [ ] Step 3: manual a11y pass on the S23 (screen reader on, reduced motion on) on Hoy and one draft.
 - [ ] Step 4: back up `studio.db` to `bscode-data/backups/`, then `bscode-studio draft rerender --all-open` from the Terminal panel; spot-check 3 drafts in the panel.
 - [ ] Step 5: whole-branch review (superpowers:requesting-code-review), fix findings, then ask Edgar before merging to `main`.
+
+## Deviations during execution (2026-12-20)
+
+- `KindSpec.plan` signature: `plan(beat, start, duration, fps, words)`.
+- `fake_storyboard.json` stays in the old format; no separate `storyboard_v1` fixture.
+- Tokens route is `/tokens.css` (not `/static/tokens.css`).
+- Panel Tasks 12–14 ran as one Gemini task (T-0149).
+- Task 15 adds `build_lyrics_draft(..., reuse_code=True)` and `rerender_draft(..., lyrics_fetch=, lyrics_render=)`; open states are `awaiting_voice` and `ready_for_review` (lyrics only in review).
+- Task 11 adds `build_cover_html` / `split_emphasis` (unit-testable without a browser) and `voice_job._cover_hints`.
