@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import PurePosixPath, PureWindowsPath
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -18,14 +18,55 @@ from pydantic import (
 from bscode_studio.domain.enums import Platform
 
 Kind = Literal[
-    "title_card", "concept_flow", "code_reveal", "array_steps", "cta", "custom", "footage"
+    "title_card",
+    "concept_flow",
+    "code_reveal",
+    "array_steps",
+    "cta",
+    "custom",
+    "footage",
+    "keyword",
+    "stat",
+    "compare",
+    "list",
+    "terminal",
 ]
+Accent = Literal["blue", "green", "orange"]
 
 MIN_BEATS, MAX_BEATS = 4, 8
 MAX_FIRST_BEAT_SECONDS = 3.0
 MIN_ES_WORDS, MAX_ES_WORDS = 75, 115
 MAX_ON_SCREEN_WORDS = 6
 SLUG_RE = re.compile(r"^[a-z0-9-]{3,60}$")
+MAX_SECTION_CHARS = 18
+
+# Lucide icon names the scene engine ships as inline SVG; anything else renders no icon.
+ICONS = (
+    "database",
+    "server",
+    "code",
+    "terminal",
+    "cpu",
+    "cloud",
+    "lock",
+    "key",
+    "user",
+    "users",
+    "globe",
+    "git-branch",
+    "git-commit",
+    "package",
+    "layers",
+    "zap",
+    "search",
+    "file",
+    "folder",
+    "clock",
+    "check",
+    "x",
+    "alert-triangle",
+    "link",
+)
 
 
 def count_words(text: str) -> int:
@@ -43,19 +84,44 @@ def estimate_seconds(text: str) -> float:
 class TitleCardParams(BaseModel):
     text: str
     emphasis: list[str] = Field(default_factory=list)
+    kicker: str | None = Field(default=None, max_length=40)
+    ribbon: str | None = None
+
+    @field_validator("ribbon")
+    @classmethod
+    def _ribbon_words(cls, v: str | None) -> str | None:
+        if v is not None and count_words(v) > 3:
+            raise ValueError("ribbon has more than 3 words")
+        return v
+
+
+class ConceptBox(BaseModel):
+    label: str = Field(max_length=18)
+    sub: str | None = Field(default=None, max_length=24)
+    icon: str | None = None
+
+    @field_validator("icon")
+    @classmethod
+    def _known_icon(cls, v: str | None) -> str | None:
+        return v if v in ICONS else None
 
 
 class ConceptFlowParams(BaseModel):
-    boxes: list[str] = Field(min_length=1, max_length=5)
+    boxes: list[str | ConceptBox] = Field(min_length=1, max_length=5)
     highlight: int | None = None
 
     @field_validator("boxes")
     @classmethod
-    def _box_len(cls, v: list[str]) -> list[str]:
+    def _box_len(cls, v: list[str | ConceptBox]) -> list[str | ConceptBox]:
         for b in v:
-            if len(b) > 18:
+            if isinstance(b, str) and len(b) > 18:
                 raise ValueError(f"box label {b!r} exceeds 18 characters")
         return v
+
+    @property
+    def items(self) -> list[ConceptBox]:
+        """Boxes as objects (plain strings become label-only boxes)."""
+        return [ConceptBox(label=b) if isinstance(b, str) else b for b in self.boxes]
 
     @model_validator(mode="after")
     def _highlight_in_range(self) -> ConceptFlowParams:
@@ -68,6 +134,8 @@ class CodeRevealParams(BaseModel):
     language: Literal["python", "sql", "javascript", "java", "bash"]
     code: str
     highlight_lines: list[int] = Field(default_factory=list)
+    filename: str | None = Field(default=None, max_length=28)
+    note: str | None = Field(default=None, max_length=32)
 
     @model_validator(mode="after")
     def _check_code(self) -> CodeRevealParams:
@@ -115,6 +183,60 @@ class CtaParams(BaseModel):
     repo_label: str
 
 
+class KeywordParams(BaseModel):
+    word: str = Field(min_length=1, max_length=14)
+    chips: list[Annotated[str, Field(max_length=24)]] = Field(default_factory=list, max_length=3)
+
+
+class StatItem(BaseModel):
+    value: float
+    unit: str = Field(default="", max_length=8)
+    label: str = Field(max_length=28)
+    bar: float | None = Field(default=None, ge=0, le=1)
+
+
+class StatParams(BaseModel):
+    items: list[StatItem] = Field(min_length=1, max_length=3)
+
+
+class CompareRow(BaseModel):
+    label: str = Field(max_length=22)
+    left: str = Field(max_length=14)
+    right: str = Field(max_length=14)
+
+
+class CompareParams(BaseModel):
+    left: str = Field(max_length=16)
+    right: str = Field(max_length=16)
+    rows: list[CompareRow] = Field(min_length=1, max_length=5)
+
+
+class ListItem(BaseModel):
+    label: str = Field(max_length=28)
+    tag: str | None = Field(default=None, max_length=12)
+
+
+class ListParams(BaseModel):
+    title: str = Field(max_length=28)
+    items: list[ListItem] = Field(min_length=2, max_length=6)
+
+
+class TermLine(BaseModel):
+    cmd: str | None = Field(default=None, max_length=40)
+    out: str | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="after")
+    def _one_side(self) -> TermLine:
+        if self.cmd is None and self.out is None:
+            raise ValueError("a terminal line needs cmd or out")
+        return self
+
+
+class TerminalParams(BaseModel):
+    title: str = Field(default="terminal", max_length=24)
+    lines: list[TermLine] = Field(min_length=1, max_length=10)
+
+
 def _validate_safe_relative(v: str) -> str:
     win, posix = PureWindowsPath(v), PurePosixPath(v)
     if not v or win.drive or win.root or posix.is_absolute() or v.startswith(("/", "\\")):
@@ -146,6 +268,11 @@ PARAM_MODELS: dict[str, type[BaseModel]] = {
     "cta": CtaParams,
     "custom": CustomParams,
     "footage": FootageParams,
+    "keyword": KeywordParams,
+    "stat": StatParams,
+    "compare": CompareParams,
+    "list": ListParams,
+    "terminal": TerminalParams,
 }
 
 
@@ -160,6 +287,7 @@ class Beat(BaseModel):
     narration_en: str
     on_screen_text: str
     est_seconds: float = Field(gt=0)
+    section: str | None = None  # opens a new numbered section pill (motion style)
 
     _typed_params: BaseModel | None = PrivateAttr(default=None)
 
@@ -167,6 +295,16 @@ class Beat(BaseModel):
     def typed_params(self) -> BaseModel:
         assert self._typed_params is not None
         return self._typed_params
+
+    @field_validator("section")
+    @classmethod
+    def _section(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        v = v.strip()
+        if len(v) > MAX_SECTION_CHARS:
+            raise ValueError(f"section exceeds {MAX_SECTION_CHARS} characters")
+        return v
 
     @field_validator("on_screen_text")
     @classmethod
@@ -241,6 +379,7 @@ class Storyboard(BaseModel):
     hook_es: str
     summary_en: str
     keywords: list[str]
+    accent: Accent = "blue"
     audio_rights: Literal["original", "library_only", "none"] = "none"
     repo_url: str | None = None
     footage_path: str | None = None
