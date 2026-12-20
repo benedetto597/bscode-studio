@@ -152,7 +152,8 @@ def build_lyrics_document(
         )
 
     max_end = max((e for _, e in sched), default=0.0)
-    chip_start = max_end + 0.25
+    # Safety net: the chip is always on screen for its last half second at least.
+    chip_start = max(0.0, min(max_end + 0.25, total_duration - 0.6))
     chip_anim = f"pop 0.28s var(--spring) {chip_start:.4f}s both"
     chip_text = STATUS_CHIPS[code.language]
 
@@ -190,6 +191,7 @@ def build_lyrics_document(
         hook=hook,
         filename=code.filename,
         lang_label=LANG_LABELS[code.language],
+        console_label="query console" if code.language == "sql" else f"{code.language} console",
         lines=lines,
         chip_text=chip_text,
         chip_anim=chip_anim,

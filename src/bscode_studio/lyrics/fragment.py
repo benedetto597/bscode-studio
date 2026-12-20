@@ -71,7 +71,13 @@ def pick_fragment(
         inside = [ln for ln in lines if start - 0.5 <= ln.t < (end or start + MAX_SECONDS)]
         if not inside:
             raise LyricsError("no lyric lines inside the requested fragment")
-        stop = end if end is not None else _window(lines, lines.index(inside[0]), song_end).end
+        # An explicit end is where the singing stops; the tail (status chip) comes after it,
+        # as in _window.
+        stop = (
+            end + TAIL_SECONDS
+            if end is not None
+            else _window(lines, lines.index(inside[0]), song_end).end
+        )
         return Fragment(
             start=round(start, 3),
             end=round(stop, 3),

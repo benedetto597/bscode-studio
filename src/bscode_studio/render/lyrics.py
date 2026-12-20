@@ -12,7 +12,7 @@ from pathlib import Path
 
 from bscode_studio.brand import load_brand
 from bscode_studio.lyrics.code import LyricsCode, Style
-from bscode_studio.lyrics.fragment import Fragment
+from bscode_studio.lyrics.fragment import TAIL_SECONDS, Fragment
 from bscode_studio.render.html.capture import capture, still
 from bscode_studio.thumbnail.render import apply_browsers_path
 from bscode_studio.voice.clean import _resolve as resolve_binary
@@ -44,7 +44,9 @@ def type_schedule(code: LyricsCode, fragment: Fragment) -> list[tuple[float, flo
     windows: dict[int, tuple[float, float]] = {}
     for lyric, idxs in by_lyric.items():
         start = lyric_t[lyric]
-        nxt = lyric_t[lyric + 1] if lyric + 1 < len(lyric_t) else fragment.duration
+        # The last lyric is sung until the tail starts; the tail shows the status chip.
+        sung_end = max(fragment.duration - TAIL_SECONDS, start + 0.4)
+        nxt = lyric_t[lyric + 1] if lyric + 1 < len(lyric_t) else sung_end
         slot = max(nxt - start, 0.4) / len(idxs)
         for k, idx in enumerate(idxs):
             s = start + k * slot

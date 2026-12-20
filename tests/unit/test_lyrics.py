@@ -48,7 +48,7 @@ def test_pick_fragment_defaults_to_first_chorus():
 
 def test_pick_fragment_explicit_window():
     frag = pick_fragment(parse_lrc(LRC), start=5.0, end=19.0)
-    assert (frag.start, frag.end) == (5.0, 19.0)
+    assert (frag.start, frag.end) == (5.0, 19.0 + TAIL_SECONDS)  # sung until 19, then the tail
     assert [ln.text for ln in frag.lines] == ["verse one", "chorus hook", "chorus two", "verse two"]
     assert frag.lines[0].t == 0.5
 
@@ -179,6 +179,16 @@ def test_lyrics_document_status_chip_per_language(style, language, chip):
     assert not any(o in text for o in others)
 
 
+@pytest.mark.parametrize(
+    ("language", "label"), [("sql", "query console"), ("python", "python console")]
+)
+def test_data_style_console_label_matches_the_language(language, label):
+    code = _code((0, "x = 1" if language != "sql" else "SELECT 1"), language=language)
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    doc = _doc(code, frag, "sql")
+    assert re.findall(r'class="ly-console-label">([^<]*)<', doc) == [label]
+
+
 def test_lyrics_document_shows_hook_credit_and_handle():
     code = _code((0, "SELECT 1"))
     frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
@@ -230,3 +240,22 @@ def test_fetch_synced_raises_when_nothing_synced():
     respx.get(f"{LRCLIB}/search").mock(return_value=httpx.Response(200, json=[]))
     with pytest.raises(LyricsError):
         fetch_synced("Nobody", "Nothing")
+
+
+def test_type_schedule_leaves_the_tail_for_the_status_chip():
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=19.0)  # last lyric sung 18-19 s
+    last = len(frag.lines) - 1
+    long = "RETURN " + "x" * 27  # 34 chars, the max
+    code = _code((0, "SELECT hook"), (last, long), (last, long))
+    sched = type_schedule(code, frag)
+    assert max(e for _, e in sched) <= frag.duration - TAIL_SECONDS + 1e-6
+
+
+def test_status_chip_pops_before_the_video_ends():
+    # Last lyric starts inside the tail: the 0.4 s minimum slot overruns it, the chip must not.
+    frag = pick_fragment(parse_lrc(LRC), start=10.0, end=20.0)
+    last = len(frag.lines) - 1
+    code = _code((0, "SELECT hook"), (last, "RETURN a_long_line_here"), (last, "RETURN b"))
+    doc = _doc(code, frag, "sql")
+    chip_at = float(re.search(r'ly-status-chip"[^>]*?([0-9.]+)s both', doc).group(1))
+    assert chip_at <= frag.duration - 0.5
