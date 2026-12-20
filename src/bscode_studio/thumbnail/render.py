@@ -1,14 +1,22 @@
-"""1080x1920 PNG cover (IG/FB/TikTok): brand background, frame card, big title, handle."""
+"""1080x1920 PNG cover (IG/FB/TikTok) in the motion style.
+
+Grid + glow background, optional section pill, the video frame in a glass card with an
+accent glow border, the title with its emphasis word as a glowing keyword, handle pill.
+"""
 
 from __future__ import annotations
 
 import os
+import re
 import tempfile
+import unicodedata
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
+from markupsafe import Markup
 
 from bscode_studio.brand import Brand
+from bscode_studio.brand_tokens import css_tokens, font_faces
 
 WIDTH, HEIGHT = 1080, 1920
 
@@ -19,6 +27,60 @@ def apply_browsers_path(browsers_path: Path | None) -> None:
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
 
 
+def _fold(text: str) -> tuple[str, list[int]]:
+    """Accent- and case-folded text plus, per folded char, its index in ``text``."""
+    chars: list[str] = []
+    index: list[int] = []
+    for i, ch in enumerate(text):
+        base = "".join(c for c in unicodedata.normalize("NFKD", ch) if not unicodedata.combining(c))
+        for c in base.casefold():
+            chars.append(c)
+            index.append(i)
+    return "".join(chars), index
+
+
+def split_emphasis(title: str, emphasis: str | None) -> tuple[str, str, str] | None:
+    """``(before, keyword, after)`` when ``emphasis`` is a whole word/phrase of ``title``
+    (ignoring case and accents), else ``None``."""
+    if not emphasis or not emphasis.strip():
+        return None
+    folded, index = _fold(title)
+    needle, _ = _fold(emphasis.strip())
+    m = re.search(rf"(?<!\w){re.escape(needle)}(?!\w)", folded)
+    if m is None:
+        return None
+    start, end = index[m.start()], index[m.end() - 1] + 1
+    return title[:start], title[start:end], title[end:]
+
+
+def build_cover_html(
+    title: str,
+    frame: Path,
+    brand: Brand,
+    brand_dir: Path,
+    *,
+    emphasis: str | None = None,
+    section: str | None = None,
+) -> str:
+    brand_dir = Path(brand_dir)
+    env = Environment(
+        loader=FileSystemLoader(str(brand_dir)),
+        autoescape=select_autoescape(["html", "xml", "j2"], default=True),
+    )
+    logo = brand_dir / brand.logo
+    return env.get_template("thumbnail.html.j2").render(
+        title=title,
+        parts=split_emphasis(title, emphasis),
+        section=(section or "").strip() or None,
+        handle=brand.handle,
+        # Trusted, generated from brand.toml: not user or LLM text.
+        tokens_css=Markup(css_tokens(brand)),
+        font_faces_css=Markup(font_faces(brand, (brand_dir / "fonts").resolve().as_uri())),
+        frame_url=Path(frame).resolve().as_uri(),
+        logo_url=logo.resolve().as_uri() if logo.is_file() else None,
+    )
+
+
 def render_thumbnail(
     title: str,
     frame: Path,
@@ -27,27 +89,13 @@ def render_thumbnail(
     brand_dir: Path,
     *,
     browsers_path: Path | None = None,
+    emphasis: str | None = None,
+    section: str | None = None,
 ) -> Path:
     from playwright.sync_api import sync_playwright  # lazy: heavy import, browser-only path
 
     apply_browsers_path(browsers_path)
-    brand_dir = Path(brand_dir)
-    fonts = brand_dir / "fonts" / "Inter"
-    env = Environment(
-        loader=FileSystemLoader(str(brand_dir)),
-        autoescape=select_autoescape(["html", "xml", "j2"], default=True),
-    )
-    html = env.get_template("thumbnail.html.j2").render(
-        title=title,
-        handle=brand.handle,
-        bg=brand.bg,
-        fg=brand.fg,
-        accent=brand.accent,
-        font_sans=brand.font_sans,
-        font_bold_url=(fonts / "Inter-Bold.ttf").resolve().as_uri(),
-        font_regular_url=(fonts / "Inter-Regular.ttf").resolve().as_uri(),
-        frame_url=Path(frame).resolve().as_uri(),
-    )
+    html = build_cover_html(title, frame, brand, brand_dir, emphasis=emphasis, section=section)
     out = Path(out)
     out.parent.mkdir(parents=True, exist_ok=True)
     # Chromium blocks file:// subresources from about:blank, so the page itself is a file.
@@ -57,8 +105,16 @@ def render_thumbnail(
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:
-                page = browser.new_page()
-                page.set_viewport_size({"width": WIDTH, "height": HEIGHT})
+                context = browser.new_context(viewport={"width": WIDTH, "height": HEIGHT})
+                context.route(
+                    "**/*",
+                    lambda route: (
+                        route.continue_()
+                        if route.request.url.startswith("file:")
+                        else route.abort()
+                    ),
+                )
+                page = context.new_page()
                 page.goto(page_file.as_uri())
                 page.evaluate("document.fonts.ready")
                 page.screenshot(path=str(out), type="png")

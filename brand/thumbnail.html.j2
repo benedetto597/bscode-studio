@@ -3,36 +3,102 @@
 <head>
 <meta charset="utf-8">
 <style>
-  @font-face { font-family: "{{ font_sans }}"; font-weight: 700; src: url("{{ font_bold_url }}"); }
-  @font-face { font-family: "{{ font_sans }}"; font-weight: 400; src: url("{{ font_regular_url }}"); }
+{{ font_faces_css }}
+{{ tokens_css }}
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { width: 1080px; height: 1920px; overflow: hidden; }
   body {
-    background: radial-gradient(1200px 900px at 85% 0%, {{ accent }}33, transparent 60%), {{ bg }};
-    color: {{ fg }};
-    font-family: "{{ font_sans }}", sans-serif;
+    position: relative;
+    background: var(--deep);
+    color: var(--fg);
+    font-family: var(--sans), sans-serif;
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(color-mix(in srgb, var(--fg) 5%, transparent) 2px, transparent 2px),
+      linear-gradient(90deg, color-mix(in srgb, var(--fg) 5%, transparent) 2px, transparent 2px);
+    background-size: 72px 72px;
+    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 40%, transparent 100%);
+            mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 40%, transparent 100%);
+  }
+  .glow {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(900px 700px at 50% 34%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
+      radial-gradient(700px 600px at 50% 92%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
+  }
+  .vignette {
+    position: absolute; inset: 0;
+    background: radial-gradient(ellipse 75% 65% at 50% 45%, transparent 55%, var(--deep) 100%);
+  }
+  .content {
+    position: relative; height: 100%;
     display: flex; flex-direction: column; align-items: center;
-    padding: 110px 80px 0 80px;
+    padding: 120px 80px 0;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 18px;
+    padding: 14px 30px 14px 16px; border-radius: 999px;
+    background: color-mix(in srgb, var(--accent) 14%, var(--deep));
+    border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    font-family: var(--mono), monospace; font-size: 34px; font-weight: 700;
+    letter-spacing: 3px; text-transform: uppercase;
+    box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .pill .n {
+    padding: 4px 14px; border-radius: 999px;
+    background: var(--accent); color: var(--deep);
   }
   .card {
-    width: 920px; height: 1000px; border-radius: 48px; overflow: hidden;
-    border: 4px solid {{ accent }};
-    box-shadow: 0 30px 80px #000a;
-    background: #000;
+    margin-top: 64px; width: 860px; height: 960px; border-radius: 44px; overflow: hidden;
+    background: var(--surface);
+    border: 3px solid color-mix(in srgb, var(--accent) 70%, transparent);
+    box-shadow:
+      0 0 0 10px color-mix(in srgb, var(--accent) 10%, transparent),
+      0 0 90px color-mix(in srgb, var(--accent) 45%, transparent),
+      0 40px 90px #000c;
   }
-  .card img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .card img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; display: block; }
   .title {
-    margin-top: 70px; width: 920px;
-    font-size: 96px; line-height: 1.1; font-weight: 700; letter-spacing: -1px;
+    margin-top: 72px; width: 920px; text-align: center;
+    font-size: 100px; line-height: 1.08; font-weight: 700; letter-spacing: -2px;
+    text-shadow: 0 6px 30px #000a;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3;
     overflow: hidden; overflow-wrap: anywhere;
   }
-  .handle { position: absolute; bottom: 110px; font-size: 40px; font-weight: 400; color: {{ accent }}; }
+  .kw {
+    color: var(--accent-tint);
+    text-shadow:
+      0 0 18px color-mix(in srgb, var(--accent) 90%, transparent),
+      0 0 56px color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  .handle {
+    position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%);
+    display: inline-flex; align-items: center; gap: 18px;
+    padding: 12px 34px 12px 14px; border-radius: 999px;
+    background: color-mix(in srgb, var(--fg) 6%, var(--deep));
+    border: 2px solid var(--line);
+    font-size: 40px; font-weight: 700; white-space: nowrap;
+  }
+  .handle img { width: 64px; height: 64px; border-radius: 50%; display: block; }
 </style>
 </head>
 <body>
-  <div class="card"><img src="{{ frame_url }}" alt=""></div>
-  <div class="title">{{ title }}</div>
-  <div class="handle">{{ handle }}</div>
+  <div class="grid"></div>
+  <div class="glow"></div>
+  <div class="vignette"></div>
+  <div class="content">
+    {%- if section %}
+    <div class="pill"><span class="n">01</span><span>{{ section }}</span></div>
+    {%- endif %}
+    <div class="card"><img src="{{ frame_url }}" alt=""></div>
+    {%- if parts %}
+    <div class="title">{{ parts[0] }}<span class="kw">{{ parts[1] }}</span>{{ parts[2] }}</div>
+    {%- else %}
+    <div class="title">{{ title }}</div>
+    {%- endif %}
+  </div>
+  <div class="handle">{% if logo_url %}<img src="{{ logo_url }}" alt="">{% endif %}<span>{{ handle }}</span></div>
 </body>
 </html>

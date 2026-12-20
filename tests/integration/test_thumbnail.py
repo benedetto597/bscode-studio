@@ -25,7 +25,7 @@ def _size(png: Path) -> tuple[int, int]:
     return struct.unpack(">II", png.read_bytes()[16:24])
 
 
-def test_thumbnail_size(tmp_path: Path) -> None:
+def test_cover_size_and_brand_colors(tmp_path: Path) -> None:
     brand = load_brand(DEFAULT_BRAND_DIR / "brand.toml")
     out = render_thumbnail(
         "Qué es un <índice> en SQL",
@@ -33,6 +33,8 @@ def test_thumbnail_size(tmp_path: Path) -> None:
         tmp_path / "t.png",
         brand,
         DEFAULT_BRAND_DIR,
+        emphasis="<índice>",
+        section="Bases de datos",
     )
     assert out.exists()
     assert _size(out) == (1080, 1920)
@@ -42,5 +44,13 @@ def test_thumbnail_long_title_no_error(tmp_path: Path) -> None:
     brand = load_brand(DEFAULT_BRAND_DIR / "brand.toml")
     out = render_thumbnail(
         "palabra " * 15, _frame(tmp_path / "f.png"), tmp_path / "t.png", brand, DEFAULT_BRAND_DIR
+    )
+    assert _size(out) == (1080, 1920)
+
+
+def test_cover_without_emphasis_still_renders(tmp_path: Path) -> None:
+    brand = load_brand(DEFAULT_BRAND_DIR / "brand.toml")
+    out = render_thumbnail(
+        "Async en Python", _frame(tmp_path / "f.png"), tmp_path / "t.png", brand, DEFAULT_BRAND_DIR
     )
     assert _size(out) == (1080, 1920)

@@ -42,7 +42,7 @@ def _tone(dst: Path, seconds: float) -> Path:
     return dst
 
 
-def _stub_thumbnail(title, frame, out, brand, brand_dir):
+def _stub_thumbnail(title, frame, out, brand, brand_dir, **kw):
     Path(out).write_bytes(b"\x89PNG")
     return Path(out)
 

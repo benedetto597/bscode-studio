@@ -35,7 +35,8 @@ from bscode_studio.pipeline.services import (
 )
 from bscode_studio.render.compose import compose_final, grab_frame
 from bscode_studio.render.footage import resolve_footage_path
-from bscode_studio.storyboard.schema import Storyboard
+from bscode_studio.storyboard.schema import KeywordParams, Storyboard, TitleCardParams
+from bscode_studio.thumbnail.render import split_emphasis
 from bscode_studio.voice.align import LOW_CONFIDENCE, BeatTiming, align
 from bscode_studio.voice.clean import VoiceInputError, clean_voice, probe
 from bscode_studio.voice.transcribe import Word
@@ -170,6 +171,20 @@ def _rerender_claimed(svc: Services, draft_id: str, timings: list[BeatTiming]) -
         raise
 
 
+def _cover_hints(sb: Storyboard) -> tuple[str | None, str | None]:
+    """The first emphasis/keyword word found in the Spanish title, and the first section."""
+    candidates: list[str] = []
+    for beat in sb.beats:
+        params = beat.typed_params
+        if isinstance(params, TitleCardParams):
+            candidates.extend(params.emphasis)
+        elif isinstance(params, KeywordParams):
+            candidates.append(params.word)
+    emphasis = next((c for c in candidates if split_emphasis(sb.title_es, c)), None)
+    section = next((b.section for b in sb.beats if b.section), None)
+    return emphasis, section
+
+
 def _finalize(
     svc: Services, draft_id: str, sb: Storyboard, timings: list[BeatTiming], words: list[Word]
 ) -> None:
@@ -223,7 +238,16 @@ def _finalize(
         frame = grab_frame(
             final, min(2.0, max(probe(mdir / VOICE_CLEAN).duration / 2, 0.0)), mdir / FRAME
         )
-        svc.thumbnail(sb.title_es, frame, mdir / THUMB, svc.brand, svc.brand_dir)
+        emphasis, section = _cover_hints(sb)
+        svc.thumbnail(
+            sb.title_es,
+            frame,
+            mdir / THUMB,
+            svc.brand,
+            svc.brand_dir,
+            emphasis=emphasis,
+            section=section,
+        )
     except Exception as exc:  # cover is nice-to-have: never block the review
         log.warning("thumbnail failed for %s: %s", draft_id, short_error(exc))
         thumb_warning = short_error(exc)

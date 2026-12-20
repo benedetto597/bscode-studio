@@ -384,7 +384,7 @@ def test_compose_path_selects_footage_without_calling_manim_or_authors(
         Word("genera", 4.0, 4.6, 0.95),
         Word("descarga", 6.0, 6.8, 0.95),
     ]
-    svc.thumbnail = lambda title, frame, out, brand, brand_dir: (
+    svc.thumbnail = lambda title, frame, out, brand, brand_dir, **kw: (
         Path(out).write_bytes(b"\x89PNG"),
         Path(out),
     )[1]

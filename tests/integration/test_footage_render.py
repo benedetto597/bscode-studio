@@ -78,7 +78,7 @@ def _ffprobe(path: Path) -> dict:
     return json.loads(out)
 
 
-def _stub_thumbnail(title, frame, out, brand, brand_dir):
+def _stub_thumbnail(title, frame, out, brand, brand_dir, **kw):
     Path(out).write_bytes(b"\x89PNG\r\n\x1a\n")
     return Path(out)
 
