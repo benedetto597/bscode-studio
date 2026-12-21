@@ -10,6 +10,7 @@ from pydantic import ValidationError
 
 from bscode_studio.storyboard.schema import (
     ICONS,
+    ArrayStepsParams,
     CompareParams,
     ConceptBox,
     ConceptFlowParams,
@@ -81,7 +82,26 @@ def test_concept_flow_accepts_strings_and_objects():
 
 def test_concept_box_unknown_icon_becomes_none():
     assert ConceptBox(label="A", icon="rocket-ship-3000").icon is None
-    assert "database" in ICONS and len(ICONS) == 24
+    assert "database" in ICONS and len(ICONS) == 26
+
+
+def test_array_steps_title_and_tagline_limits():
+    base = {"values": [3, 1, 2], "ops": [{"op": "highlight", "i": 0}]}
+    p_none = ArrayStepsParams.model_validate(base)
+    assert p_none.title is None and p_none.tagline is None
+
+    p_blank = ArrayStepsParams.model_validate({**base, "title": "   ", "tagline": ""})
+    assert p_blank.title is None and p_blank.tagline is None
+
+    p_ok = ArrayStepsParams.model_validate(
+        {**base, "title": "  " + "a" * 22 + "  ", "tagline": "b" * 24}
+    )
+    assert p_ok.title == "a" * 22 and p_ok.tagline == "b" * 24
+
+    with pytest.raises(ValidationError):
+        ArrayStepsParams.model_validate({**base, "title": "a" * 23})
+    with pytest.raises(ValidationError):
+        ArrayStepsParams.model_validate({**base, "tagline": "b" * 25})
 
 
 def test_concept_box_label_limit():

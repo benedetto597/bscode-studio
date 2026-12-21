@@ -21,18 +21,6 @@ from bscode_studio.voice.transcribe import Word
 EXIT_SECONDS = 0.30
 CUSTOM_TEMPLATE = "kinds/custom.html.j2"
 
-# Deterministic '+' ambient sparkles (no Math.random, no wall clock).
-_SPARKLES: tuple[dict[str, float | int], ...] = (
-    {"x": 44, "y": 148, "size": 14, "delay": 0.0, "dur": 3.4},
-    {"x": 456, "y": 132, "size": 12, "delay": 0.9, "dur": 4.1},
-    {"x": 86, "y": 330, "size": 10, "delay": 1.7, "dur": 3.8},
-    {"x": 442, "y": 364, "size": 14, "delay": 0.4, "dur": 4.5},
-    {"x": 58, "y": 510, "size": 12, "delay": 2.1, "dur": 3.6},
-    {"x": 468, "y": 538, "size": 11, "delay": 1.2, "dur": 4.0},
-    {"x": 118, "y": 690, "size": 10, "delay": 0.6, "dur": 4.3},
-    {"x": 412, "y": 732, "size": 13, "delay": 1.8, "dur": 3.5},
-)
-
 
 @lru_cache(maxsize=1)
 def _jinja_env() -> Environment:
@@ -209,7 +197,6 @@ def build_document(
         runtime_js=Markup(_static_text("runtime.js")),
         handle=brand.handle,
         total_duration=total_duration,
-        sparkles=_SPARKLES,
         pills=pills,
         beats=beat_views,
     )

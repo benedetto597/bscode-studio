@@ -17,11 +17,6 @@
   <div class="grid"></div>
   <div class="glow-bg"></div>
   <div class="vignette"></div>
-  <div class="sparkles" aria-hidden="true">
-    {%- for sp in sparkles %}
-    <span class="sparkle" style="left: {{ sp.x }}px; top: {{ sp.y }}px; font-size: {{ sp.size }}px; --delay: {{ '%.2f'|format(sp.delay) }}s; --dur: {{ '%.2f'|format(sp.dur) }}s;">+</span>
-    {%- endfor %}
-  </div>
   {%- for pill in pills %}
   {% include "partials/pill.html.j2" %}
   {%- endfor %}

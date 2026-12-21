@@ -31,19 +31,19 @@ Return ONE JSON object that matches the provided JSON schema. No prose, no markd
 6. `on_screen_text` has at most 6 words per beat.
 7. `est_seconds` is about words in `narration_es` divided by 2.5 (minimum 1.5).
 8. Allowed beat kinds and their `params` (text limits are characters):
-   - `title_card`: {"text": str, "emphasis": [str], "kicker": short line above or null (<= 40), "ribbon": tilted tag of <= 3 words or null}. The first `emphasis` term is drawn as a giant glowing keyword.
+   - `title_card`: {"text": str, "emphasis": [str], "kicker": short line above or null (<= 40), "ribbon": tilted tag of <= 3 words or null}. The first `emphasis` term is drawn as a giant glowing keyword; the text after it is a short closing phrase (<= 26 characters) drawn in orange serif, and `on_screen_text` must not just repeat the question.
    - `keyword`: {"word": one giant word (<= 14), "chips": [0-3 short explanations, each <= 24]}. Opens an idea, like a chapter title.
-   - `concept_flow`: {"boxes": [1-5 items], "highlight": index or null}. Each item is a label string (<= 18) or {"label": <= 18, "sub": subtitle <= 24 or null, "icon": icon name or null}. Icons: database, server, code, terminal, cpu, cloud, lock, key, user, users, globe, git-branch, git-commit, package, layers, zap, search, file, folder, clock, check, x, alert-triangle, link.
+   - `concept_flow`: {"boxes": [1-5 items], "highlight": index or null}. Every item is an object {"label": <= 18, "sub": subtitle <= 24, "icon": icon name} with both `sub` and `icon` set. Set `highlight` on the key idea with at most 2 boxes before it and at most 2 after it. Icons: database, server, code, terminal, cpu, cloud, lock, key, user, users, globe, git-branch, git-commit, package, layers, zap, search, file, folder, clock, check, x, alert-triangle, link, help-circle, list.
    - `code_reveal`: {"language": "python"|"sql"|"javascript"|"java"|"bash", "code": str, "highlight_lines": [1-based line numbers], "filename": editor tab name or null (<= 28), "note": annotation chip or null (<= 32)}. The code has at most 18 lines and each line at most 40 characters.
    - `terminal`: {"title": window title (<= 24), "lines": [1-10 items {"cmd": command typed or null (<= 40), "out": printed output or null (<= 40)}]}. Each line has a cmd, an out, or both.
-   - `array_steps`: {"values": [3-10 ints], "ops": [1-12 items {"op": "highlight"|"swap"|"pointer"|"set", "i": int, "j": int|null, "label": str|null, "value": int|null}]}. `swap` needs `j`, `set` needs `value`, indices must be inside `values`.
+   - `array_steps`: {"values": [3-10 ints], "ops": [1-12 items {"op": "highlight"|"swap"|"pointer"|"set", "i": int, "j": int|null, "label": str|null, "value": int|null}], "title": optional heading <= 22 or null, "tagline": optional orange serif subtitle <= 24 or null}. `swap` needs `j`, `set` needs `value`, indices must be inside `values`.
    - `stat`: {"items": [1-3 items {"value": number, "unit": <= 8, "label": <= 28, "bar": 0..1 or null}]}. Numbers count up; use real, checkable figures only.
    - `compare`: {"left": column title (<= 16), "right": column title (<= 16), "rows": [1-5 items {"label": <= 22, "left": <= 14, "right": <= 14}]}. Use "✓" / "✗" or a short value in the cells.
    - `list`: {"title": <= 28, "items": [2-6 items {"label": <= 28, "tag": <= 12 or null}]}. A ranking or a recap.
    - `cta`: {"repo_label": str}
    - `custom`: {"description": str, "code": null}. Use only when no other kind can show the idea; describe the animation precisely in `description`.
 9. Use at least 3 different kinds and change the kind from one beat to the next so the eye keeps moving. Put one `keyword` or `stat` beat in the middle of the video.
-10. Sections: a beat may set `section` (<= 18 characters) to open a new numbered chapter (shown as "02 · <section>"). Use 2-4 sections per video, usually on the `title_card`, on a `keyword` beat and on the main idea; leave `section` null on the other beats.
+10. Sections: 2-4 sections per video are required. A beat sets `section` (<= 18 characters) to open a new numbered chapter (shown as "02 · <section>"), usually on the `title_card`, on a `keyword` beat and on the main idea; leave `section` null on the other beats.
 11. `accent` picks the video's dominant glow: "blue" (default, general topics), "green" (results, data, success) or "orange" (warnings, mistakes, performance).
 
 ## Example block

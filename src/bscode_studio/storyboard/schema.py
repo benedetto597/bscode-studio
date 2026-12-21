@@ -66,6 +66,8 @@ ICONS = (
     "x",
     "alert-triangle",
     "link",
+    "help-circle",
+    "list",
 )
 
 
@@ -164,6 +166,16 @@ class ArrayOp(BaseModel):
 class ArrayStepsParams(BaseModel):
     values: list[int] = Field(min_length=3, max_length=10)
     ops: list[ArrayOp] = Field(min_length=1, max_length=12)
+    title: str | None = Field(default=None, max_length=22)
+    tagline: str | None = Field(default=None, max_length=24)
+
+    @field_validator("title", "tagline", mode="before")
+    @classmethod
+    def _blank_to_none(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
 
     @model_validator(mode="after")
     def _indices_in_range(self) -> ArrayStepsParams:

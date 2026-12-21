@@ -23,18 +23,6 @@ STATUS_CHIPS: dict[str, str] = {
     "javascript": "✓ 0 errors",
 }
 
-# Deterministic '+' ambient sparkles (no randomness, no wall clock).
-_SPARKLES: tuple[dict[str, float | int], ...] = (
-    {"x": 42, "y": 118, "size": 14, "delay": 0.0, "dur": 3.4},
-    {"x": 462, "y": 134, "size": 12, "delay": 0.9, "dur": 4.1},
-    {"x": 76, "y": 312, "size": 10, "delay": 1.7, "dur": 3.8},
-    {"x": 452, "y": 388, "size": 13, "delay": 0.4, "dur": 4.5},
-    {"x": 54, "y": 592, "size": 12, "delay": 2.1, "dur": 3.6},
-    {"x": 464, "y": 644, "size": 11, "delay": 1.2, "dur": 4.0},
-    {"x": 108, "y": 816, "size": 10, "delay": 0.6, "dur": 4.3},
-    {"x": 416, "y": 844, "size": 13, "delay": 1.8, "dur": 3.5},
-)
-
 
 @lru_cache(maxsize=1)
 def _jinja_env() -> Environment:
@@ -184,7 +172,6 @@ def build_lyrics_document(
         lyrics_css=Markup(_static_text("lyrics.css")),
         runtime_js=Markup(_static_text("runtime.js")),
         total_duration=total_duration,
-        sparkles=_SPARKLES,
         style=style,
         density=density,
         artist=artist,

@@ -159,10 +159,10 @@
   font-family: var(--serif);
   font-style: italic;
   font-weight: 400;
-  font-size: 20px;
+  font-size: 22px;
   line-height: 1.25;
-  color: var(--accent-tint);
-  text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.48);
+  color: var(--warn);
+  text-shadow: 0 0 22px rgba(var(--warn-rgb), 0.45);
 }
 
 .ly-dense .ly-subtitle {
@@ -175,11 +175,12 @@
   position: relative;
   width: 100%;
   border-radius: 15px;
-  border: 1px solid rgba(var(--fg-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.55);
   background: rgba(var(--surface-rgb), 0.95);
   box-shadow:
     0 20px 46px rgba(var(--deep-rgb), 0.68),
-    0 0 0 1px rgba(var(--accent-rgb), 0.14);
+    0 0 30px rgba(var(--accent-rgb), 0.2),
+    inset 0 0 18px rgba(var(--accent-rgb), 0.06);
 }
 
 .ly-win-glow {

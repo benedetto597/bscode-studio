@@ -18,11 +18,6 @@
   <div class="grid"></div>
   <div class="glow-bg"></div>
   <div class="vignette"></div>
-  <div class="sparkles">
-    {%- for sp in sparkles %}
-    <span class="sparkle" style="left: {{ sp.x }}px; top: {{ sp.y }}px; font-size: {{ sp.size }}px; --delay: {{ '%.2f'|format(sp.delay) }}s; --dur: {{ '%.2f'|format(sp.dur) }}s;">+</span>
-    {%- endfor %}
-  </div>
 </div>
 <main class="ly-scene ly-style-{{ style }}{% if density %} {{ density }}{% endif %}">
   <div class="pill ly-pill"><span><b>♪</b>{{ artist }} · {{ title }}</span></div>
