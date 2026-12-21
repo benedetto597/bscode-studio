@@ -4,7 +4,7 @@ Date: 2026-12-20. Status: approved by Edgar (sample `spikes/2026-12-20-union/` o
 
 ## Intent
 
-Edgar liked the first motion sample ("¿Cómo funciona bitcoin sin un banco?", 19/12) more than the rolled-out style. He wants one union: keep today's engine and its scene kinds, but make everything look like that first sample, and apply the same look to every surface of bs-studio: Shorts, lyrics videos, covers and the panel.
+Edgar liked the first motion sample ("¿Cómo funciona bitcoin sin un banco?", 19/12) more than the rolled-out style and asked for one union: keep today's engine and its scene kinds, but make everything look like that first sample, and apply the same look to every surface of bs-studio: Shorts, lyrics videos, covers and the panel.
 
 ## What makes the first sample's look (the target)
 
