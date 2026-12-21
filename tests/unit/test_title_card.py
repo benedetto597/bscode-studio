@@ -82,6 +82,26 @@ def test_title_card_post_becomes_serif_line() -> None:
     assert ctx["post_size"] * 0.48 * display_width(ctx["post"]) <= 448
 
 
+@pytest.mark.parametrize(
+    ("text", "emphasis", "keyword", "post"),
+    [
+        ("¿Cómo ordena una GPU?", "GPU", "GPU?", ""),
+        ("¿Qué une listas, árboles y grafos?", "listas", "listas,", "árboles y grafos?"),
+        ("¿Por qué Python... es lento?", "Python", "Python...", "es lento?"),
+    ],
+)
+def test_title_card_post_never_starts_with_punctuation(
+    text: str, emphasis: str, keyword: str, post: str
+) -> None:
+    """Punctuation right after the keyword stays with it: the orange line is never a bare
+    '?' or a line that opens with a comma."""
+    beat = _title_beat({"text": text, "emphasis": [emphasis]}, on_screen_text=text)
+    ctx = plan_title_card(beat, start=0.0, duration=3.0, fps=30)
+    assert ctx["keyword"] == keyword
+    assert ctx["post"] == post
+    assert (ctx["step_post"] is None) == (post == "")
+
+
 def test_title_card_subline_only_without_post() -> None:
     beat = _title_beat(
         {

@@ -26,6 +26,7 @@ from bscode_studio.voice.transcribe import Word
 
 _SAFE_ID_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 _KNOWN_ICONS = frozenset(ICONS)
+_CLOSING_PUNCT_RE = re.compile(r"[,.;:!?…)\]»”\"']+\s*")
 
 # Content zone inner dimensions in design space (matches .zone in base.css).
 _ZONE_W = 448
@@ -94,6 +95,12 @@ def plan_title_card(
     kicker = params.kicker.strip() if params.kicker and params.kicker.strip() else None
     ribbon = params.ribbon.strip() if params.ribbon and params.ribbon.strip() else None
     pre, keyword, post, anchor = _split_emphasis(params.text, params.emphasis)
+    # Punctuation right after the keyword belongs to it: the serif line must never be a
+    # bare "?" nor open with ", ".
+    lead = _CLOSING_PUNCT_RE.match(post)
+    if lead:
+        keyword += lead.group().strip()
+        post = post[lead.end() :].strip()
 
     on_screen = beat.on_screen_text.strip()
     subline = (

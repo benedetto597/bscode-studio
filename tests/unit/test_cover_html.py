@@ -53,6 +53,15 @@ def test_cover_closing_phrase_is_serif():
     assert 'class="post"' not in end_html
 
 
+def test_cover_closing_line_never_starts_with_punctuation():
+    gpu = _html("¿Cómo ordena una GPU?", emphasis="GPU")
+    assert '<span class="kw">GPU?</span>' in gpu
+    assert 'class="post"' not in gpu
+    lists = _html("¿Qué une listas, árboles y grafos?", emphasis="listas")
+    assert '<span class="kw">listas,</span>' in lists
+    assert '<div class="post">árboles y grafos?</div>' in lists
+
+
 def test_cover_without_emphasis_has_no_keyword_span():
     html = _html("Qué es un índice en SQL", emphasis="tabla")
     assert 'class="kw"' not in html

@@ -39,6 +39,9 @@ def _fold(text: str) -> tuple[str, list[int]]:
     return "".join(chars), index
 
 
+_CLOSING_PUNCT_RE = re.compile(r"[,.;:!?…)\]»”\"']+\s*")
+
+
 def split_emphasis(title: str, emphasis: str | None) -> tuple[str, str, str] | None:
     """``(before, keyword, after)`` when ``emphasis`` is a whole word/phrase of ``title``
     (ignoring case and accents), else ``None``."""
@@ -68,9 +71,17 @@ def build_cover_html(
         autoescape=select_autoescape(["html", "xml", "j2"], default=True),
     )
     logo = brand_dir / brand.logo
+    parts = split_emphasis(title, emphasis)
+    if parts:
+        # Punctuation right after the keyword stays with it: the serif line is never a
+        # bare "?" nor opens with ", ".
+        before, keyword, after = parts
+        lead = _CLOSING_PUNCT_RE.match(after.lstrip())
+        if lead:
+            parts = (before, keyword + lead.group().strip(), after.lstrip()[lead.end() :])
     return env.get_template("thumbnail.html.j2").render(
         title=title,
-        parts=split_emphasis(title, emphasis),
+        parts=parts,
         section=(section or "").strip() or None,
         handle=brand.handle,
         # Trusted, generated from brand.toml: not user or LLM text.
