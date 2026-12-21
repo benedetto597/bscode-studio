@@ -21,6 +21,15 @@
   padding: 0;
 }
 
+/* Every animation is born paused: only window.__seek(t) moves it. A transform or opacity
+ * animation that starts playing gets ticked on Chromium's compositor thread, and the first
+ * captured frame could show that tick before the main-thread pause reached it. */
+*,
+*::before,
+*::after {
+  animation-play-state: paused !important;
+}
+
 html,
 body {
   width: 540px;

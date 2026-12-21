@@ -265,6 +265,41 @@ def test_no_sparkles():
     assert "sparkles" not in lyrics_html
 
 
+def test_animations_are_born_paused():
+    """A playing transform animation is ticked on the compositor thread and frame 0 could
+    show it; every document must pause all animations until window.__seek moves them."""
+    import re
+
+    paused = re.compile(
+        r"\*,\s*\*::before,\s*\*::after\s*\{\s*animation-play-state:\s*paused\s*!important;\s*\}"
+    )
+    raw = (
+        resources.files("bscode_studio.authoring")
+        .joinpath("fake_storyboard.json")
+        .read_text(encoding="utf-8")
+    )
+    short_html = build_document(load_storyboard(raw), [2.0, 3.0, 3.0, 3.0, 2.0], Brand(), fps=30)
+    assert paused.search(short_html)
+
+    lrc = "[00:10.00] linea uno\n[00:14.00] linea dos\n[00:18.00] linea tres\n"
+    lyrics_html = build_lyrics_document(
+        LyricsCode(
+            language="sql",
+            filename="song.sql",
+            lines=[CodeLine(lyric=0, code="SELECT 1;"), CodeLine(lyric=1, code="FROM t;")],
+        ),
+        pick_fragment(parse_lrc(lrc), start=10.0, end=19.0),
+        "sql",
+        artist="Artista",
+        title="Cancion",
+        language="es",
+        handle="@bscode.dev",
+        brand=Brand(),
+        fps=30,
+    )
+    assert paused.search(lyrics_html)
+
+
 def test_lyrics_subtitle_is_orange_serif():
     css = _static_css("lyrics.css")
     sub_rule = _css_rule(css, ".ly-subtitle")
