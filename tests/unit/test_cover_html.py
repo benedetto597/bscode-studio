@@ -43,6 +43,16 @@ def test_cover_marks_emphasis_keyword():
     assert '<span class="kw">índice</span>' in html
 
 
+def test_cover_closing_phrase_is_serif():
+    html = _html("¿Cómo ordena datos?", emphasis="ordena")
+    assert '<span class="kw">ordena</span>' in html
+    assert '<div class="post">datos?</div>' in html
+    assert "Anton" not in html
+    # When emphasis is at the end (no closing phrase), no empty .post element is rendered.
+    end_html = _html("Two Pointers", emphasis="pointers")
+    assert 'class="post"' not in end_html
+
+
 def test_cover_without_emphasis_has_no_keyword_span():
     html = _html("Qué es un índice en SQL", emphasis="tabla")
     assert 'class="kw"' not in html

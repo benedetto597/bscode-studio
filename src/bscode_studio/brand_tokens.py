@@ -21,7 +21,6 @@ _FACES = (
     ("font_mono", "JetBrainsMono/JetBrainsMonoNL-Regular.ttf", 400, "normal"),
     ("font_mono", "JetBrainsMono/JetBrainsMonoNL-Bold.ttf", 700, "normal"),
     ("font_serif", "NotoSerif/NotoSerif-Italic.ttf", 400, "italic"),
-    ("font_display", "Anton/Anton-Regular.ttf", 400, "normal"),
 )
 
 
@@ -53,7 +52,11 @@ def css_tokens(brand: Brand) -> str:
         "--sans": f'"{brand.font_sans}", system-ui, sans-serif',
         "--mono": f'"{brand.font_mono}", ui-monospace, monospace',
         "--serif": f'"{brand.font_serif}", Georgia, serif',
-        "--display": f'"{brand.font_display}", "{brand.font_sans}", sans-serif',
+        "--display": (
+            f'"{brand.font_display}", system-ui, sans-serif'
+            if brand.font_display == brand.font_sans
+            else f'"{brand.font_display}", "{brand.font_sans}", sans-serif'
+        ),
     }
     body = "\n".join(f"  {k}: {v};" for k, v in tokens.items())
     return f":root {{\n{body}\n}}\n"

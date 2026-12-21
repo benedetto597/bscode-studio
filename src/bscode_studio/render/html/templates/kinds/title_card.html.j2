@@ -9,7 +9,7 @@
     {%- endif %}
     <div class="tc-key" style="font-size: {{ ctx.keyword_size }}px; animation: pop {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.keyword }}</div>
     {%- if ctx.post %}
-    <div class="tc-affix" style="animation: rise {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.post }}</div>
+    <div class="tc-post" style="font-size: {{ ctx.post_size }}px; animation: rise {{ '%.4f'|format(ctx.step_post.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_post.start) }}s both;">{{ ctx.post }}</div>
     {%- endif %}
   </div>
   <div class="tc-rule" aria-hidden="true" style="animation: fill {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;"></div>

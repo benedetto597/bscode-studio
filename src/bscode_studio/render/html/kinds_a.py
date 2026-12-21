@@ -6,12 +6,14 @@ Each kind is a template under ``templates/kinds/`` plus a ``plan`` function; sty
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Sequence
 from typing import Any
 
 from bscode_studio.render.html.kind_spec import KindSpec
 from bscode_studio.render.html.schedule import StepSpec, Timed, schedule
+from bscode_studio.render.html.textwidth import display_width
 from bscode_studio.storyboard.schema import (
     ICONS,
     Beat,
@@ -56,18 +58,25 @@ def _split_emphasis(text: str, emphasis: Sequence[str]) -> tuple[str, str, str, 
 
 
 def _display_size(text: str, *, max_px: int = 112, min_px: int = 44) -> int:
-    """Compute a large Anton font size (px) that fits within the 448px content zone."""
-    words = text.split()
-    if not words:
+    """Compute an Inter Bold font size (px) that fits one line in the 448px content zone."""
+    width = display_width(text.strip())
+    if width <= 0:
         return max_px
-    longest = max(len(w) for w in words)
-    total = len(text)
-    by_word = round(840 / max(longest, 6))
-    if len(words) == 1:
-        size = by_word
-    else:
-        by_total = round(1080 / max(total, 10))
-        size = min(by_word, by_total)
+    size = math.floor(_ZONE_W / (0.62 * width))
+    return max(min_px, min(max_px, size))
+
+
+def _post_size(text: str, *, max_px: int = 40, min_px: int = 28) -> int:
+    """Compute a Noto Serif Italic size (px) that fits one line in 448px when possible.
+
+    Noto Serif Italic averages ~0.53 em/char on Spanish copy (22 chars measure ~465px at
+    40px), so 0.54 keeps lines up to ~29 chars on one line inside the 448px zone while
+    longer lines clamp to ``min_px`` and wrap.
+    """
+    width = display_width(text.strip())
+    if width <= 0:
+        return max_px
+    size = math.floor(_ZONE_W / (0.54 * width))
     return max(min_px, min(max_px, size))
 
 
@@ -88,7 +97,9 @@ def plan_title_card(
 
     on_screen = beat.on_screen_text.strip()
     subline = (
-        on_screen if on_screen and on_screen.casefold() != params.text.strip().casefold() else None
+        on_screen
+        if (not post and on_screen and on_screen.casefold() != params.text.strip().casefold())
+        else None
     )
 
     specs: list[StepSpec] = []
@@ -98,6 +109,9 @@ def plan_title_card(
         keys.append("kicker")
     specs.append(StepSpec(weight=1.45, max_anim=0.65, anchor=anchor))
     keys.append("keyword")
+    if post:
+        specs.append(StepSpec(weight=0.90, max_anim=0.55))
+        keys.append("post")
     if subline:
         specs.append(StepSpec(weight=0.90, max_anim=0.55))
         keys.append("subline")
@@ -109,8 +123,9 @@ def plan_title_card(
     step_map: dict[str, Timed] = dict(zip(keys, timed, strict=True))
 
     keyword_size = _display_size(keyword, max_px=114, min_px=44)
-    if kicker and subline and ribbon:
+    if kicker and (post or subline) and ribbon:
         keyword_size = min(keyword_size, 88)
+    post_size = _post_size(post, max_px=40, min_px=28)
     subline_size = 28 if subline and len(subline) <= 28 else 24
 
     return {
@@ -121,10 +136,12 @@ def plan_title_card(
         "subline": subline,
         "ribbon": ribbon,
         "keyword_size": keyword_size,
+        "post_size": post_size,
         "subline_size": subline_size,
         "steps": timed,
         "step_kicker": step_map.get("kicker"),
         "step_keyword": step_map["keyword"],
+        "step_post": step_map.get("post"),
         "step_subline": step_map.get("subline"),
         "step_ribbon": step_map.get("ribbon"),
     }
@@ -148,7 +165,7 @@ def plan_keyword(
     specs.extend(StepSpec(weight=0.75, max_anim=0.50) for _ in chips)
     timed = schedule(specs, start, duration, fps, words)
 
-    word_size = _display_size(word, max_px=120, min_px=56)
+    word_size = _display_size(word, max_px=120, min_px=44)
     longest_chip = max((len(c) for c in chips), default=0)
     chip_size = 15 if longest_chip > 20 else 16
 

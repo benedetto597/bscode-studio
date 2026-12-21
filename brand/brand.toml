@@ -15,4 +15,4 @@ sans = "Inter"
 # The NL cut has no programming ligatures (calt), so code glyphs map 1:1 to chars.
 mono = "JetBrains Mono NL"
 serif = "Noto Serif"   # italic accent phrases (motion style)
-display = "Anton"      # condensed uppercase headlines (motion style)
+display = "Inter"      # bold display headlines (motion style)

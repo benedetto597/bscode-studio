@@ -72,15 +72,23 @@ _FIXED = {"#05070a", "#8b949e", "#30363d"}
 
 def test_brand_loads_serif_display_logo():
     b = load_brand(DEFAULT_BRAND_DIR / "brand.toml")
-    assert (b.font_serif, b.font_display, b.logo) == ("Noto Serif", "Anton", "logo.png")
+    assert (b.font_serif, b.font_display, b.logo) == ("Noto Serif", "Inter", "logo.png")
     assert (DEFAULT_BRAND_DIR / b.logo).is_file()
+
+
+def test_display_font_is_inter():
+    b = load_brand(DEFAULT_BRAND_DIR / "brand.toml")
+    assert b.font_display == "Inter"
+    assert "Anton" not in css_tokens(b)
+    assert "Anton" not in font_faces(b, "/static/fonts")
+    assert not (DEFAULT_BRAND_DIR / "fonts" / "Anton").exists()
 
 
 def test_old_brand_toml_without_new_keys_still_loads(tmp_path: Path):
     p = tmp_path / "brand.toml"
     p.write_text('[fonts]\nsans = "Inter"\n', encoding="utf-8")
     b = load_brand(p)
-    assert (b.font_serif, b.font_display, b.logo) == ("Noto Serif", "Anton", "logo.png")
+    assert (b.font_serif, b.font_display, b.logo) == ("Noto Serif", "Inter", "logo.png")
 
 
 def test_tint_midpoint_and_ends():
@@ -135,8 +143,7 @@ def test_font_faces_point_at_bundled_files():
         "JetBrainsMono/JetBrainsMonoNL-Regular.ttf",
         "JetBrainsMono/JetBrainsMonoNL-Bold.ttf",
         "NotoSerif/NotoSerif-Italic.ttf",
-        "Anton/Anton-Regular.ttf",
     ):
         assert f'url("/static/fonts/{rel}")' in css
         assert (DEFAULT_BRAND_DIR / "fonts" / rel).is_file()
-    assert css.count("@font-face") == 6
+    assert css.count("@font-face") == 5

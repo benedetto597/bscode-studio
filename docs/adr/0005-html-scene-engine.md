@@ -3,7 +3,7 @@
 Status: accepted (2026-12-20). Supersedes [ADR 0004](0004-manim-only-mvp.md).
 
 ## Context
-The channel's motion style (spec `docs/superpowers/specs/2026-12-19-motion-style-design.md`) is web-native: glass cards, glows, a camera drift, typed code with syntax colors, count-ups, a 3D floor and big display type (Anton). Manim draws these poorly and slowly, and its scenes are Python code, which made LLM-written `custom` scenes an AST-guard problem. The lyrics line was a third renderer (Pillow) with its own palette.
+The channel's motion style (spec `docs/superpowers/specs/2026-12-19-motion-style-design.md`) is web-native: glass cards, glows, a camera drift, typed code with syntax colors, count-ups, a 3D floor and big display type (Inter Bold). Manim draws these poorly and slowly, and its scenes are Python code, which made LLM-written `custom` scenes an AST-guard problem. The lyrics line was a third renderer (Pillow) with its own palette.
 
 ## Decision
 Render every video (Shorts, lyrics, covers) as one HTML document per video in headless Chromium (Playwright) and capture it frame by frame into ffmpeg.

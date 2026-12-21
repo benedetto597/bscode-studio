@@ -9,28 +9,34 @@
   html, body { width: 1080px; height: 1920px; overflow: hidden; }
   body {
     position: relative;
-    background: var(--deep);
+    background: var(--bg);
     color: var(--fg);
     font-family: var(--sans), sans-serif;
   }
   .grid {
     position: absolute; inset: 0;
     background-image:
-      linear-gradient(color-mix(in srgb, var(--fg) 5%, transparent) 2px, transparent 2px),
-      linear-gradient(90deg, color-mix(in srgb, var(--fg) 5%, transparent) 2px, transparent 2px);
-    background-size: 72px 72px;
-    -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 40%, transparent 100%);
-            mask-image: radial-gradient(ellipse 80% 70% at 50% 45%, #000 40%, transparent 100%);
+      linear-gradient(rgba(230, 237, 243, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(230, 237, 243, 0.055) 1px, transparent 1px);
+    background-size: 48px 48px;
   }
   .glow {
     position: absolute; inset: 0;
-    background:
-      radial-gradient(900px 700px at 50% 34%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 70%),
-      radial-gradient(700px 600px at 50% 92%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 70%);
+    background: radial-gradient(
+      58% 38% at 50% 32%,
+      color-mix(in srgb, var(--accent) 22%, transparent),
+      transparent 70%
+    );
+    pointer-events: none;
   }
   .vignette {
     position: absolute; inset: 0;
-    background: radial-gradient(ellipse 75% 65% at 50% 45%, transparent 55%, var(--deep) 100%);
+    background: radial-gradient(
+      128% 88% at 50% 44%,
+      transparent 52%,
+      color-mix(in srgb, var(--deep) 92%, transparent) 100%
+    );
+    pointer-events: none;
   }
   .content {
     position: relative; height: 100%;
@@ -68,10 +74,19 @@
     overflow: hidden; overflow-wrap: anywhere;
   }
   .kw {
-    color: var(--accent-tint);
+    color: var(--accent);
+    letter-spacing: -0.045em;
     text-shadow:
-      0 0 18px color-mix(in srgb, var(--accent) 90%, transparent),
-      0 0 56px color-mix(in srgb, var(--accent) 70%, transparent);
+      0 0 18px color-mix(in srgb, var(--accent) 55%, transparent),
+      0 0 60px color-mix(in srgb, var(--accent) 35%, transparent);
+  }
+  .post {
+    margin-top: 20px; width: 920px; text-align: center;
+    font-family: var(--serif); font-style: italic; font-weight: 400;
+    font-size: 76px; line-height: 1.15;
+    color: var(--warn);
+    text-shadow: 0 0 22px rgba(240, 136, 62, 0.45);
+    overflow-wrap: anywhere;
   }
   .handle {
     position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%);
@@ -94,7 +109,10 @@
     {%- endif %}
     <div class="card"><img src="{{ frame_url }}" alt=""></div>
     {%- if parts %}
-    <div class="title">{{ parts[0] }}<span class="kw">{{ parts[1] }}</span>{{ parts[2] }}</div>
+    <div class="title">{{ parts[0] }}<span class="kw">{{ parts[1] }}</span></div>
+    {%- if parts[2].strip() %}
+    <div class="post">{{ parts[2].strip() }}</div>
+    {%- endif %}
     {%- else %}
     <div class="title">{{ title }}</div>
     {%- endif %}

@@ -24,7 +24,7 @@ class Brand:
     font_sans: str = "Inter"
     font_mono: str = "JetBrains Mono NL"
     font_serif: str = "Noto Serif"
-    font_display: str = "Anton"
+    font_display: str = "Inter"
     handle: str = "@bscodedev"
     logo: str = "logo.png"  # relative to the brand dir
 
