@@ -69,7 +69,8 @@ def test_renders_five_beats_to_exact_length_and_size(tmp_path):
     seconds, frames = probe(out)
     assert abs(seconds - 10) <= 0.3
     assert frames == 100
-    dims = subprocess.run(
+    # JSON, not CSV: some ffprobe builds append an empty side-data column ("270,480,").
+    probed = subprocess.run(
         [
             _ffprobe(),
             "-v",
@@ -79,14 +80,15 @@ def test_renders_five_beats_to_exact_length_and_size(tmp_path):
             "-show_entries",
             "stream=width,height",
             "-of",
-            "csv=p=0",
+            "json",
             str(out),
         ],
         capture_output=True,
         text=True,
         check=True,
-    ).stdout.strip()
-    assert dims == "270,480"
+    ).stdout
+    stream = json.loads(probed)["streams"][0]
+    assert (stream["width"], stream["height"]) == (270, 480)
     assert (tmp_path / "draft" / "job-video.json").is_file()
 
 
