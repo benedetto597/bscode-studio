@@ -193,6 +193,128 @@ def _flow_geometry(count: int) -> tuple[int, int, int, int]:
     return table.get(count, table[5])
 
 
+def _converge_row(count: int, y: int) -> list[tuple[int, int, int, int]]:
+    """Return ``(x, y, w, h)`` placements for 0, 1, or 2 cards in a converge row."""
+    h = 92
+    if count == 0:
+        return []
+    if count == 1:
+        w = 300
+        return [((_ZONE_W - w) // 2, y, w, h)]
+    return [(0, y, 212, h), (236, y, 212, h)]
+
+
+def _converge_geometry(
+    count: int,
+    highlight: int,
+) -> tuple[list[tuple[int, int, int, int, str]], list[tuple[int, int, float, float, float, float]]]:
+    """Return converge card boxes ``(x, y, w, h, anim)`` and connector endpoints."""
+    n_before = highlight
+    n_after = count - 1 - highlight
+
+    hero_x, hero_y, hero_w, hero_h = 14, 156, 420, 116
+    top_y = 0
+    bot_y = 336
+
+    if n_after == 0:
+        dy = (_ZONE_H - (hero_y + hero_h)) // 2
+        top_y += dy
+        hero_y += dy
+
+    top_boxes = _converge_row(n_before, top_y)
+    bot_boxes = _converge_row(n_after, bot_y)
+
+    placements: list[tuple[int, int, int, int, str]] = [
+        (x, y, w, h, "rise") for x, y, w, h in top_boxes
+    ]
+    placements.append((hero_x, hero_y, hero_w, hero_h, "pop"))
+    placements.extend((x, y, w, h, "rise") for x, y, w, h in bot_boxes)
+
+    hero_cx = hero_x + hero_w / 2
+    links: list[tuple[int, int, float, float, float, float]] = []
+    for i, (tx, ty, tw, th) in enumerate(top_boxes):
+        offset = 0 if n_before == 1 else (-40 if i == 0 else 40)
+        links.append((i, highlight, tx + tw / 2, float(ty + th), hero_cx + offset, float(hero_y)))
+    for j, (bx, by, bw, _bh) in enumerate(bot_boxes):
+        offset = 0 if n_after == 1 else (-40 if j == 0 else 40)
+        links.append(
+            (
+                highlight,
+                highlight + 1 + j,
+                hero_cx + offset,
+                float(hero_y + hero_h),
+                bx + bw / 2,
+                float(by),
+            )
+        )
+    return placements, links
+
+
+def _cf_fit_px(
+    text: str,
+    avail_px: int,
+    *,
+    char_em: float,
+    max_px: int,
+    min_px: int,
+) -> int:
+    """Compute a font size in ``[min_px, max_px]`` that fits ``text`` inside ``avail_px``."""
+    cleaned = text.strip()
+    width = display_width(cleaned)
+    if width <= 0 or avail_px <= 0:
+        return max_px
+    upper = sum(1 for ch in cleaned if ch.isupper())
+    eff_width = width + 0.18 * upper
+    size = math.floor(avail_px / (char_em * eff_width))
+    return max(min_px, min(max_px, size))
+
+
+def _build_cf_connector(
+    conn_id: str,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    src_card: dict[str, Any],
+    dst_card: dict[str, Any],
+    s1: Timed,
+    s2: Timed,
+    *,
+    last_frame: float,
+    beat_end: float,
+) -> dict[str, Any]:
+    y_mid = (y1 + y2) / 2
+    path_d = f"M {x1:.1f} {y1:.1f} C {x1:.1f} {y_mid:.1f} {x2:.1f} {y_mid:.1f} {x2:.1f} {y2:.1f}"
+
+    raw_start = s1.start + min(s1.dur * 0.70, 0.30)
+    desired_dur = 0.36
+    if s2.start > raw_start + 0.16:
+        desired_dur = min(0.45, max(0.22, s2.start - raw_start))
+    conn_start = min(raw_start, max(s1.start, last_frame - desired_dur))
+    conn_dur = max(0.05, min(desired_dur, max(0.05, last_frame - conn_start)))
+
+    dot_start = min(conn_start + conn_dur * 0.55, last_frame)
+    dot_dur = 0.90
+    remaining = max(0.2, beat_end - dot_start)
+    dot_loops = max(1, int(remaining / dot_dur) + 1)
+
+    return {
+        "id": conn_id,
+        "d": path_d,
+        "x1": x1,
+        "y1": y1,
+        "x2": x2,
+        "y2": y2,
+        "focused": src_card["focused"] or dst_card["focused"],
+        "tone": "warn" if src_card["tone"] == "warn" else "neutral",
+        "start": conn_start,
+        "dur": conn_dur,
+        "dot_start": dot_start,
+        "dot_dur": dot_dur,
+        "dot_loops": dot_loops,
+    }
+
+
 def plan_concept_flow(
     beat: Beat,
     start: float,
@@ -206,41 +328,95 @@ def plan_concept_flow(
 
     items = params.items
     count = len(items)
-    card_w, card_h, gap, shift = _flow_geometry(count)
+    highlight = params.highlight
+    use_converge = (
+        highlight is not None and 1 <= highlight <= 2 and 0 <= (count - 1 - highlight) <= 2
+    )
+    layout = "converge" if use_converge else "zigzag"
 
     specs = [StepSpec(weight=1.0, max_anim=0.52, anchor=item.label) for item in items]
     timed = schedule(specs, start, duration, fps, words)
-
-    total_h = count * card_h + max(0, count - 1) * gap
-    y0 = max(4, (_ZONE_H - total_h) // 2)
-    base_x = (_ZONE_W - card_w) // 2 if shift == 0 else 4
     uid = _safe_uid(beat, start)
 
+    placements: list[tuple[int, int, int, int, str]]
+    links: list[tuple[int, int, float, float, float, float]]
+    if use_converge:
+        assert highlight is not None
+        placements, links = _converge_geometry(count, highlight)
+    else:
+        card_w, card_h, gap, shift = _flow_geometry(count)
+        total_h = count * card_h + max(0, count - 1) * gap
+        y0 = max(4, (_ZONE_H - total_h) // 2)
+        base_x = (_ZONE_W - card_w) // 2 if shift == 0 else 4
+        placements = []
+        for idx in range(count):
+            is_odd = idx % 2 == 1
+            x = base_x + (shift if is_odd else 0)
+            y = y0 + idx * (card_h + gap)
+            if highlight == idx:
+                anim_name = "pop"
+            elif shift == 0:
+                anim_name = "rise"
+            else:
+                anim_name = "slideR" if is_odd else "slideL"
+            placements.append((x, y, card_w, card_h, anim_name))
+        links = [
+            (
+                idx,
+                idx + 1,
+                placements[idx][0] + placements[idx][2] / 2,
+                float(placements[idx][1] + placements[idx][3]),
+                placements[idx + 1][0] + placements[idx + 1][2] / 2,
+                float(placements[idx + 1][1]),
+            )
+            for idx in range(count - 1)
+        ]
+
     cards: list[dict[str, Any]] = []
-    for idx, (item, step) in enumerate(zip(items, timed, strict=True)):
-        is_odd = idx % 2 == 1
-        x = base_x + (shift if is_odd else 0)
-        y = y0 + idx * (card_h + gap)
-        focused = params.highlight == idx
+    for idx, (item, step, (x, y, w, h, anim_name)) in enumerate(
+        zip(items, timed, placements, strict=True)
+    ):
+        focused = highlight == idx
         if focused:
-            anim_name = "pop"
-        elif shift == 0:
-            anim_name = "rise"
+            tone = "hero"
+        elif idx == 0:
+            tone = "warn"
         else:
-            anim_name = "slideR" if is_odd else "slideL"
+            tone = "neutral"
+        kicker = item.sub if (focused and item.sub) else None
         icon = item.icon if item.icon in _KNOWN_ICONS else None
+        narrow = use_converge and not focused and w <= 220
+
+        label_size: int | None = None
+        sub_size: int | None = None
+        if use_converge and focused:
+            avail_w = w - 34 - (60 if icon else 0)
+            fitted = _cf_fit_px(item.label, avail_w, char_em=0.62, max_px=38, min_px=24)
+            if fitted < 38:
+                label_size = fitted
+        elif use_converge and item.sub:
+            avail_w = (w - 22 - (45 if icon else 0)) if narrow else (w - 30 - (56 if icon else 0))
+            fitted = _cf_fit_px(item.sub, avail_w, char_em=0.56, max_px=14, min_px=10)
+            if fitted < 14:
+                sub_size = fitted
+
         cards.append(
             {
                 "index": idx,
                 "label": item.label,
                 "sub": item.sub,
+                "kicker": kicker,
+                "tone": tone,
                 "icon": icon,
                 "icon_template": f"icons/{icon}.svg" if icon else None,
                 "focused": focused,
+                "narrow": narrow,
+                "label_size": label_size,
+                "sub_size": sub_size,
                 "x": x,
                 "y": y,
-                "w": card_w,
-                "h": card_h,
+                "w": w,
+                "h": h,
                 "anim_name": anim_name,
                 "step": step,
             }
@@ -249,54 +425,28 @@ def plan_concept_flow(
     last_frame = start + max(0, round(duration * fps) - 1) / fps
     beat_end = start + duration
 
-    connectors: list[dict[str, Any]] = []
-    for idx in range(count - 1):
-        c1 = cards[idx]
-        c2 = cards[idx + 1]
-        x1 = c1["x"] + c1["w"] / 2
-        y1 = c1["y"] + c1["h"]
-        x2 = c2["x"] + c2["w"] / 2
-        y2 = c2["y"]
-        y_mid = (y1 + y2) / 2
-        path_d = (
-            f"M {x1:.1f} {y1:.1f} C {x1:.1f} {y_mid:.1f} {x2:.1f} {y_mid:.1f} {x2:.1f} {y2:.1f}"
+    connectors = [
+        _build_cf_connector(
+            f"cf-{uid}-{conn_idx}",
+            x1,
+            y1,
+            x2,
+            y2,
+            cards[src_idx],
+            cards[dst_idx],
+            timed[src_idx],
+            timed[dst_idx],
+            last_frame=last_frame,
+            beat_end=beat_end,
         )
-
-        s1 = timed[idx]
-        s2 = timed[idx + 1]
-        raw_start = s1.start + min(s1.dur * 0.70, 0.30)
-        desired_dur = 0.36
-        if s2.start > raw_start + 0.16:
-            desired_dur = min(0.45, max(0.22, s2.start - raw_start))
-        conn_start = min(raw_start, max(s1.start, last_frame - desired_dur))
-        conn_dur = max(0.05, min(desired_dur, max(0.05, last_frame - conn_start)))
-
-        dot_start = min(conn_start + conn_dur * 0.55, last_frame)
-        dot_dur = 0.90
-        remaining = max(0.2, beat_end - dot_start)
-        dot_loops = max(1, int(remaining / dot_dur) + 1)
-
-        connectors.append(
-            {
-                "id": f"cf-{uid}-{idx}",
-                "d": path_d,
-                "x1": x1,
-                "y1": y1,
-                "x2": x2,
-                "y2": y2,
-                "focused": c1["focused"] or c2["focused"],
-                "start": conn_start,
-                "dur": conn_dur,
-                "dot_start": dot_start,
-                "dot_dur": dot_dur,
-                "dot_loops": dot_loops,
-            }
-        )
+        for conn_idx, (src_idx, dst_idx, x1, y1, x2, y2) in enumerate(links)
+    ]
 
     return {
         "zone_w": _ZONE_W,
         "zone_h": _ZONE_H,
-        "compact": count >= 5,
+        "layout": layout,
+        "compact": (not use_converge) and count >= 5,
         "cards": cards,
         "connectors": connectors,
         "steps": timed,

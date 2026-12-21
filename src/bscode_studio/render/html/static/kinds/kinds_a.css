@@ -329,11 +329,18 @@
 .kind-concept_flow .cf-dot {
   z-index: 3;
   pointer-events: none;
+  background: var(--fg);
+  box-shadow: 0 0 10px 2px rgba(var(--accent-rgb), 0.85);
 }
 
 .kind-concept_flow .cf-dot-focus {
   background: var(--fg);
   box-shadow: 0 0 12px 3px rgba(var(--accent-rgb), 0.95);
+}
+
+.kind-concept_flow .cf-dot-warn {
+  background: var(--warn);
+  box-shadow: 0 0 12px 3px rgba(var(--warn-rgb), 0.95);
 }
 
 .kind-concept_flow .cf-card {
@@ -346,10 +353,28 @@
   box-shadow: 0 8px 22px rgba(var(--deep-rgb), 0.45);
 }
 
-.kind-concept_flow .cf-card.card-focus {
+.kind-concept_flow .cf-card.tone-warn {
+  border-color: rgba(var(--warn-rgb), 0.6);
   box-shadow:
-    0 0 34px rgba(var(--accent-rgb), 0.3),
-    inset 0 0 22px rgba(var(--accent-rgb), 0.09),
+    0 0 24px rgba(var(--warn-rgb), 0.16),
+    inset 0 0 18px rgba(var(--warn-rgb), 0.06),
+    0 8px 22px rgba(var(--deep-rgb), 0.45);
+}
+
+.kind-concept_flow .cf-card.tone-neutral {
+  border-color: rgba(var(--fg-rgb), 0.38);
+  box-shadow:
+    0 0 18px rgba(var(--fg-rgb), 0.06),
+    inset 0 0 14px rgba(var(--fg-rgb), 0.03),
+    0 8px 22px rgba(var(--deep-rgb), 0.45);
+}
+
+.kind-concept_flow .cf-card.card-focus,
+.kind-concept_flow .cf-card.tone-hero {
+  border-color: rgba(var(--accent-rgb), 0.78);
+  box-shadow:
+    0 0 34px rgba(var(--accent-rgb), 0.32),
+    inset 0 0 22px rgba(var(--accent-rgb), 0.1),
     0 8px 22px rgba(var(--deep-rgb), 0.45);
 }
 
@@ -365,7 +390,22 @@
   border: 1px solid rgba(var(--accent-rgb), 0.42);
 }
 
-.kind-concept_flow .cf-card.card-focus .cf-ico {
+.kind-concept_flow .cf-card.tone-warn .cf-ico {
+  color: var(--warn);
+  background: rgba(var(--warn-rgb), 0.14);
+  border-color: rgba(var(--warn-rgb), 0.55);
+  box-shadow: 0 0 14px rgba(var(--warn-rgb), 0.22);
+}
+
+.kind-concept_flow .cf-card.tone-neutral .cf-ico {
+  color: var(--fg);
+  background: rgba(var(--fg-rgb), 0.1);
+  border-color: rgba(var(--fg-rgb), 0.35);
+}
+
+.kind-concept_flow .cf-card.card-focus .cf-ico,
+.kind-concept_flow .cf-card.tone-hero .cf-ico {
+  color: var(--accent-tint);
   background: rgba(var(--accent-rgb), 0.22);
   border-color: rgba(var(--accent-rgb), 0.78);
   box-shadow: 0 0 16px rgba(var(--accent-rgb), 0.32);
@@ -382,10 +422,25 @@
 }
 
 .kind-concept_flow .cf-body {
+  flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.kind-concept_flow .cf-kicker {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1.35;
+  padding-top: 3px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .kind-concept_flow .cf-label {
@@ -402,11 +457,90 @@
 }
 
 .kind-concept_flow .cf-sub {
-  font-family: var(--sans);
+  font-family: var(--serif);
+  font-style: italic;
   font-weight: 400;
   font-size: 14.5px;
-  line-height: 1.2;
+  line-height: 1.38;
+  padding-top: 1px;
   color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kind-concept_flow .cf-card.tone-warn .cf-sub {
+  color: var(--warn);
+}
+
+.kind-concept_flow .cf-card.tone-neutral .cf-sub {
+  color: var(--muted);
+}
+
+.kind-concept_flow .cf-converge .cf-card.tone-hero {
+  padding: 12px 16px;
+  gap: 12px;
+}
+
+.kind-concept_flow .cf-converge .cf-card.tone-hero .cf-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+}
+
+.kind-concept_flow .cf-converge .cf-card.tone-hero .cf-ico svg {
+  width: 26px;
+  height: 26px;
+}
+
+.kind-concept_flow .cf-converge .cf-card.tone-hero .cf-label {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.24;
+  padding: 2px 0;
+  letter-spacing: -0.025em;
+  color: var(--accent);
+  text-shadow:
+    0 0 18px rgba(var(--accent-rgb), 0.55),
+    0 0 42px rgba(var(--accent-rgb), 0.3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kind-concept_flow .cf-converge .cf-card:not(.tone-hero) .cf-label {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.25;
+  padding-top: 2px;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.kind-concept_flow .cf-card.cf-narrow {
+  padding: 8px 10px;
+  gap: 9px;
+}
+
+.kind-concept_flow .cf-card.cf-narrow .cf-ico {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.kind-concept_flow .cf-card.cf-narrow .cf-ico svg {
+  width: 20px;
+  height: 20px;
+}
+
+.kind-concept_flow .cf-card.cf-narrow .cf-label {
+  font-size: 16px;
+  line-height: 1.25;
+}
+
+.kind-concept_flow .cf-card.cf-narrow .cf-sub {
+  font-size: 14px;
 }
 
 .kind-concept_flow .cf-compact {
