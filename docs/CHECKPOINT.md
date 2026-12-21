@@ -1,16 +1,26 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-12-11 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-21 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Motion style (branch `feat/motion-style`, 2026-12-20)
+## Union style (merged to `main`, 2026-12-20)
+
+Plan `docs/superpowers/plans/2026-12-20-union-style.md`, spec `docs/superpowers/specs/2026-12-20-union-style-design.md`. It joins the first motion sample with the HTML engine across Shorts, lyrics, covers and panel. Gemini implemented T1–T4 through gemini-worker; Claude reviewed.
+
+- Done: Inter Bold display type (Anton removed), orange serif closing line on title card and cover, converging `concept_flow`, `array_steps` card, toned kinds B/C without sparkles, lyrics serif subtitle, panel headings with icon tiles and toned cards.
+- Fixes: every scene animation starts paused in CSS, so frame 0 is deterministic (8f78214); punctuation after the keyword stays with it instead of opening the serif line (93379c0); the engine test reads the video size from ffprobe JSON, because CI's build adds a trailing comma to the CSV (d54fbed).
+- Rollout: `studio.db` backed up (`bscode-data/backups/studio-pre-union-rerender-*.db`). `draft rerender --all-open`: 14 previews re-rendered, 17 skipped as frozen, 1 footage draft skipped; 5 of the 14 rendered again after the punctuation fix. Panel restarted. CI green on d54fbed.
+- In progress on their own branches: lyrics render in a killable subprocess; panel accessibility pass on the S23.
+- Follow-ups: `custom_fallback` notice for stale cached code, capture should copy `brand.logo` by its configured name, 45 s render timing in the spike notes.
+
+## Motion style (merged to `main`, 2026-12-20)
 
 Plan `docs/superpowers/plans/2026-12-19-motion-style.md`, spec `docs/superpowers/specs/2026-12-19-motion-style-design.md`, [ADR 0005](adr/0005-html-scene-engine.md). Gemini implemented most tasks through gemini-worker; Claude wrote the acceptance tests and reviewed.
 
 - Done: brand tokens + Anton, HTML scene engine, 10 kinds (groups A/B/C), sanitized `custom` fragments with keyword fallback, captions, cover, panel redesign (a11y tests + axe), lyrics on the HTML engine, `draft rerender`, Manim removed.
 - Task 17 (2026-12-20): samples accepted; `studio.db` and `media/` backed up (`bscode-data/backups/*-before-motion-rerender.*`); whole-branch review done and its five important findings fixed (rerender skips any video a platform took and never strands a draft, sanitizer keeps eased animations and refuses resource-loading CSS, Chromium reads only the staged folder, panel polling without re-animation/focus loss). `draft rerender --all-open`: 14 previews re-rendered, 17 skipped as frozen (already approved/published), 1 footage draft skipped. A first run re-rendered one published lyrics draft before the freeze rule existed; it was restored from the backup (event `restored`).
-- Left: restart the panel server so it loads this code, a11y pass on the S23, merge to `main` (ask first). Follow-ups: lyrics render in a killable subprocess, `custom_fallback` notice for stale cached code, capture should copy `brand.logo` by its configured name, 45 s render timing in the spike notes.
+- Panel restarted and merged to `main`. Its open follow-ups moved to the union style section.
 
 ## Done (reviewed)
 
