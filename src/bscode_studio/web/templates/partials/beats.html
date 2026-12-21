@@ -41,10 +41,12 @@
     {% if aligned and can_nudge and not loop.last %}
     <li class="cut" aria-label="Corte entre el tramo {{ loop.index }} y el {{ loop.index + 1 }}">
       <button type="button" class="btn btn-step" hx-post="/drafts/{{ draft_id }}/beats/{{ b.index }}/nudge"
-              hx-vals='{"delta": "-0.25"}' hx-target="#beats" hx-swap="outerHTML">−0,25 s</button>
+              hx-vals='{"delta": "-0.25"}' hx-target="#beats" hx-swap="outerHTML"
+              aria-label="−0,25 s, corte entre los tramos {{ loop.index }} y {{ loop.index + 1 }}">−0,25 s</button>
       <span class="cut-at">corte en {{ tc(b.end) }}</span>
       <button type="button" class="btn btn-step" hx-post="/drafts/{{ draft_id }}/beats/{{ b.index }}/nudge"
-              hx-vals='{"delta": "0.25"}' hx-target="#beats" hx-swap="outerHTML">+0,25 s</button>
+              hx-vals='{"delta": "0.25"}' hx-target="#beats" hx-swap="outerHTML"
+              aria-label="+0,25 s, corte entre los tramos {{ loop.index }} y {{ loop.index + 1 }}">+0,25 s</button>
     </li>
     {% endif %}
     {% endfor %}

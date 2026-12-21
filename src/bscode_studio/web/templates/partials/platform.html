@@ -37,22 +37,22 @@
 
   <form class="texts" hx-post="/drafts/{{ draft_id }}/texts/{{ pk }}" hx-target="#pf-{{ pk }}" hx-swap="outerHTML">
     {% if pk == 'youtube' %}
-    <label>Título (ES) <output class="counter" data-count="title_es" data-limit="{{ p.limits.title }}" data-fixed="0">{{ p.values.title_es|length }}/{{ p.limits.title }}</output>
+    <label>Título (ES) <output class="counter" aria-live="off" data-count="title_es" data-limit="{{ p.limits.title }}" data-fixed="0">{{ p.values.title_es|length }}/{{ p.limits.title }}</output>
       <input name="title_es" value="{{ p.values.title_es }}" autocomplete="off"
              {% if errors and 'title_es' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>
     </label>
-    <label>Title (EN) <output class="counter" data-count="title_en" data-limit="{{ p.limits.title }}" data-fixed="0">{{ p.values.title_en|length }}/{{ p.limits.title }}</output>
+    <label>Title (EN) <output class="counter" aria-live="off" data-count="title_en" data-limit="{{ p.limits.title }}" data-fixed="0">{{ p.values.title_en|length }}/{{ p.limits.title }}</output>
       <input name="title_en" value="{{ p.values.title_en }}" autocomplete="off"
              {% if errors and 'title_en' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>
     </label>
-    <label>Descripción (ES) <output class="counter" data-count="body_es hashtags" data-limit="{{ p.limits.description }}" data-fixed="{{ p.fixed.desc_es }}">{{ p.values.body_es|length + p.values.hashtags|length + p.fixed.desc_es }}/{{ p.limits.description }}</output>
+    <label>Descripción (ES) <output class="counter" aria-live="off" data-count="body_es hashtags" data-limit="{{ p.limits.description }}" data-fixed="{{ p.fixed.desc_es }}">{{ p.values.body_es|length + p.values.hashtags|length + p.fixed.desc_es }}/{{ p.limits.description }}</output>
       <textarea name="body_es" rows="4" {% if errors and 'body_es' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>{{ p.values.body_es }}</textarea>
     </label>
-    <label>Description (EN) <output class="counter" data-count="body_en hashtags" data-limit="{{ p.limits.description }}" data-fixed="{{ p.fixed.desc_en }}">{{ p.values.body_en|length + p.values.hashtags|length + p.fixed.desc_en }}/{{ p.limits.description }}</output>
+    <label>Description (EN) <output class="counter" aria-live="off" data-count="body_en hashtags" data-limit="{{ p.limits.description }}" data-fixed="{{ p.fixed.desc_en }}">{{ p.values.body_en|length + p.values.hashtags|length + p.fixed.desc_en }}/{{ p.limits.description }}</output>
       <textarea name="body_en" rows="4" {% if errors and 'body_en' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>{{ p.values.body_en }}</textarea>
     </label>
     {% else %}
-    <p class="caption-total">Texto completo <output class="counter" data-count="body_es body_en hashtags" data-limit="{{ p.limits.caption }}" data-fixed="{{ p.fixed.caption }}">{{ p.values.body_es|length + p.values.body_en|length + p.values.hashtags|length + p.fixed.caption }}/{{ p.limits.caption }}</output></p>
+    <p class="caption-total">Texto completo <output class="counter" aria-live="off" data-count="body_es body_en hashtags" data-limit="{{ p.limits.caption }}" data-fixed="{{ p.fixed.caption }}">{{ p.values.body_es|length + p.values.body_en|length + p.values.hashtags|length + p.fixed.caption }}/{{ p.limits.caption }}</output></p>
     <label>Texto (ES) <small>se recorta solo este si no cabe</small>
       <textarea name="body_es" rows="4" {% if errors and 'body_es' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>{{ p.values.body_es }}</textarea>
     </label>
@@ -60,7 +60,7 @@
       <textarea name="body_en" rows="4" {% if errors and 'body_en' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>{{ p.values.body_en }}</textarea>
     </label>
     {% endif %}
-    <label>Hashtags <output class="counter" data-tags="hashtags" data-min="{{ p.limits.hashtags_min }}" data-limit="{{ p.limits.hashtags_max }}">{{ p.values.hashtags.split()|length }}/{{ p.limits.hashtags_max }}</output>
+    <label>Hashtags <output class="counter" aria-live="off" data-tags="hashtags" data-min="{{ p.limits.hashtags_min }}" data-limit="{{ p.limits.hashtags_max }}">{{ p.values.hashtags.split()|length }}/{{ p.limits.hashtags_max }}</output>
       <input name="hashtags" value="{{ p.values.hashtags }}" autocomplete="off" autocapitalize="off"
              {% if errors and 'hashtags' in inv %}aria-invalid="true" aria-describedby="errors-{{ pk }}"{% endif %}>
     </label>

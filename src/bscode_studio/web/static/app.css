@@ -16,11 +16,20 @@
   --ok-border: color-mix(in srgb, var(--accent-2) 50%, transparent);
   --warn-soft: color-mix(in srgb, var(--warn) 10%, var(--bg));
   --warn-border: color-mix(in srgb, var(--warn) 55%, transparent);
+  --field-line: color-mix(in srgb, var(--muted) 75%, var(--deep)); /* 3:1 on every surface */
   color-scheme: dark;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+  /* a focused control or an anchor never lands under the bars fixed to the bottom */
+  scroll-padding: 12px 0 calc(var(--tabbar) + env(safe-area-inset-bottom) + 12px);
+}
+html:has(body.has-actionbar) {
+  scroll-padding-bottom: calc(var(--tabbar) + var(--actionbar) + env(safe-area-inset-bottom) + 12px);
+}
 
 body {
   margin: 0;
@@ -57,6 +66,17 @@ code {
   outline: 3px solid var(--accent-tint);
   outline-offset: 2px;
   border-radius: 6px;
+}
+/* These sit inside a box that clips (or at the screen edge): draw the ring inwards. */
+.draft-row:focus-visible,
+.tabbar a:focus-visible { outline-offset: -3px; }
+.draft-row:focus-visible { border-radius: var(--radius); }
+/* The ring goes on the wrapper: the file input is transparent, the script fades at its edges. */
+.stage-scroll:focus-visible { outline: none; }
+.file-btn:has(input:focus-visible),
+.stage:has(.stage-scroll:focus-visible) {
+  outline: 3px solid var(--accent-tint);
+  outline-offset: 2px;
 }
 
 [hidden] { display: none !important; }
@@ -602,7 +622,7 @@ input, textarea, select {
   font-weight: 400;
   color: var(--fg);
   background: var(--deep);
-  border: 1px solid var(--line);
+  border: 1px solid var(--field-line);
   border-radius: var(--radius-sm);
   padding: 11px 12px;
   min-height: var(--tap);
@@ -1043,7 +1063,7 @@ details > summary {
 /* --- platform tabs ----------------------------------------------------------------- */
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   background: var(--deep);
   border: 1px solid var(--line);
@@ -1149,9 +1169,7 @@ details > summary {
 .action-bar-label {
   font-weight: 700;
   font-size: .92rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  line-height: 1.2;
 }
 .action-bar .btn-primary { flex: none; }
 
@@ -1195,6 +1213,14 @@ details > summary {
   box-shadow: 0 0 34px rgba(47, 129, 247, .28), inset 0 0 22px rgba(47, 129, 247, .08);
 }
 .pub-when { color: var(--muted); font: 400 .88rem/1 var(--mono); }
+/* 44 px tall to the finger; the negative margin keeps the card as compact as before */
+.pub-title, .pub-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -5px;
+}
+.pub-title:focus-visible, .pub-link:focus-visible { outline-offset: 0; }
 .pub-title { font-weight: 700; color: var(--fg); text-decoration: none; font-size: 1rem; }
 .pub-title:hover { color: var(--accent-tint); }
 .pub-error {
@@ -1280,8 +1306,20 @@ details > summary {
   font-weight: 400;
 }
 
+/* --- narrow phones: 360 px is a Galaxy S23, less with a larger display size --------- */
+@media (max-width: 400px) {
+  .tabs [role="tab"] { flex-direction: column; gap: 2px; padding: 0 2px; }
+  .stepper { grid-template-columns: repeat(5, auto); } /* "Procesando" stays in one piece */
+}
+@media (max-width: 345px) {
+  .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 /* --- desktop responsive upgrades --------------------------------------------------- */
 @media (min-width: 720px) {
+  html { scroll-padding: 76px 0 24px; }
+  html:has(body.has-actionbar) { scroll-padding-bottom: calc(var(--actionbar) + 32px); }
+
   body { padding-bottom: 48px; }
   body.has-actionbar { padding-bottom: 32px; }
 
