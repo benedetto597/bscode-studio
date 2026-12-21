@@ -40,7 +40,7 @@ from bscode_studio.publish.tiktok_auth import (
 )
 from bscode_studio.publish.youtube import YouTubePublisher
 from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service, run_youtube_auth
-from bscode_studio.render.engine import render_storyboard
+from bscode_studio.render.engine import RenderError, render_storyboard
 from bscode_studio.render.html.probe import check_custom_fragment
 from bscode_studio.thumbnail.render import render_thumbnail
 
@@ -462,7 +462,7 @@ def draft_lyrics(
     )
     try:
         draft_id = import_lyrics(svc, req)
-    except (LyricsError, ValueError, RuntimeError) as exc:
+    except (LyricsError, RenderError, ValueError, RuntimeError) as exc:
         raise _fail(f"lyrics failed: {exc}") from exc
     typer.echo(draft_id)
 

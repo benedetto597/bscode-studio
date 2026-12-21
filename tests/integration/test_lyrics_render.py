@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -15,6 +18,7 @@ from bscode_studio.brand import DEFAULT_BRAND_DIR, Brand
 from bscode_studio.lyrics.code import CodeLine, LyricsCode
 from bscode_studio.lyrics.fragment import pick_fragment
 from bscode_studio.lyrics.source import parse_lrc
+from bscode_studio.render.engine import RenderError
 from bscode_studio.render.lyrics import render_lyrics_frame, render_lyrics_video
 
 pytestmark = pytest.mark.browser
@@ -96,6 +100,71 @@ def test_lyrics_frame_keeps_its_signature(tmp_path):
         brand_dir=DEFAULT_BRAND_DIR,
     )
     assert Image.open(out).size == (1080, 1920)
+
+
+def _chromium_in(folder: Path) -> list[str]:
+    """Command lines of the live processes that use ``folder`` (Chromium's profile dir)."""
+    if os.name == "nt":
+        query = "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }"
+        cmd = ["powershell", "-NoProfile", "-Command", query]
+    else:
+        cmd = ["ps", "-ww", "-eo", "args"]
+    out = subprocess.run(cmd, capture_output=True, text=True, errors="replace", check=True).stdout
+    return [line for line in out.splitlines() if str(folder) in line and "user-data-dir" in line]
+
+
+def test_hung_chromium_is_killed_and_the_caller_goes_on(tmp_path, monkeypatch):
+    """A page stuck in an endless script hangs the real browser; the hard timeout must end
+    the whole tree and leave the previous video alone."""
+    brand_dir, scratch = tmp_path / "brand", tmp_path / "scratch"
+    brand_dir.mkdir()
+    scratch.mkdir()
+    (brand_dir / "brand.toml").write_text(
+        "[fonts]\nsans = '</style><script>for(;;){}</script><style>'\n", encoding="utf-8"
+    )
+    for key in ("TEMP", "TMP"):  # the worker's Chromium profile lands in ``scratch``
+        monkeypatch.setenv(key, str(scratch))
+    out = tmp_path / "draft" / "final.mp4"
+    out.parent.mkdir()
+    out.write_bytes(b"old-video")
+    raised: list[BaseException] = []
+
+    def render() -> None:
+        try:
+            render_lyrics_video(
+                _code(3, 20),
+                _frag(),
+                "sql",
+                out,
+                artist="A",
+                title="T",
+                language="es",
+                handle="@bscode.dev",
+                brand_dir=brand_dir,
+                poster=out.parent / "thumb.png",
+                timeout=25,
+            )
+        except BaseException as exc:  # handed to the test thread
+            raised.append(exc)
+
+    thread = threading.Thread(target=render, daemon=True)
+    thread.start()
+    seen: list[str] = []
+    while thread.is_alive() and not seen:
+        seen = _chromium_in(scratch)
+        time.sleep(0.2)
+    assert seen, f"Chromium never started: {raised}"
+    thread.join(60)
+    assert not thread.is_alive(), "the render outlived its timeout"
+    assert isinstance(raised[0], RenderError) and "timeout after 25s" in str(raised[0])
+    # On POSIX Playwright starts Chromium in its own session: it ends a moment later, when
+    # its debugging pipe closes with the killed driver.
+    deadline = time.monotonic() + 10
+    while (left := _chromium_in(scratch)) and time.monotonic() < deadline:
+        time.sleep(0.2)
+    assert left == []
+    assert out.read_bytes() == b"old-video"
+    assert sorted(p.name for p in out.parent.iterdir()) == ["final.mp4", "job-final.json"]
 
 
 _MEASURE = """
