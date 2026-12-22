@@ -1223,6 +1223,21 @@ def test_status_poll_swap_skips_entry_animation(env, monkeypatch):
     assert "stagger" in client.get("/status").text
 
 
+@pytest.mark.parametrize(
+    ("failing", "lede"),
+    [
+        (0, "Todo lo necesario funciona"),
+        (1, "1 comprobación con fallo"),
+        (2, "2 comprobaciones con fallo"),
+    ],
+)
+def test_status_lede_spells_the_failing_count(env, monkeypatch, failing, lede):
+    _, _, client, _ = env
+    checks = [Check(f"check-{i}", i >= failing, "detalle") for i in range(3)]
+    monkeypatch.setattr(web_app, "run_checks", lambda settings: checks)
+    assert f'<p class="lede">{lede}</p>' in client.get("/status").text
+
+
 def test_polling_partials_never_use_plain_outerhtml_swap():
     import re
     from pathlib import Path

@@ -361,7 +361,7 @@ small, .meta, .hint, .muted { color: var(--muted); font-size: .9rem; }
 }
 
 .stagger {
-  animation: card-rise .36s var(--ease) calc(var(--i, 0) * 50ms) both;
+  animation: card-rise .36s var(--ease) calc(min(var(--i, 0), 8) * 50ms) both; /* capped: long lists appear at once */
 }
 
 .skeleton-wrap { display: none; gap: 10px; flex-direction: column; margin: 10px 0; }

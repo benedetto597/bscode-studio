@@ -4,7 +4,7 @@
 <div class="page-head">
   <p class="pill"><span class="pill-badge" aria-hidden="true">03</span><span>Sistema</span></p>
   <h1>Estado</h1>
-  <p class="lede">{% if failing %}{{ failing }} comprobación{{ 'es' if failing != 1 }} con fallo{% else %}Todo lo necesario funciona{% endif %}</p>
+  <p class="lede">{% if failing %}{{ failing }} {{ 'comprobación' if failing == 1 else 'comprobaciones' }} con fallo{% else %}Todo lo necesario funciona{% endif %}</p>
 </div>
 
 <section class="group card">

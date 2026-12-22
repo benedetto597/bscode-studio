@@ -231,3 +231,20 @@ def test_polling_stops_when_processing_finishes_in_browser(panel, browser):
         "() => !document.getElementById('today-list').hasAttribute('hx-trigger')",
         timeout=9000,
     )
+
+
+def test_card_entrance_delay_steps_then_stops_growing(panel, browser):
+    base, _, _ = panel
+    page = browser.new_page()
+    page.goto(f"{base}/")
+    delays = page.evaluate(
+        """() => {
+          const card = document.querySelector('.draft-card.stagger');
+          return [0, 1, 8, 40].map((i) => {
+            card.style.setProperty('--i', i);
+            return parseFloat(getComputedStyle(card).animationDelay);
+          });
+        }"""
+    )
+    # a long list must not keep its last cards invisible for seconds
+    assert delays == pytest.approx([0, 0.05, 0.4, 0.4])
