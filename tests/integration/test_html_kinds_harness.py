@@ -19,10 +19,11 @@ def test_fallback_headline_is_measured_in_zone():
 @pytest.mark.parametrize(
     "box",
     [
-        Box("div", "a", 300, 200, 200, 40, "x", False),  # past the right 10 %
-        Box("div", "a", 20, 40, 100, 40, "x", False),  # above 8 %
-        Box("div", "a", 20, 540, 100, 40, "x", False),  # below 58 %
-        Box("p", "a", 20, 200, 100, 40, "long text", True),  # clips its own text
+        Box("div", "a", 300, 200, 220, 40, "x", False),  # past the right margin
+        Box("div", "a", 10, 200, 200, 40, "x", False),  # past the left margin
+        Box("div", "a", 40, 90, 100, 40, "x", False),  # over the section pill
+        Box("div", "a", 40, 640, 100, 40, "x", False),  # over the captions
+        Box("p", "a", 40, 200, 100, 40, "long text", True),  # clips its own text
     ],
 )
 def test_zone_check_rejects(box):

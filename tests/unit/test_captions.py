@@ -65,7 +65,7 @@ def test_style_line_values():
     assert f[1] == brand.font_sans and f[2] == "76"
     assert f[7] == "-1"  # bold
     assert (f[16], f[17], f[18]) == ("6", "2", "2")  # outline, shadow, bottom-center
-    assert f[21] == "680"
+    assert f[21] == "460"  # one line under the content zone (y 684..730 of 960)
 
 
 def test_no_karaoke_tags_and_fade():

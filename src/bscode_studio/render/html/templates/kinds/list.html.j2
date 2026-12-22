@@ -2,9 +2,9 @@
   <div class="c-list-floor-horizon"></div>
   <div class="c-list-floor-plane"></div>
 </div>
-<div class="zone c-list-zone{% if ctx.dense %} c-list-dense{% endif %}">
+<div class="zone c-list-zone{% if ctx.dense %} c-list-dense{% elif ctx.count == 4 %} c-list-n4{% endif %}">
   <div class="c-list-wrap">
-    <h2 class="c-list-title" style="animation: rise {{ '%.4f'|format(ctx.title_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.title_step.start) }}s both;">{{ ctx.title }}</h2>
+    <h2 class="c-list-title" style="font-size: {{ ctx.title_size }}px; animation: rise {{ '%.4f'|format(ctx.title_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.title_step.start) }}s both;">{{ ctx.title }}</h2>
     <ol class="c-list-items">
       {%- for item in ctx.entries %}
       <li class="card c-list-row" style="animation: slideL {{ '%.4f'|format(item.step.dur) }}s var(--ease) {{ '%.4f'|format(item.step.start) }}s both;">

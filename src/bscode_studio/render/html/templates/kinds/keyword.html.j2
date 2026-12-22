@@ -5,7 +5,7 @@
   {%- if ctx.chips %}
   <div class="kw-chips">
     {%- for chip in ctx.chips %}
-    <div class="kw-chip" style="font-size: {{ ctx.chip_size }}px; animation: rise {{ '%.4f'|format(chip.step.dur) }}s var(--ease) {{ '%.4f'|format(chip.step.start) }}s both;">
+    <div class="kw-chip" style="width: {{ ctx.chip_w }}px; font-size: {{ ctx.chip_size }}px; animation: rise {{ '%.4f'|format(chip.step.dur) }}s var(--ease) {{ '%.4f'|format(chip.step.start) }}s both;">
       <span class="kw-dot" aria-hidden="true"></span>
       <span class="kw-chip-text">{{ chip.text }}</span>
     </div>

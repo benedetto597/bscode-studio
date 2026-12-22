@@ -31,7 +31,7 @@ LRC = """\
 [00:19.00] nueve
 """
 W, H = 540, 960
-SAFE_X1 = 0.9 * W  # right edge clears the TikTok/Reels action column
+SAFE_X1 = 500  # the window is centred: 42 px free on each side
 
 
 def _frag():

@@ -131,7 +131,8 @@ def build_ass(
     width: int = 1080,
     height: int = 1920,
 ) -> str:
-    """Burn-in captions: Inter Bold 76, white with a dark outline, above the platform UI."""
+    """Burn-in captions: Inter Bold 76, white with a dark outline, under the content zone
+    (y 684..730 of 960) and above the platform UI."""
     fg = hex_to_ass(brand.fg)
     outline = hex_to_ass(DEEP)
     shadow = "&H80" + hex_to_ass(DEEP)[4:]  # half-transparent deep shadow
@@ -147,7 +148,7 @@ def build_ass(
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Cap,{brand.font_sans},76,{fg},{fg},{outline},{shadow},"
-        "-1,0,0,0,100,100,0,0,1,6,2,2,90,90,680,1\n\n"
+        "-1,0,0,0,100,100,0,0,1,6,2,2,90,90,460,1\n\n"
         "[Events]\n"
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )

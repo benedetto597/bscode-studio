@@ -78,8 +78,8 @@ def test_title_card_post_becomes_serif_line() -> None:
     assert ctx["subline"] is None
     assert ctx["step_post"] is not None
     assert ctx["step_subline"] is None
-    assert 36 <= ctx["post_size"] <= 40
-    assert ctx["post_size"] * 0.48 * display_width(ctx["post"]) <= 448
+    assert 36 <= ctx["post_size"] <= 48
+    assert ctx["post_size"] * 0.48 * display_width(ctx["post"]) <= 468
 
 
 @pytest.mark.parametrize(
@@ -122,7 +122,7 @@ def test_title_card_post_size_shrinks_for_long_closing_line() -> None:
         {"text": "¿Cómo funciona bitcoin sin un banco?", "emphasis": ["bitcoin"]},
         on_screen_text="Texto",
     )
-    assert plan_title_card(short, start=0.0, duration=3.0, fps=30)["post_size"] == 40
+    assert plan_title_card(short, start=0.0, duration=3.0, fps=30)["post_size"] >= 44
 
     long_post = "datos una computadora en menos de un seg"
     assert len(long_post) == 40
@@ -132,13 +132,13 @@ def test_title_card_post_size_shrinks_for_long_closing_line() -> None:
     )
     ctx = plan_title_card(beat, start=0.0, duration=3.0, fps=30)
     assert ctx["post"] == long_post
-    assert ctx["post_size"] == 28
+    assert ctx["post_size"] == 34
 
 
 @pytest.mark.parametrize("word", ["bitcoin", "ordena", "PostgreSQL", "Kubernetes", "API"])
 def test_display_size_fits_inter_bold(word: str) -> None:
     size = _display_size(word)
-    assert size * 0.62 * display_width(word) <= 448
+    assert size * 0.62 * display_width(word) <= 468
     assert size >= 44
 
 

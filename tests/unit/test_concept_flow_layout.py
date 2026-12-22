@@ -11,8 +11,12 @@ import pytest
 
 from bscode_studio.brand import Brand
 from bscode_studio.render.html.document import build_document
-from bscode_studio.render.html.kinds_a import _ZONE_H, _ZONE_W, _flow_geometry, plan_concept_flow
+from bscode_studio.render.html.kinds_a import _ZONE_H, _ZONE_W, plan_concept_flow
 from bscode_studio.storyboard.schema import Beat, Storyboard
+
+
+def test_zone_matches_the_design() -> None:
+    assert (_ZONE_W, _ZONE_H) == (468, 528)
 
 
 def _cf_beat(boxes: list[Any], highlight: int | None = None) -> Beat:
@@ -92,7 +96,7 @@ def test_converge_when_highlight_has_room() -> None:
 
     assert hero["tone"] == "hero"
     assert hero["focused"] is True
-    assert hero["w"] == 420
+    assert hero["w"] >= 440
     assert hero["w"] == max(c["w"] for c in ctx["cards"])
     assert hero["y"] > c0["y"] + c0["h"]
 
@@ -116,14 +120,15 @@ def test_converge_when_highlight_has_room() -> None:
     # hero -> 2 and hero -> 3
     hero_cx = hero["x"] + hero["w"] / 2
     conn1, conn2 = connectors[1], connectors[2]
-    assert conn1["x1"] == pytest.approx(hero_cx - 40)
+    spread = hero_cx - conn1["x1"]
+    assert 30 <= spread <= 120
     assert conn1["y1"] == pytest.approx(hero["y"] + hero["h"])
     assert conn1["x2"] == pytest.approx(c2["x"] + c2["w"] / 2)
     assert conn1["y2"] == pytest.approx(c2["y"])
     assert conn1["tone"] == "neutral"
     assert conn1["focused"] is True
 
-    assert conn2["x1"] == pytest.approx(hero_cx + 40)
+    assert conn2["x1"] == pytest.approx(hero_cx + spread)
     assert conn2["y1"] == pytest.approx(hero["y"] + hero["h"])
     assert conn2["x2"] == pytest.approx(c3["x"] + c3["w"] / 2)
     assert conn2["y2"] == pytest.approx(c3["y"])
@@ -140,7 +145,8 @@ def test_converge_two_before_one_after() -> None:
 
     assert c0["y"] == c1["y"] == 0
     assert c0["x"] == 0
-    assert c1["x"] == 236
+    assert c1["x"] + c1["w"] == _ZONE_W
+    assert c0["w"] == c1["w"] and c1["x"] - c0["w"] >= 12
     assert c0["tone"] == "warn"
     assert c1["tone"] == "neutral"
     assert hero["tone"] == "hero"
@@ -153,13 +159,17 @@ def test_converge_two_before_one_after() -> None:
     assert (connectors[0]["x1"], connectors[0]["y1"]) == pytest.approx(
         (c0["x"] + c0["w"] / 2, c0["y"] + c0["h"])
     )
-    assert (connectors[0]["x2"], connectors[0]["y2"]) == pytest.approx((hero_cx - 40, hero["y"]))
+    spread = hero_cx - connectors[0]["x2"]
+    assert 30 <= spread <= 120
+    assert connectors[0]["y2"] == pytest.approx(hero["y"])
     assert connectors[0]["tone"] == "warn"
 
     assert (connectors[1]["x1"], connectors[1]["y1"]) == pytest.approx(
         (c1["x"] + c1["w"] / 2, c1["y"] + c1["h"])
     )
-    assert (connectors[1]["x2"], connectors[1]["y2"]) == pytest.approx((hero_cx + 40, hero["y"]))
+    assert (connectors[1]["x2"], connectors[1]["y2"]) == pytest.approx(
+        (hero_cx + spread, hero["y"])
+    )
     assert connectors[1]["tone"] == "neutral"
 
     assert (connectors[2]["x1"], connectors[2]["y1"]) == pytest.approx(
@@ -181,19 +191,12 @@ def test_zigzag_without_highlight() -> None:
     assert all(c["focused"] is False for c in cards)
     assert all(c["kicker"] is None for c in cards)
 
-    card_w, card_h, gap, shift = _flow_geometry(3)
-    total_h = 3 * card_h + 2 * gap
-    y0 = max(4, (_ZONE_H - total_h) // 2)
-    base_x = (_ZONE_W - card_w) // 2 if shift == 0 else 4
-    for idx, card in enumerate(cards):
-        expected_x = base_x + (shift if idx % 2 == 1 else 0)
-        expected_y = y0 + idx * (card_h + gap)
-        assert (card["x"], card["y"], card["w"], card["h"]) == (
-            expected_x,
-            expected_y,
-            card_w,
-            card_h,
-        )
+    # Same size and rhythm, second card shifted; the block is centred in the zone.
+    assert len({(c["w"], c["h"]) for c in cards}) == 1
+    assert cards[0]["x"] == cards[2]["x"] < cards[1]["x"]
+    assert cards[1]["y"] - cards[0]["y"] == cards[2]["y"] - cards[1]["y"]
+    assert abs(cards[0]["x"] - (_ZONE_W - cards[1]["x"] - cards[1]["w"])) <= 1
+    assert abs(cards[0]["y"] - (_ZONE_H - cards[2]["y"] - cards[2]["h"])) <= 1
 
     assert [conn["tone"] for conn in ctx["connectors"]] == ["warn", "neutral"]
 

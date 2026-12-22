@@ -2,11 +2,11 @@
   <div class="c-cmp-wrap">
     <div class="c-cmp-headers">
       <div class="card c-cmp-col-head c-cmp-col-head--left{% if ctx.winner == 'left' %} c-cmp-winner{% endif %}" style="animation: slideL {{ '%.4f'|format(ctx.header_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.header_step.start) }}s both{% if ctx.winner == 'left' and ctx.winner_step %}, c-winner-glow {{ '%.4f'|format(ctx.winner_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.winner_step.start) }}s forwards{% endif %};">
-        <span class="c-cmp-col-title">{{ ctx.left }}</span>
+        <span class="c-cmp-col-title" style="font-size: {{ ctx.head_size }}px;">{{ ctx.left }}</span>
       </div>
       <div class="c-cmp-vs" style="animation: pop {{ '%.4f'|format(ctx.header_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.header_step.start) }}s both;">VS</div>
       <div class="card c-cmp-col-head c-cmp-col-head--right{% if ctx.winner == 'right' %} c-cmp-winner{% endif %}" style="animation: slideR {{ '%.4f'|format(ctx.header_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.header_step.start) }}s both{% if ctx.winner == 'right' and ctx.winner_step %}, c-winner-glow {{ '%.4f'|format(ctx.winner_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.winner_step.start) }}s forwards{% endif %};">
-        <span class="c-cmp-col-title">{{ ctx.right }}</span>
+        <span class="c-cmp-col-title" style="font-size: {{ ctx.head_size }}px;">{{ ctx.right }}</span>
       </div>
     </div>
 
@@ -15,12 +15,12 @@
       <div class="c-cmp-row" style="animation: rise {{ '%.4f'|format(row.step.dur) }}s var(--ease) {{ '%.4f'|format(row.step.start) }}s both;">
         <div class="c-cmp-row-label">{{ row.label }}</div>
         <div class="c-cmp-cells">
-          <div class="card c-cmp-cell c-cmp-cell--{{ row.left.tone }}"{% if ctx.winner == 'left' and ctx.winner_step %} style="animation: c-winner-cell {{ '%.4f'|format(ctx.winner_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.winner_step.start) }}s forwards;"{% endif %}>
-            {%- if row.left.mark %}<span class="c-cmp-mark">{{ row.left.mark }}</span>{% endif -%}
+          <div class="card c-cmp-cell c-cmp-cell--{{ row.left.tone }}" style="font-size: {{ ctx.cell_size }}px;{% if ctx.winner == 'left' and ctx.winner_step %} animation: c-winner-cell {{ '%.4f'|format(ctx.winner_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.winner_step.start) }}s forwards;{% endif %}">
+            {%- if row.left.mark %}<span class="c-cmp-mark{% if row.left.solo %} c-cmp-mark--solo{% endif %}">{{ row.left.mark }}</span>{% endif -%}
             {%- if row.left.text %}<span class="c-cmp-text">{{ row.left.text }}</span>{% endif -%}
           </div>
-          <div class="card c-cmp-cell c-cmp-cell--{{ row.right.tone }}"{% if ctx.winner == 'right' and ctx.winner_step %} style="animation: c-winner-cell {{ '%.4f'|format(ctx.winner_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.winner_step.start) }}s forwards;"{% endif %}>
-            {%- if row.right.mark %}<span class="c-cmp-mark">{{ row.right.mark }}</span>{% endif -%}
+          <div class="card c-cmp-cell c-cmp-cell--{{ row.right.tone }}" style="font-size: {{ ctx.cell_size }}px;{% if ctx.winner == 'right' and ctx.winner_step %} animation: c-winner-cell {{ '%.4f'|format(ctx.winner_step.dur) }}s var(--ease) {{ '%.4f'|format(ctx.winner_step.start) }}s forwards;{% endif %}">
+            {%- if row.right.mark %}<span class="c-cmp-mark{% if row.right.solo %} c-cmp-mark--solo{% endif %}">{{ row.right.mark }}</span>{% endif -%}
             {%- if row.right.text %}<span class="c-cmp-text">{{ row.right.text }}</span>{% endif -%}
           </div>
         </div>

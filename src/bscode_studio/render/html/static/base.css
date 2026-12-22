@@ -68,7 +68,7 @@ body {
   position: absolute;
   inset: 0;
   background: radial-gradient(
-    58% 38% at 50% 32%,
+    60% 42% at 50% 42%,
     rgba(var(--accent-rgb), 0.18),
     transparent 70%
   );
@@ -271,7 +271,7 @@ body {
 
 .pill {
   position: absolute;
-  top: 76px;
+  top: 84px;
   left: 0;
   right: 0;
   display: flex;
@@ -283,15 +283,15 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 12px 5px 6px;
+  padding: 6px 14px 6px 7px;
   border-radius: 999px;
   border: 1px solid rgba(var(--accent-rgb), 0.55);
   background: rgba(var(--accent-rgb), 0.1);
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 11px;
+  font-size: 15px;
   line-height: 1;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--accent-tint);
   box-shadow: 0 0 18px rgba(var(--accent-rgb), 0.2);
@@ -300,8 +300,8 @@ body {
 .pill b {
   background: var(--accent);
   color: var(--fg);
-  border-radius: 6px;
-  padding: 3px 6px;
+  border-radius: 7px;
+  padding: 3px 7px;
   letter-spacing: 0.04em;
 }
 
@@ -325,13 +325,13 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 7px 14px;
   border-radius: 999px;
   background: rgba(var(--accent-rgb), 0.12);
   border: 1px solid rgba(var(--accent-rgb), 0.45);
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1;
   color: var(--accent-tint);
 }
@@ -361,14 +361,14 @@ body {
   display: none !important;
 }
 
-/* Content zone: y in [8%, 58%] (77px..557px), leaving room for pill at top
- * and keeping the right 10% (54px) free for platform UI. */
+/* Content zone: 468x528 centred at (270, 400), leaving room for the section pill
+ * at the top and captions below while staying inside the probe bounds under 1.035 drift. */
 .zone {
   position: absolute;
-  top: 124px;
-  left: 28px;
-  right: 64px; /* 62+ keeps x <= 486 at the end of the 1.035 camera drift */
-  height: 428px;
+  top: 136px;
+  left: 36px;
+  right: 36px;
+  height: 528px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -380,7 +380,7 @@ body {
 .fallback-headline {
   font-family: var(--sans);
   font-weight: 700;
-  font-size: 52px;
+  font-size: 60px;
   line-height: 1.08;
   letter-spacing: -0.03em;
   text-align: center;

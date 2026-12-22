@@ -29,8 +29,8 @@ _KNOWN_ICONS = frozenset(ICONS)
 _CLOSING_PUNCT_RE = re.compile(r"[,.;:!?…)\]»”\"']+\s*")
 
 # Content zone inner dimensions in design space (matches .zone in base.css).
-_ZONE_W = 448
-_ZONE_H = 428
+_ZONE_W = 468
+_ZONE_H = 528
 
 
 def _safe_uid(beat: Beat, start: float) -> str:
@@ -58,8 +58,8 @@ def _split_emphasis(text: str, emphasis: Sequence[str]) -> tuple[str, str, str, 
     return "", cleaned, "", None
 
 
-def _display_size(text: str, *, max_px: int = 112, min_px: int = 44) -> int:
-    """Compute an Inter Bold font size (px) that fits one line in the 448px content zone."""
+def _display_size(text: str, *, max_px: int = 124, min_px: int = 44) -> int:
+    """Compute an Inter Bold font size (px) that fits one line in the 468px content zone."""
     width = display_width(text.strip())
     if width <= 0:
         return max_px
@@ -67,17 +67,17 @@ def _display_size(text: str, *, max_px: int = 112, min_px: int = 44) -> int:
     return max(min_px, min(max_px, size))
 
 
-def _post_size(text: str, *, max_px: int = 40, min_px: int = 28) -> int:
-    """Compute a Noto Serif Italic size (px) that fits one line in 448px when possible.
+def _post_size(text: str, *, max_px: int = 48, min_px: int = 34) -> int:
+    """Compute a Noto Serif Italic size (px) that fits one line in 468px when possible.
 
-    Noto Serif Italic averages ~0.53 em/char on Spanish copy (22 chars measure ~465px at
-    40px), so 0.54 keeps lines up to ~29 chars on one line inside the 448px zone while
-    longer lines clamp to ``min_px`` and wrap.
+    Noto Serif Italic averages ~0.50 em/char on Spanish copy, so 0.52 keeps medium
+    phrases on one line inside the 468px zone while longer lines clamp to ``min_px``
+    and wrap cleanly.
     """
     width = display_width(text.strip())
     if width <= 0:
         return max_px
-    size = math.floor(_ZONE_W / (0.54 * width))
+    size = math.floor(_ZONE_W / (0.52 * width))
     return max(min_px, min(max_px, size))
 
 
@@ -129,11 +129,14 @@ def plan_title_card(
     timed = schedule(specs, start, duration, fps, words)
     step_map: dict[str, Timed] = dict(zip(keys, timed, strict=True))
 
-    keyword_size = _display_size(keyword, max_px=114, min_px=44)
+    keyword_size = _display_size(keyword, max_px=124, min_px=44)
     if kicker and (post or subline) and ribbon:
-        keyword_size = min(keyword_size, 88)
-    post_size = _post_size(post, max_px=40, min_px=28)
-    subline_size = 28 if subline and len(subline) <= 28 else 24
+        keyword_size = min(keyword_size, 96)
+    post_size = _post_size(post, max_px=48, min_px=34)
+    subline_size = _post_size(subline, max_px=38, min_px=28) if subline else 34
+    kicker_size = _cf_fit_px(kicker, _ZONE_W, char_em=0.66, max_px=18, min_px=16) if kicker else 18
+    affix_size = _cf_fit_px(pre, _ZONE_W, char_em=0.58, max_px=44, min_px=40) if pre else 44
+    ribbon_size = 20 if not ribbon or display_width(ribbon) <= 12 else 18
 
     return {
         "kicker": kicker,
@@ -142,9 +145,12 @@ def plan_title_card(
         "post": post,
         "subline": subline,
         "ribbon": ribbon,
+        "kicker_size": kicker_size,
+        "affix_size": affix_size,
         "keyword_size": keyword_size,
         "post_size": post_size,
         "subline_size": subline_size,
+        "ribbon_size": ribbon_size,
         "steps": timed,
         "step_kicker": step_map.get("kicker"),
         "step_keyword": step_map["keyword"],
@@ -172,14 +178,21 @@ def plan_keyword(
     specs.extend(StepSpec(weight=0.75, max_anim=0.50) for _ in chips)
     timed = schedule(specs, start, duration, fps, words)
 
-    word_size = _display_size(word, max_px=120, min_px=44)
-    longest_chip = max((len(c) for c in chips), default=0)
-    chip_size = 15 if longest_chip > 20 else 16
+    word_size = _display_size(word, max_px=124, min_px=44)
+    longest_w = max((display_width(c) for c in chips), default=0)
+    avail_chip_text = _ZONE_W - 66
+    if longest_w > 0:
+        chip_size = max(24, min(28, math.floor(avail_chip_text / (0.62 * longest_w))))
+        chip_w = max(408, min(_ZONE_W, math.ceil(longest_w * chip_size * 0.63 + 74)))
+    else:
+        chip_size = 28
+        chip_w = 408
 
     return {
         "word": word,
         "word_size": word_size,
         "chip_size": chip_size,
+        "chip_w": chip_w,
         "steps": timed,
         "step_word": timed[0],
         "chips": [
@@ -189,26 +202,28 @@ def plan_keyword(
 
 
 def _flow_geometry(count: int) -> tuple[int, int, int, int]:
-    """Return ``(card_w, card_h, gap, shift)`` for 1..5 cards in a 448x428 zone."""
+    """Return ``(card_w, card_h, gap, shift)`` for 1..5 cards in a 468x528 zone."""
     table = {
-        1: (404, 96, 0, 0),
-        2: (372, 84, 78, 68),
-        3: (368, 78, 52, 72),
-        4: (364, 70, 38, 76),
-        5: (364, 64, 24, 76),
+        1: (420, 148, 0, 0),
+        2: (404, 150, 72, 64),
+        3: (404, 130, 44, 64),
+        4: (404, 104, 32, 64),
+        5: (408, 88, 22, 60),
     }
     return table.get(count, table[5])
 
 
 def _converge_row(count: int, y: int) -> list[tuple[int, int, int, int]]:
     """Return ``(x, y, w, h)`` placements for 0, 1, or 2 cards in a converge row."""
-    h = 92
     if count == 0:
         return []
     if count == 1:
-        w = 300
+        w, h = 340, 132
         return [((_ZONE_W - w) // 2, y, w, h)]
-    return [(0, y, 212, h), (236, y, 212, h)]
+    gap = 16
+    w = (_ZONE_W - gap) // 2
+    h = 160
+    return [(0, y, w, h), (_ZONE_W - w, y, w, h)]
 
 
 def _converge_geometry(
@@ -219,14 +234,21 @@ def _converge_geometry(
     n_before = highlight
     n_after = count - 1 - highlight
 
-    hero_x, hero_y, hero_w, hero_h = 14, 156, 420, 116
-    top_y = 0
-    bot_y = 336
+    hero_w, hero_h = 456, 148
+    hero_x = (_ZONE_W - hero_w) // 2
+    top_h = 132 if n_before == 1 else 160
+    bot_h = 0 if n_after == 0 else (132 if n_after == 1 else 160)
 
-    if n_after == 0:
-        dy = (_ZONE_H - (hero_y + hero_h)) // 2
-        top_y += dy
-        hero_y += dy
+    if n_after > 0:
+        top_y = 0
+        bot_y = _ZONE_H - bot_h
+        hero_y = top_h + (bot_y - top_h - hero_h) // 2
+    else:
+        gap = 56
+        total_h = top_h + gap + hero_h
+        top_y = (_ZONE_H - total_h) // 2
+        hero_y = top_y + top_h + gap
+        bot_y = _ZONE_H
 
     top_boxes = _converge_row(n_before, top_y)
     bot_boxes = _converge_row(n_after, bot_y)
@@ -240,10 +262,10 @@ def _converge_geometry(
     hero_cx = hero_x + hero_w / 2
     links: list[tuple[int, int, float, float, float, float]] = []
     for i, (tx, ty, tw, th) in enumerate(top_boxes):
-        offset = 0 if n_before == 1 else (-40 if i == 0 else 40)
+        offset = 0 if n_before == 1 else (-68 if i == 0 else 68)
         links.append((i, highlight, tx + tw / 2, float(ty + th), hero_cx + offset, float(hero_y)))
     for j, (bx, by, bw, _bh) in enumerate(bot_boxes):
-        offset = 0 if n_after == 1 else (-40 if j == 0 else 40)
+        offset = 0 if n_after == 1 else (-68 if j == 0 else 68)
         links.append(
             (
                 highlight,
@@ -353,8 +375,8 @@ def plan_concept_flow(
     else:
         card_w, card_h, gap, shift = _flow_geometry(count)
         total_h = count * card_h + max(0, count - 1) * gap
-        y0 = max(4, (_ZONE_H - total_h) // 2)
-        base_x = (_ZONE_W - card_w) // 2 if shift == 0 else 4
+        y0 = (_ZONE_H - total_h) // 2
+        base_x = (_ZONE_W - card_w - shift) // 2
         placements = []
         for idx in range(count):
             is_odd = idx % 2 == 1
@@ -379,6 +401,10 @@ def plan_concept_flow(
             for idx in range(count - 1)
         ]
 
+    zz_label_bounds = {1: (40, 24), 2: (38, 22), 3: (36, 22), 4: (30, 20), 5: (26, 20)}
+    zz_sub_bounds = {1: (26, 18), 2: (25, 17), 3: (24, 17), 4: (21, 16), 5: (19, 16)}
+    zz_icon_pad = {1: 80, 2: 80, 3: 80, 4: 68, 5: 60}
+
     cards: list[dict[str, Any]] = []
     for idx, (item, step, (x, y, w, h, anim_name)) in enumerate(
         zip(items, timed, placements, strict=True)
@@ -392,20 +418,33 @@ def plan_concept_flow(
             tone = "neutral"
         kicker = item.sub if (focused and item.sub) else None
         icon = item.icon if item.icon in _KNOWN_ICONS else None
-        narrow = use_converge and not focused and w <= 220
+        narrow = use_converge and not focused and w <= 240
 
         label_size: int | None = None
         sub_size: int | None = None
+        kicker_size: int | None = None
         if use_converge and focused:
-            avail_w = w - 34 - (60 if icon else 0)
-            fitted = _cf_fit_px(item.label, avail_w, char_em=0.62, max_px=38, min_px=24)
-            if fitted < 38:
-                label_size = fitted
-        elif use_converge and item.sub:
-            avail_w = (w - 22 - (45 if icon else 0)) if narrow else (w - 30 - (56 if icon else 0))
-            fitted = _cf_fit_px(item.sub, avail_w, char_em=0.56, max_px=14, min_px=10)
-            if fitted < 14:
-                sub_size = fitted
+            avail_w = w - 38 - (80 if icon else 0)
+            label_size = _cf_fit_px(item.label, avail_w, char_em=0.60, max_px=54, min_px=28)
+            if kicker:
+                kicker_size = _cf_fit_px(kicker, avail_w, char_em=0.66, max_px=19, min_px=16)
+        elif use_converge and narrow:
+            avail_w = w - 22
+            label_size = _cf_fit_px(item.label, avail_w, char_em=0.60, max_px=28, min_px=20)
+            if item.sub:
+                sub_size = _cf_fit_px(item.sub, avail_w, char_em=0.54, max_px=21, min_px=16)
+        elif use_converge:
+            avail_w = w - 34 - (72 if icon else 0)
+            label_size = _cf_fit_px(item.label, avail_w, char_em=0.60, max_px=36, min_px=20)
+            if item.sub:
+                sub_size = _cf_fit_px(item.sub, avail_w, char_em=0.54, max_px=24, min_px=16)
+        else:
+            l_max, l_min = zz_label_bounds.get(count, (26, 20))
+            s_max, s_min = zz_sub_bounds.get(count, (19, 16))
+            avail_w = w - (30 if count >= 5 else 34) - (zz_icon_pad.get(count, 60) if icon else 0)
+            label_size = _cf_fit_px(item.label, avail_w, char_em=0.60, max_px=l_max, min_px=l_min)
+            if item.sub:
+                sub_size = _cf_fit_px(item.sub, avail_w, char_em=0.54, max_px=s_max, min_px=s_min)
 
         cards.append(
             {
@@ -420,6 +459,7 @@ def plan_concept_flow(
                 "narrow": narrow,
                 "label_size": label_size,
                 "sub_size": sub_size,
+                "kicker_size": kicker_size,
                 "x": x,
                 "y": y,
                 "w": w,
@@ -453,6 +493,7 @@ def plan_concept_flow(
         "zone_w": _ZONE_W,
         "zone_h": _ZONE_H,
         "layout": layout,
+        "count": count,
         "compact": (not use_converge) and count >= 5,
         "cards": cards,
         "connectors": connectors,
@@ -490,10 +531,14 @@ def plan_cta(
     click_dur = press_dur * 0.50
 
     repo_label = params.repo_label.strip()
-    repo_size = 13 if len(repo_label) > 36 else 14 if len(repo_label) > 26 else 15
+    repo_parts = repo_label.split("/") if repo_label else []
+    repo_wrap = display_width(repo_label) > 28
+    repo_size = 18 if repo_wrap else 20
 
     return {
         "repo_label": repo_label,
+        "repo_parts": repo_parts,
+        "repo_wrap": repo_wrap,
         "repo_size": repo_size,
         "steps": timed,
         "step_logo": step_logo,

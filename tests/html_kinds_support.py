@@ -29,6 +29,7 @@ class Box:
     h: float
     text: str
     clipped: bool
+    fs: float = 16.0  # painted font size, CSS px
 
 
 def one_beat(

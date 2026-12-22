@@ -5,9 +5,9 @@
   <div class="card card-focus b-arr-card{% if ctx.dense %} b-arr-dense{% endif %}" style="animation: {{ ctx.card_anim }};">
     {%- if ctx.title %}
     <header class="as-head" style="animation: {{ ctx.heading_anim }};">
-      <h2 class="as-title">{{ ctx.title }}</h2>
+      <h2 class="as-title" style="font-size: {{ ctx.title_size }}px;">{{ ctx.title }}</h2>
       {%- if ctx.tagline %}
-      <p class="as-tagline">{{ ctx.tagline }}</p>
+      <p class="as-tagline" style="font-size: {{ ctx.tagline_size }}px;">{{ ctx.tagline }}</p>
       {%- endif %}
     </header>
     {%- endif %}

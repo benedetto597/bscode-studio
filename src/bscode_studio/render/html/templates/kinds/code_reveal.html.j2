@@ -7,10 +7,10 @@
         <span class="b-dot b-dot-ok"></span>
         <span class="b-dot b-dot-muted"></span>
       </div>
-      <div class="b-tab"><span class="b-tab-name">{{ ctx.filename }}</span></div>
+      <div class="b-tab"><span class="b-tab-name" style="font-size: {{ ctx.tab_size }}px;">{{ ctx.filename }}</span></div>
       <span class="b-lang-tag">{{ ctx.lang_label }}</span>
     </div>
-    <div class="b-code-body">
+    <div class="b-code-body" style="--b-fs: {{ ctx.code_fs }}px; --b-lh: {{ ctx.code_lh }}px;">
       {%- for line in ctx.lines %}
       <div class="b-code-row{% if line.highlighted %} b-hl{% endif %}">
         {%- if line.highlighted and ctx.hl_bar_anim %}
@@ -28,7 +28,7 @@
   {%- if ctx.note %}
   <div class="b-note-wrap" style="animation: {{ ctx.note_anim }};">
     <svg class="b-note-arrow" aria-hidden="true" viewBox="0 0 16 9"><path d="M8 1L14.5 8.5H1.5Z"/></svg>
-    <span class="b-note-chip">{{ ctx.note }}</span>
+    <span class="b-note-chip" style="font-size: {{ ctx.note_size }}px;">{{ ctx.note }}</span>
   </div>
   {%- endif %}
 </div>

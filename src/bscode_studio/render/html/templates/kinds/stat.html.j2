@@ -4,7 +4,7 @@
     {%- for item in ctx.cards %}
     <article class="card c-stat-card{% if loop.first %} c-stat-card--lead{% endif %}" style="animation: rise {{ '%.4f'|format(item.card_dur) }}s var(--ease) {{ '%.4f'|format(item.card_start) }}s both;">
       <div class="c-stat-head">
-        <span class="c-stat-num" data-count data-from="0" data-to="{{ item.to }}" data-start="{{ '%.4f'|format(item.count_start) }}" data-dur="{{ '%.4f'|format(item.count_dur) }}" data-decimals="{{ item.decimals }}">0</span>
+        <span class="c-stat-num" style="font-size: {{ item.num_size }}px;" data-count data-from="0" data-to="{{ item.to }}" data-start="{{ '%.4f'|format(item.count_start) }}" data-dur="{{ '%.4f'|format(item.count_dur) }}" data-decimals="{{ item.decimals }}">0</span>
         {%- if item.unit %}
         <span class="c-stat-unit">{{ item.unit }}</span>
         {%- endif %}

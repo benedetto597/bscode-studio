@@ -49,7 +49,7 @@
   inset: 0;
   pointer-events: none;
   background: radial-gradient(
-    56% 32% at 46% 34%,
+    60% 38% at 50% 42%,
     rgba(var(--accent-rgb), 0.22),
     transparent 70%
   );
@@ -65,31 +65,31 @@
 .kind-stat .c-stat-stack {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 20px;
   width: 100%;
 }
 
 .kind-stat .c-stat-n1 .c-stat-card {
-  padding: 28px 26px;
-  gap: 12px;
+  padding: 36px 28px;
+  gap: 16px;
 }
 
 .kind-stat .c-stat-n2 .c-stat-stack {
-  gap: 18px;
+  gap: 22px;
 }
 
 .kind-stat .c-stat-n2 .c-stat-card {
-  padding: 20px 22px;
-  gap: 8px;
-}
-
-.kind-stat .c-stat-n3 .c-stat-stack {
+  padding: 26px 24px;
   gap: 12px;
 }
 
+.kind-stat .c-stat-n3 .c-stat-stack {
+  gap: 14px;
+}
+
 .kind-stat .c-stat-n3 .c-stat-card {
-  padding: 14px 18px;
-  gap: 6px;
+  padding: 18px 20px;
+  gap: 8px;
 }
 
 .kind-stat .c-stat-card {
@@ -120,7 +120,7 @@
 .kind-stat .c-stat-num {
   font-family: var(--sans);
   font-weight: 700;
-  font-size: 54px;
+  font-size: 76px;
   line-height: 1;
   letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
@@ -131,54 +131,54 @@
 }
 
 .kind-stat .c-stat-n1 .c-stat-num {
-  font-size: 72px;
+  font-size: 98px;
 }
 
 .kind-stat .c-stat-n3 .c-stat-num {
-  font-size: 42px;
+  font-size: 58px;
 }
 
 .kind-stat .c-stat-unit {
   font-family: var(--serif);
   font-style: italic;
   font-weight: 400;
-  font-size: 22px;
+  font-size: 28px;
   line-height: 1.1;
   color: var(--warn);
   text-shadow: 0 0 16px rgba(var(--warn-rgb), 0.4);
 }
 
 .kind-stat .c-stat-n1 .c-stat-unit {
-  font-size: 26px;
+  font-size: 34px;
 }
 
 .kind-stat .c-stat-n3 .c-stat-unit {
-  font-size: 19px;
+  font-size: 24px;
 }
 
 .kind-stat .c-stat-label {
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 11px;
+  font-size: 18px;
   line-height: 1.3;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   overflow-wrap: break-word;
 }
 
 .kind-stat .c-stat-n1 .c-stat-label {
-  font-size: 12px;
+  font-size: 20px;
 }
 
 .kind-stat .c-stat-n3 .c-stat-label {
-  font-size: 10px;
+  font-size: 16px;
   line-height: 1.25;
 }
 
 .kind-stat .c-stat-bar {
   margin-top: 4px;
-  height: 8px;
+  height: 10px;
   width: 100%;
   border-radius: 999px;
   background: rgba(var(--fg-rgb), 0.08);
@@ -187,12 +187,12 @@
 }
 
 .kind-stat .c-stat-n1 .c-stat-bar {
-  height: 10px;
+  height: 12px;
   margin-top: 6px;
 }
 
 .kind-stat .c-stat-n3 .c-stat-bar {
-  height: 7px;
+  height: 8px;
   margin-top: 3px;
 }
 
@@ -216,23 +216,23 @@
 .kind-compare .c-cmp-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
   width: 100%;
 }
 
 .kind-compare .c-cmp-dense .c-cmp-wrap {
-  gap: 10px;
+  gap: 12px;
 }
 
 .kind-compare .c-cmp-headers {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .kind-compare .c-cmp-col-head {
-  padding: 12px 10px;
+  padding: 14px 8px;
   text-align: center;
   border-radius: 14px;
   border: 1px solid rgba(var(--accent-rgb), 0.55);
@@ -243,35 +243,35 @@
 }
 
 .kind-compare .c-cmp-dense .c-cmp-col-head {
-  padding: 10px 8px;
+  padding: 11px 8px;
 }
 
 .kind-compare .c-cmp-col-title {
   display: block;
   font-family: var(--sans);
   font-weight: 700;
-  font-size: 19px;
+  font-size: 26px;
   line-height: 1.15;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   color: inherit;
   overflow-wrap: break-word;
 }
 
 .kind-compare .c-cmp-dense .c-cmp-col-title {
-  font-size: 17px;
+  letter-spacing: -0.03em;
 }
 
 .kind-compare .c-cmp-vs {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 9px;
+  padding: 6px 8px;
   border-radius: 10px;
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 15px;
   line-height: 1;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   color: var(--accent-tint);
   background: rgba(var(--accent-rgb), 0.16);
   border: 1px solid rgba(var(--accent-rgb), 0.55);
@@ -281,11 +281,11 @@
 .kind-compare .c-cmp-rows {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
 
 .kind-compare .c-cmp-dense .c-cmp-rows {
-  gap: 7px;
+  gap: 9px;
 }
 
 .kind-compare .c-cmp-row {
@@ -295,18 +295,22 @@
 }
 
 .kind-compare .c-cmp-dense .c-cmp-row {
-  gap: 3px;
+  gap: 4px;
 }
 
 .kind-compare .c-cmp-row-label {
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 11px;
+  font-size: 18px;
   line-height: 1.15;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   text-align: center;
+}
+
+.kind-compare .c-cmp-dense .c-cmp-row-label {
+  font-size: 17px;
 }
 
 .kind-compare .c-cmp-cells {
@@ -320,11 +324,12 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 11px 10px;
-  border-radius: 12px;
+  min-height: 58px;
+  padding: 12px 10px;
+  border-radius: 13px;
   font-family: var(--sans);
   font-weight: 700;
-  font-size: 17px;
+  font-size: 24px;
   line-height: 1.15;
   text-align: center;
   color: var(--fg);
@@ -332,8 +337,9 @@
 }
 
 .kind-compare .c-cmp-dense .c-cmp-cell {
-  padding: 7px 8px;
-  font-size: 16px;
+  min-height: 46px;
+  padding: 9px 8px;
+  font-size: 20px;
 }
 
 .kind-compare .c-cmp-cell--ok {
@@ -351,6 +357,15 @@
 .kind-compare .c-cmp-mark {
   flex: none;
   font-weight: 700;
+}
+
+.kind-compare .c-cmp-mark--solo {
+  font-size: 34px;
+  line-height: 1;
+}
+
+.kind-compare .c-cmp-dense .c-cmp-mark--solo {
+  font-size: 28px;
 }
 
 .kind-compare .c-cmp-text {
@@ -375,15 +390,15 @@
   inset: 0;
   background:
     radial-gradient(
-      76% 24% at 50% 56%,
+      76% 24% at 50% 66%,
       rgba(var(--accent-rgb), 0.26),
       transparent 72%
     ),
     linear-gradient(
       to bottom,
       transparent 0%,
-      transparent 48%,
-      rgba(var(--accent-rgb), 0.08) 58%,
+      transparent 58%,
+      rgba(var(--accent-rgb), 0.08) 68%,
       rgba(var(--deep-rgb), 0.7) 100%
     );
 }
@@ -392,8 +407,8 @@
   position: absolute;
   left: -200px;
   right: -200px;
-  top: 472px;
-  height: 520px;
+  top: 560px;
+  height: 440px;
   transform-origin: center top;
   transform: rotateX(68deg);
   background-image:
@@ -426,18 +441,22 @@
 .kind-list .c-list-wrap {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 20px;
   width: 100%;
 }
 
+.kind-list .c-list-n4 .c-list-wrap {
+  gap: 16px;
+}
+
 .kind-list .c-list-dense .c-list-wrap {
-  gap: 10px;
+  gap: 12px;
 }
 
 .kind-list .c-list-title {
   font-family: var(--sans);
   font-weight: 700;
-  font-size: 30px;
+  font-size: 40px;
   line-height: 1.12;
   letter-spacing: -0.025em;
   color: var(--fg);
@@ -447,27 +466,27 @@
   overflow-wrap: break-word;
 }
 
-.kind-list .c-list-dense .c-list-title {
-  font-size: 26px;
-}
-
 .kind-list .c-list-items {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 16px;
+}
+
+.kind-list .c-list-n4 .c-list-items {
+  gap: 12px;
 }
 
 .kind-list .c-list-dense .c-list-items {
-  gap: 7px;
+  gap: 8px;
 }
 
 .kind-list .c-list-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 12px 13px;
-  border-radius: 13px;
+  gap: 14px;
+  padding: 18px 16px;
+  border-radius: 14px;
   border-color: rgba(var(--accent-rgb), 0.55);
   box-shadow:
     0 6px 18px rgba(var(--deep-rgb), 0.4),
@@ -475,9 +494,14 @@
     inset 0 1px 0 rgba(var(--fg-rgb), 0.06);
 }
 
+.kind-list .c-list-n4 .c-list-row {
+  padding: 14px 14px;
+  gap: 12px;
+}
+
 .kind-list .c-list-dense .c-list-row {
-  padding: 8px 10px;
-  gap: 8px;
+  padding: 8px 12px;
+  gap: 10px;
 }
 
 .kind-list .c-list-num {
@@ -485,13 +509,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 30px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 8px;
+  min-width: 44px;
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 10px;
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 12px;
+  font-size: 20px;
   line-height: 1;
   letter-spacing: 0.04em;
   color: var(--accent-tint);
@@ -500,10 +524,16 @@
   box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.22);
 }
 
+.kind-list .c-list-n4 .c-list-num {
+  min-width: 42px;
+  height: 36px;
+  font-size: 19px;
+}
+
 .kind-list .c-list-dense .c-list-num {
-  min-width: 28px;
-  height: 24px;
-  font-size: 11px;
+  min-width: 38px;
+  height: 32px;
+  font-size: 18px;
 }
 
 .kind-list .c-list-label {
@@ -511,14 +541,18 @@
   min-width: 0;
   font-family: var(--sans);
   font-weight: 400;
-  font-size: 17px;
+  font-size: 24px;
   line-height: 1.2;
   color: var(--fg);
   overflow-wrap: break-word;
 }
 
+.kind-list .c-list-n4 .c-list-label {
+  font-size: 22px;
+}
+
 .kind-list .c-list-dense .c-list-label {
-  font-size: 16px;
+  font-size: 20px;
   line-height: 1.18;
 }
 
@@ -526,16 +560,22 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  padding: 4px 8px;
-  border-radius: 8px;
+  padding: 6px 12px;
+  border-radius: 9px;
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 10px;
+  font-size: 16px;
   line-height: 1;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   white-space: nowrap;
+}
+
+.kind-list .c-list-dense .c-list-tag {
+  padding: 5px 8px;
+  font-size: 15px;
+  letter-spacing: 0.04em;
 }
 
 .kind-list .c-list-tag--ok {

@@ -7,10 +7,10 @@
         <span class="b-dot b-dot-ok"></span>
         <span class="b-dot b-dot-muted"></span>
       </div>
-      <span class="b-term-title">{{ ctx.title }}</span>
+      <span class="b-term-title" style="font-size: {{ ctx.title_size }}px;">{{ ctx.title }}</span>
       <span class="b-lights-spacer" aria-hidden="true"></span>
     </div>
-    <div class="b-term-body">
+    <div class="b-term-body" style="--b-fs: {{ ctx.term_fs }}px; --b-lh: {{ ctx.term_lh }}px;">
       {%- for row in ctx.rows %}
       {%- if row.kind == "cmd" %}
       <div class="b-term-row b-term-cmd{% if row.gap_before %} b-term-gap{% endif %}">

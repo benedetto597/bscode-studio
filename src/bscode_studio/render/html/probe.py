@@ -1,8 +1,9 @@
 """Measure one beat's last frame in Chromium: what is visible, where, and whether it
 clips its text. Used to accept LLM ``custom`` fragments and by the kind tests.
 
-Content zone (spec §4), in the 540x960 design space: x in [0, 0.9 W], y in [0.08 H, 0.58 H].
-Elements under ``aria-hidden="true"`` are decorative and left out.
+Content zone in the 540x960 design space (including the 1.035 camera drift on the last
+frame): x in [24, 516], y in [120, 672]. Elements under ``aria-hidden="true"`` are
+decorative and left out.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.voice.transcribe import Word
 
 W, H = 540, 960
-ZONE = (0.0, 0.9 * W, 0.08 * H, 0.58 * H)  # x0, x1, y0, y1
+ZONE = (24, 516, 120, 672)  # x0, x1, y0, y1
+MIN_FONT_PX = 15.0
 TOLERANCE = 1.0
 TIMEOUT_MS = 20_000
 
@@ -50,6 +52,11 @@ MEASURE_JS = """
       .trim();
     const cs = getComputedStyle(el);
     const clips = cs.overflowX !== 'visible' || cs.overflowY !== 'visible';
+    let fs = parseFloat(cs.fontSize) || 0;
+    if (el instanceof SVGElement && typeof el.getScreenCTM === 'function') {
+      const ctm = el.getScreenCTM();
+      if (ctm) fs *= ctm.a;
+    }
     out.push({
       tag: el.tagName.toLowerCase(),
       cls: typeof el.className === 'string' ? el.className : '',
@@ -57,6 +64,7 @@ MEASURE_JS = """
       text: own,
       clipped: Boolean(own) && clips &&
         (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1),
+      fs,
     });
   }
   return out;
@@ -159,5 +167,10 @@ def check_custom_fragment(
         custom_html={beat.id: code},
     )
     problems = zone_violations(boxes)
+    problems += [
+        f"text too small ({b['fs']:.1f}px): " + describe(b)
+        for b in boxes
+        if b["text"] and b.get("fs", MIN_FONT_PX) < MIN_FONT_PX
+    ]
     if problems:
         raise UnsafeFragment("; ".join(problems[:6]))

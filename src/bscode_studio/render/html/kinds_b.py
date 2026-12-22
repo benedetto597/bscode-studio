@@ -22,11 +22,13 @@ from bscode_studio.storyboard.schema import (
 )
 from bscode_studio.voice.transcribe import Word
 
-_BOARD_MAX_W = 420
-_TOP_PAD = 26
-_PTR_LANE_H = 26
-_IDX_H = 18
-_ROW_GAP = 26
+_ZONE_W = 468
+_ZONE_H = 528
+_BOARD_MAX_W = 436
+_TOP_PAD = 34
+_PTR_LANE_H = 34
+_IDX_H = 22
+_ROW_GAP = 28
 _SWAP_APEX = 24.0
 
 
@@ -82,7 +84,30 @@ def plan_code_reveal(
     token_rows = tokenize_lines(params.code, params.language)
     highlight_set = set(params.highlight_lines)
     filename = params.filename or f"main.{LANG_EXTENSIONS[params.language]}"
-    compact = len(raw_lines) > 14
+    n_lines = len(raw_lines)
+    compact = n_lines > 14
+
+    max_cols = max((display_width(line) for line in raw_lines), default=1)
+    avail_w = 412.0 if compact else 404.0
+    lh_ratio = 1.55 if n_lines <= 5 else (1.34 if compact else 1.46)
+    titlebar_h = 36 if compact else 42
+    body_pad_v = 16 if compact else 28
+    note_h = (48 if compact else 56) if params.note else 0
+    avail_h = float(_ZONE_H - titlebar_h - body_pad_v - 2 - note_h)
+    code_fs = round(
+        max(
+            15.0,
+            min(
+                30.0,
+                avail_w / (0.60 * max(max_cols, 1)),
+                avail_h / (max(n_lines, 1) * lh_ratio),
+            ),
+        ),
+        2,
+    )
+    code_lh = round(code_fs * lh_ratio, 2)
+    tab_size = 16 if display_width(filename) <= 22 else 15
+    note_size = 18 if (not params.note or display_width(params.note) <= 26) else 16
 
     specs: list[StepSpec] = [
         StepSpec(
@@ -108,7 +133,6 @@ def plan_code_reveal(
     hl_step = steps[len(raw_lines)] if has_hl else None
 
     lines: list[dict[str, Any]] = []
-    n_lines = len(raw_lines)
     for idx, (raw, tokens, step) in enumerate(zip(raw_lines, token_rows, line_steps, strict=True)):
         chars = display_width(raw)
         is_last = idx == n_lines - 1
@@ -146,6 +170,10 @@ def plan_code_reveal(
         "lang_label": LANG_LABELS[params.language],
         "filename": filename,
         "compact": compact,
+        "code_fs": code_fs,
+        "code_lh": code_lh,
+        "tab_size": tab_size,
+        "note_size": note_size,
         "lines": lines,
         "note": params.note,
         "hl_step": hl_step,
@@ -225,11 +253,42 @@ def plan_terminal(
                 }
             )
 
+    compact = n_rows > 8
+    max_cols = max(
+        (display_width(e["text"]) + (2 if e["kind"] == "cmd" else 0) for e in entries),
+        default=1,
+    )
+    cmd_gaps = sum(1 for r in rows if r["gap_before"])
+    avail_w = 434.0 if compact else 426.0
+    lh_ratio = 1.38 if compact else 1.48
+    row_gap = 4 if compact else 6
+    titlebar_h = 38 if compact else 42
+    body_pad_v = 24 if compact else 36
+    avail_h = float(
+        _ZONE_H - titlebar_h - body_pad_v - 2 - max(0, n_rows - 1) * row_gap - cmd_gaps * 6
+    )
+    term_fs = round(
+        max(
+            15.0,
+            min(
+                30.0,
+                avail_w / (0.60 * max(max_cols, 1)),
+                avail_h / (max(n_rows, 1) * lh_ratio),
+            ),
+        ),
+        2,
+    )
+    term_lh = round(term_fs * lh_ratio, 2)
+    title_size = 16 if display_width(params.title) <= 24 else 15
+
     win_dur, win_ease = _css_ease(min(0.36, max(0.15, duration * 0.10)))
     return {
         "title": params.title,
+        "title_size": title_size,
         "rows": rows,
-        "compact": n_rows > 10,
+        "compact": compact,
+        "term_fs": term_fs,
+        "term_lh": term_lh,
         "window_anim": f"rise {win_dur:.4f}s {win_ease} {start:.4f}s both",
         "steps": steps,
     }
@@ -242,12 +301,12 @@ def _array_geometry(
     """Compute pure deterministic cell coordinates inside the card board width."""
     rows_count = 1 if (n <= 5 or (n == 6 and max_chars <= 3)) else 2
     cols = n if rows_count == 1 else (n + 1) // 2
-    gap_x = 12 if cols <= 4 else (10 if cols == 5 and rows_count == 1 else 8)
-    cell_w = min(84, (_BOARD_MAX_W - gap_x * (cols - 1)) // cols)
-    cell_h = 68 if rows_count == 1 else 50
+    gap_x = 12 if cols <= 4 else 8
+    cell_w = min(88, (_BOARD_MAX_W - gap_x * (cols - 1)) // cols)
+    cell_h = 84 if rows_count == 1 else 68
 
-    max_font = int((cell_w - 12) / max(max_chars, 1) / 0.62)
-    val_font = max(13, min(26 if rows_count == 1 else 20, max_font))
+    max_font = int((cell_w - 10) / max(max_chars, 1) / 0.62)
+    val_font = max(15, min(36 if rows_count == 1 else 26, max_font))
 
     board_w = cols * cell_w + (cols - 1) * gap_x
 
@@ -311,9 +370,9 @@ def _swap_keyframe(
     return f"@keyframes {name} {{ " + " ".join(stops) + " }"
 
 
-def _chip_shift(cx: float, label: str, board_w: int) -> float:
+def _chip_shift(cx: float, label: str, board_w: int, font_px: int = 16) -> float:
     """Keep a chip centered on ``cx`` clamped inside ``[0, board_w]``."""
-    est_w = max(28.0, len(label) * 7.6 + 20.0)
+    est_w = max(40.0, display_width(label) * font_px * 0.64 + 24.0)
     clamped_left = max(0.0, min(float(board_w) - est_w, cx - est_w / 2.0))
     return (clamped_left + est_w / 2.0) - cx
 
@@ -350,6 +409,18 @@ def plan_array_steps(
     coords = geom["coords"]
     board_w = int(geom["board_w"])
     cell_h = int(geom["cell_h"])
+    dense = int(geom["rows_count"]) > 1
+    ptr_font = 15 if dense else 17
+    title_size = (
+        max(30, min(40, math.floor(_BOARD_MAX_W / (0.58 * max(display_width(params.title), 1)))))
+        if params.title
+        else 40
+    )
+    tagline_size = (
+        max(24, min(28, math.floor(_BOARD_MAX_W / (0.52 * max(display_width(params.tagline), 1)))))
+        if params.tagline
+        else 28
+    )
 
     has_heading = params.title is not None
     specs: list[StepSpec] = []
@@ -434,7 +505,7 @@ def plan_array_steps(
                     "y": y,
                     "cx": cx,
                     "chip_top": y + cell_h + _IDX_H + 2.0,
-                    "chip_shift": _chip_shift(cx, label, board_w),
+                    "chip_shift": _chip_shift(cx, label, board_w, ptr_font),
                     "dx": dx,
                     "dy": dy,
                     "moved": moved,
@@ -471,8 +542,8 @@ def plan_array_steps(
                         "slot": op.i,
                         "label": op.label,
                         "cx": cx,
-                        "top": max(0.0, y - 26.0),
-                        "chip_shift": _chip_shift(cx, op.label, board_w),
+                        "top": max(0.0, y - 32.0),
+                        "chip_shift": _chip_shift(cx, op.label, board_w, 15),
                         "start": step.start,
                         "dur": bdur,
                         "ease": bease,
@@ -635,10 +706,12 @@ def plan_array_steps(
     return {
         "title": params.title,
         "tagline": params.tagline,
+        "title_size": title_size,
+        "tagline_size": tagline_size,
         "step_heading": step_heading,
         "heading_anim": heading_anim,
         "card_anim": f"rise {enter_dur:.4f}s {enter_ease} {start:.4f}s both",
-        "dense": int(geom["rows_count"]) > 1,
+        "dense": dense,
         "slots": slots,
         "cells": cells,
         "pointers": pointers,

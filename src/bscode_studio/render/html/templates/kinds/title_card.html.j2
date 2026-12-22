@@ -1,11 +1,11 @@
 <div class="zone">
   <div class="tc-glow" aria-hidden="true" style="animation: fadeIn {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;"></div>
   {%- if ctx.kicker %}
-  <div class="tc-kicker" style="animation: rise {{ '%.4f'|format(ctx.step_kicker.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_kicker.start) }}s both;">{{ ctx.kicker }}</div>
+  <div class="tc-kicker" style="font-size: {{ ctx.kicker_size }}px; animation: rise {{ '%.4f'|format(ctx.step_kicker.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_kicker.start) }}s both;">{{ ctx.kicker }}</div>
   {%- endif %}
   <div class="tc-headline">
     {%- if ctx.pre %}
-    <div class="tc-affix" style="animation: rise {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.pre }}</div>
+    <div class="tc-affix" style="font-size: {{ ctx.affix_size }}px; animation: rise {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.pre }}</div>
     {%- endif %}
     <div class="tc-key" style="font-size: {{ ctx.keyword_size }}px; animation: pop {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.keyword }}</div>
     {%- if ctx.post %}
@@ -18,7 +18,7 @@
   {%- endif %}
   {%- if ctx.ribbon %}
   <div class="tc-ribbon-wrap" style="animation: pop {{ '%.4f'|format(ctx.step_ribbon.dur) }}s var(--spring) {{ '%.4f'|format(ctx.step_ribbon.start) }}s both;">
-    <div class="tc-ribbon">{{ ctx.ribbon }}</div>
+    <div class="tc-ribbon" style="font-size: {{ ctx.ribbon_size }}px;">{{ ctx.ribbon }}</div>
   </div>
   {%- endif %}
 </div>

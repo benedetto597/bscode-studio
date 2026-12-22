@@ -6,12 +6,14 @@ Each kind is a template under ``templates/kinds/`` plus a ``plan`` function; sty
 
 from __future__ import annotations
 
+import math
 import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
 from bscode_studio.render.html.kind_spec import KindSpec
 from bscode_studio.render.html.schedule import StepSpec, schedule
+from bscode_studio.render.html.textwidth import display_width
 from bscode_studio.storyboard.schema import (
     Beat,
     CompareParams,
@@ -61,14 +63,25 @@ def _format_target(value: float, decimals: int) -> str:
     return f"{value:.{decimals}f}"
 
 
-def _parse_cell(text: str) -> dict[str, str]:
+def _formatted_num_len(value: float, decimals: int) -> int:
+    """Character length of ``value`` formatted with Spanish separators (e.g. ``976.919``)."""
+    sign = 1 if value < 0 else 0
+    abs_val = abs(value)
+    int_part = round(abs_val) if decimals == 0 else int(abs_val)
+    int_str = f"{int_part:,}".replace(",", ".")
+    return sign + len(int_str) + (1 + decimals if decimals > 0 else 0)
+
+
+def _parse_cell(text: str) -> dict[str, Any]:
     """Classify a compare cell by its leading ✓ / ✗ marker."""
     stripped = text.lstrip()
     if stripped.startswith("✓"):
-        return {"tone": "ok", "mark": "✓", "text": stripped[1:].lstrip()}
+        rest = stripped[1:].lstrip()
+        return {"tone": "ok", "mark": "✓", "text": rest, "solo": not rest}
     if stripped.startswith("✗"):
-        return {"tone": "warn", "mark": "✗", "text": stripped[1:].lstrip()}
-    return {"tone": "neutral", "mark": "", "text": text}
+        rest = stripped[1:].lstrip()
+        return {"tone": "warn", "mark": "✗", "text": rest, "solo": not rest}
+    return {"tone": "neutral", "mark": "", "text": text, "solo": False}
 
 
 def _winner_side(rows: Sequence[CompareRow]) -> str | None:
@@ -105,9 +118,15 @@ def plan_stat(
     specs = [StepSpec(weight=1.0, max_anim=1.35, anchor=item.label) for item in params.items]
     steps = schedule(specs, start, duration, fps, words)
 
+    count = len(params.items)
+    base_num = 98 if count == 1 else (76 if count == 2 else 58)
+    inner_w = 410 if count == 1 else (418 if count == 2 else 426)
+
     planned: list[dict[str, Any]] = []
     for item, step in zip(params.items, steps, strict=True):
         decimals = _count_decimals(item.value)
+        fmt_len = max(_formatted_num_len(item.value, decimals), 1)
+        num_size = max(36, min(base_num, math.floor(inner_w / (0.62 * fmt_len))))
         card_dur = min(0.38, step.dur)
         count_delay = min(0.10, step.dur * 0.2)
         count_start = step.start + count_delay
@@ -116,6 +135,7 @@ def plan_stat(
             {
                 "to": _format_target(item.value, decimals),
                 "decimals": decimals,
+                "num_size": num_size,
                 "unit": item.unit,
                 "label": item.label,
                 "bar": item.bar,
@@ -126,7 +146,7 @@ def plan_stat(
                 "count_dur": count_dur,
             }
         )
-    return {"cards": planned, "count": len(planned), "steps": steps}
+    return {"cards": planned, "count": count, "steps": steps}
 
 
 def plan_compare(
@@ -159,11 +179,29 @@ def plan_compare(
         }
         for row, step in zip(params.rows, row_steps, strict=True)
     ]
+    n_rows = len(planned_rows)
+    dense = n_rows >= 5
+    max_head = max(display_width(params.left), display_width(params.right), 1)
+    head_max = 28 if n_rows <= 3 else (26 if n_rows == 4 else 24)
+    head_size = max(22, min(head_max, math.floor(196 / (0.55 * max_head))))
+
+    text_widths = [
+        display_width(cell["text"]) + (2 if cell["mark"] else 0)
+        for row in planned_rows
+        for cell in (row["left"], row["right"])
+        if cell["text"]
+    ]
+    max_cell = max(text_widths, default=1)
+    cell_max = 26 if n_rows <= 3 else (24 if n_rows == 4 else 21)
+    cell_size = max(20, min(cell_max, math.floor(210 / (0.56 * max_cell))))
+
     return {
         "left": params.left,
         "right": params.right,
         "rows": planned_rows,
-        "dense": len(planned_rows) >= 4,
+        "dense": dense,
+        "head_size": head_size,
+        "cell_size": cell_size,
         "winner": winner,
         "header_step": header_step,
         "winner_step": winner_step,
@@ -195,11 +233,18 @@ def plan_list(
         }
         for idx, (item, step) in enumerate(zip(params.items, steps[1:], strict=True), start=1)
     ]
+    n_items = len(planned_items)
+    title_max = 40 if n_items <= 3 else (36 if n_items == 4 else 34)
+    title_size = max(
+        30, min(title_max, math.floor(468 / (0.56 * max(display_width(params.title), 1))))
+    )
     return {
         "title": params.title,
+        "title_size": title_size,
         "title_step": steps[0],
         "entries": planned_items,
-        "dense": len(planned_items) >= 5,
+        "count": n_items,
+        "dense": n_items >= 5,
         "steps": steps,
     }
 

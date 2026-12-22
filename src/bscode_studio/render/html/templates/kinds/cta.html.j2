@@ -4,9 +4,9 @@
   <div class="cta-brand" style="animation: rise {{ '%.4f'|format(ctx.step_brand.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_brand.start) }}s both;">BS<span class="cta-brand-accent">Code</span></div>
   <div class="cta-handle" style="animation: rise {{ '%.4f'|format(ctx.step_brand.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_brand.start) }}s both;">{{ handle }}</div>
   {%- if ctx.repo_label %}
-  <div class="cta-repo" style="font-size: {{ ctx.repo_size }}px; animation: rise {{ '%.4f'|format(ctx.step_repo.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_repo.start) }}s both;">
+  <div class="card cta-repo{% if ctx.repo_wrap %} cta-repo-wrap{% endif %}" style="font-size: {{ ctx.repo_size }}px; animation: rise {{ '%.4f'|format(ctx.step_repo.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_repo.start) }}s both;">
     <span class="cta-repo-ico" aria-hidden="true">{% include "icons/code.svg" %}</span>
-    <span class="cta-repo-text">{{ ctx.repo_label }}</span>
+    <span class="cta-repo-text">{%- for part in ctx.repo_parts -%}{{ part }}{%- if not loop.last %}/<wbr>{% endif -%}{%- endfor -%}</span>
   </div>
   {%- endif %}
   <div class="cta-action" style="animation: rise {{ '%.4f'|format(ctx.step_btn.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_btn.start) }}s both;">

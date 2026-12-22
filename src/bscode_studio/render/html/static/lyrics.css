@@ -87,7 +87,7 @@
   position: absolute;
   top: 48px;
   bottom: 96px;
-  left: 20px;
+  left: 42px;
   width: 456px;
   z-index: 10;
   display: flex;
@@ -117,8 +117,8 @@
   flex-wrap: wrap;
   justify-content: center;
   text-align: center;
-  line-height: 1.35;
-  letter-spacing: 0.11em;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
   padding: 6px 14px 6px 8px;
 }
 
@@ -209,16 +209,16 @@
 .ly-titlebar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 12px;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--line);
   background: rgba(var(--deep-rgb), 0.58);
   border-radius: 14px 14px 0 0;
 }
 
 .ly-dense .ly-titlebar {
-  height: 32px;
+  height: 36px;
 }
 
 .ly-lights {
@@ -250,17 +250,17 @@
 .ly-console-bar {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 15px;
   line-height: 1;
 }
 
 .ly-console-label {
   color: var(--accent-2);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
 }
@@ -274,21 +274,25 @@
   display: inline-flex;
   align-items: center;
   height: 100%;
-  padding: 0 12px;
+  padding: 0 10px;
   margin-left: 2px;
   background: rgba(var(--surface-rgb), 0.96);
   border-left: 1px solid var(--line);
   border-right: 1px solid var(--line);
   border-top: 2px solid var(--accent);
+  min-width: 0;
 }
 
 .ly-filename {
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 11px;
-  line-height: 1;
+  font-size: 15px;
+  line-height: 1.3;
   color: var(--fg);
   white-space: nowrap;
+  min-width: 0;
+  overflow: hidden; /* a long name never runs over the badge */
+  text-overflow: ellipsis;
 }
 
 .ly-style-sql .ly-filename {
@@ -300,9 +304,9 @@
   margin-left: auto;
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 10px;
+  font-size: 15px;
   line-height: 1;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   color: var(--accent-tint);
   padding: 3px 7px;
   border-radius: 5px;
@@ -365,11 +369,11 @@
 .ly-gutter {
   position: relative;
   z-index: 1;
-  width: 26px;
-  padding-right: 8px;
+  width: 30px;
+  padding-right: 6px;
   text-align: right;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 15px;
   line-height: var(--ly-lh);
   flex: none;
   user-select: none;
@@ -437,7 +441,7 @@
 /* ---- Status chip (pops after the final line) ---------------------------- */
 
 .ly-status-slot {
-  min-height: 30px;
+  min-height: 34px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -447,7 +451,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
+  padding: 7px 16px;
   border-radius: 999px;
   border: 1px solid rgba(var(--accent-2-rgb), 0.65);
   background: rgba(var(--accent-2-rgb), 0.14);
@@ -456,7 +460,7 @@
     inset 0 0 12px rgba(var(--accent-2-rgb), 0.12);
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1;
   color: var(--accent-2);
   letter-spacing: 0.04em;
@@ -476,7 +480,7 @@
 
 .ly-credit {
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.3;
   color: var(--muted);
   max-width: 100%;
@@ -486,7 +490,7 @@
 .ly-handle {
   font-family: var(--mono);
   font-weight: 700;
-  font-size: 13px;
+  font-size: 15px;
   line-height: 1.2;
   letter-spacing: 0.06em;
   color: var(--accent-tint);
