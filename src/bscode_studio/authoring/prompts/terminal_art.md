@@ -1,4 +1,5 @@
-The attached image is one frame of a visual reference. A Python script redraws it as moving text
+The attached image is a visual reference, or three moments of the same clip side by side (left to
+right; never mention that there are three). A Python script redraws it as moving text
 characters in a terminal, and the video shows that script being typed below the art. It is a
 seamless loop for Reels, TikTok and Shorts of a programming channel (BSCode, neutral Latin
 American Spanish).
@@ -14,7 +15,8 @@ Return JSON with:
   terminal. No clickbait, no emoji.
 - body_es, body_en: one or two short sentences, up to 220 characters. Say that the code on screen
   draws it, and end with a question that invites an answer. No emoji.
-- tag: one topic hashtag word in Spanish, lowercase ASCII, without "#".
+- tag: one hashtag word in Spanish for what is seen (never "python" or another programming word),
+  lowercase ASCII, without "#". Example: "oceano".
 
 No links, no @handles, no hashtags inside the texts. Do not name people, brands or accounts.
 $error

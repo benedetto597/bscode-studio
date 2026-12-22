@@ -43,6 +43,7 @@ Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authorin
 - **Dual idea ingestion & ranking:** Reads ideas from a shared trend-radar SQLite database (`bscode.db`, WAL mode) and manual ideas added via CLI or panel (`studio.db`), applying a priority boost to manual entries and avoiding keyword repeats from the last 30 days.
 - **Hybrid LLM authoring chain:** Generates Pydantic-validated bilingual storyboards via Claude Code CLI (`claude` subprocess with structured JSON output) and falls back automatically to the Google GenAI SDK (`GeminiAuthor`).
 - **HTML scene engine (motion style):** Every video is one HTML document per draft, animated with CSS on an absolute timeline and captured frame by frame in headless Chromium into ffmpeg (deterministic, checked by per-frame MD5). Ten built-in kinds (`title_card`, `keyword`, `concept_flow`, `code_reveal`, `terminal`, `array_steps`, `stat`, `compare`, `list`, `cta`) in the BSCode palette with bundled OFL fonts (`Inter`, `Inter Bold`, `JetBrains Mono NL`, `Noto Serif`); steps start on the spoken word when a voice alignment exists. LLM-authored `custom` scenes are HTML/SVG fragments passed through a strict allowlist sanitizer and a content-zone probe, with a `keyword` fallback.
+- **Terminal art loops:** Upload an image, GIF or video, or paste a YouTube, Reel or TikTok link, and the studio redraws it frame by frame as brand-colored characters while the Python that draws it is typed below. The loop has no intro or ending: the last frame flows into the first, the script scrolls as a ring, and the bright characters spell `bscode.dev`. Sound can come from the reference, a song link, an uploaded file, or be added when publishing. Rendered with numpy and Pillow, always left in review.
 - **Single-take voice pipeline:** Cleans browser-recorded audio with `ffmpeg` 2-pass `loudnorm` (`-14 LUFS`, mono 48 kHz), extracts word timestamps with `faster-whisper` (`small`), aligns spoken narration to storyboard beats via fuzzy anchor matching, and lets the author nudge beat boundaries and re-render without re-recording.
 - **Captions, muxing & cover thumbnails:** Burns karaoke-style ASS captions directly into the final vertical video, generates Spanish and English `.srt`/`.vtt` tracks, and renders a `1080x1920` cover image with Playwright Chromium.
 - **Mobile approval panel (FastAPI + HTMX):** Phone-friendly UI served over loopback and exposed privately via `tailscale serve` (HTTPS), hardened with `TrustedHostMiddleware` (DNS rebinding guard), same-origin `Origin`/`Referer` checks on state-changing requests, and log redaction for tokens and OAuth query strings.
@@ -219,6 +220,7 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea to `studio.db` (receives `MANUAL_IDEA_BOOST`) |
 | `bscode-studio draft render <draft_id> [--preset preview\|final]` | Render a draft's storyboard silently using `est_seconds` for local inspection |
 | `bscode-studio draft import --video PATH --title TEXT --script FILE [--content-line] [--language] [--repo-url]` | Import an external video + script as a draft awaiting voice |
+| `bscode-studio draft terminal <file\|link> [--subject] [--from m:ss] [--sound reference\|none\|FILE\|LINK] [--sound-from m:ss]` | Create a terminal-art loop from a visual reference, left in review |
 | `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
 | `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
 
@@ -249,6 +251,7 @@ Everything runs locally for free except the optional Gemini fallback author (whi
 ### Known limitations
 
 - **YouTube unverified API lock:** Uploads from unverified Google API projects remain locked private until the compliance audit passes; the panel flags `Locked private` so visibility can be flipped in YouTube Studio in the meantime.
+- **Terminal art links:** Downloads use `yt-dlp` without cookies or an account, so private or login-only posts are refused and the panel asks for the file. Links are limited to 20 minutes. YouTube needs Node.js on `PATH`. Use references and songs you have the right to publish.
 - **TikTok inbox-only upload:** Unaudited TikTok apps only support inbox/draft uploads (`SEND_TO_USER_INBOX`); the video lands in TikTok drafts and the author taps Post in the app; the loop detects it. Direct Post (`TIKTOK_DIRECT_POST`) is built to TikTok's UX guidelines for the audit; until the audit passes it can only post privately.
 - **No placeholder captions in preview:** The silent preview omits captions; the mobile panel displays the full teleprompter script alongside it.
 - **Custom scene scope:** LLM-authored `custom` scenes are HTML/SVG fragments, never code: a strict allowlist (elements, attributes, CSS properties; no scripts, URLs or event handlers) refuses anything else, and the capture blocks every non-`file:` request.
@@ -292,6 +295,7 @@ bscode-studio/
 │   ├── render/               # HTML scene engine (Chromium capture), kinds, sanitizer, lyrics renderer
 │   ├── storyboard/           # Pydantic Storyboard schema (custom scenes: render/html/sanitize.py)
 │   ├── thumbnail/            # Playwright Chromium 1080x1920 cover renderer
+│   ├── terminal_art/         # Reference -> looped character art: loop finder, script template, renderer, links, sound
 │   ├── voice/                # ffmpeg loudnorm cleanup, faster-whisper transcription, beat alignment
 │   ├── web/                  # FastAPI + HTMX mobile approval panel (routes, templates, static JS/CSS)
 │   ├── cli.py                # Typer CLI entrypoint (`bscode-studio`)

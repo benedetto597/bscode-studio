@@ -13,11 +13,11 @@ from bscode_studio.brand import DEFAULT_BRAND_DIR
 from bscode_studio.terminal_art import fetch
 from bscode_studio.terminal_art.audio import FADE, RATE, AudioCut, check_audio, loop_audio
 from bscode_studio.terminal_art.brief import ArtBrief, fallback_brief
-from bscode_studio.terminal_art.build import build_art
+from bscode_studio.terminal_art.build import loop_preview, pick_loop, write_art
 from bscode_studio.terminal_art.loop import close_loop, find_loop
 from bscode_studio.terminal_art.render import Scene, capture
 from bscode_studio.terminal_art.script import ScriptNames, build_script, names_from
-from bscode_studio.terminal_art.source import probe_reference, snapshot
+from bscode_studio.terminal_art.source import probe_reference
 from bscode_studio.terminal_art.spec import (
     FPS,
     MAX_SECONDS,
@@ -32,6 +32,10 @@ NAMES = ScriptNames(func="olas", subject="mar")
 
 def ffmpeg(*args: str) -> None:
     subprocess.run([_resolve("ffmpeg"), "-v", "error", "-y", *args], check=True)
+
+
+def build_art(ref, names, folder):
+    return write_art(pick_loop(ref), names, folder)
 
 
 def make_clip(path: Path, seconds: float = 3.0, audio: bool = False) -> Path:
@@ -147,9 +151,9 @@ def test_unreadable_files_are_explained(tmp_path):
         probe_reference(tmp_path / "x.png")
 
 
-def test_snapshot_is_a_small_jpeg(tmp_path):
+def test_the_author_sees_a_small_jpeg_of_the_loop(tmp_path):
     for path in (make_clip(tmp_path / "a.mp4", 1), make_drawing(tmp_path / "b.png", "white")):
-        assert snapshot(probe_reference(path)).startswith(b"\xff\xd8")
+        assert loop_preview(pick_loop(probe_reference(path))).startswith(b"\xff\xd8")
 
 
 def test_render_writes_a_looping_video_with_sound(tmp_path):

@@ -32,10 +32,10 @@ from bscode_studio.pipeline.services import (
 from bscode_studio.storyboard.schema import Beat, PlatformTextDraft, Storyboard
 from bscode_studio.terminal_art.audio import FADE, AudioCut, check_audio
 from bscode_studio.terminal_art.brief import ArtBrief, fallback_brief
-from bscode_studio.terminal_art.build import Art, build_art
+from bscode_studio.terminal_art.build import Art, Loop, loop_preview, pick_loop, write_art
 from bscode_studio.terminal_art.fetch import check_link, fetch_link
 from bscode_studio.terminal_art.render import render_terminal_video
-from bscode_studio.terminal_art.source import Reference, probe_reference, snapshot
+from bscode_studio.terminal_art.source import Reference, probe_reference
 from bscode_studio.terminal_art.spec import TerminalArtError
 
 log = logging.getLogger(__name__)
@@ -193,7 +193,7 @@ def change_options(svc: Services, draft_id: str, *, start: str, sound: SoundChoi
     write_json(mdir / REQUEST, asdict(new))
 
 
-def _brief(svc: Services, mdir: Path, ref: Reference, req: TerminalRequest) -> ArtBrief:
+def _brief(svc: Services, mdir: Path, loop: Loop, req: TerminalRequest) -> ArtBrief:
     """The saved names and texts, or new ones. Without an author the draft is still made."""
     path = mdir / BRIEF
     if path.is_file():
@@ -201,9 +201,8 @@ def _brief(svc: Services, mdir: Path, ref: Reference, req: TerminalRequest) -> A
     describe = getattr(svc.author, "describe_reference", None)
     brief = None
     if describe is not None:
-        second = parse_clock(req.start) or min(1.0, ref.duration / 3)
         try:
-            brief = describe(snapshot(ref, second), req.subject)
+            brief = describe(loop_preview(loop), req.subject)
         except (AuthorError, ValueError) as exc:
             log.warning("no author could describe the reference: %s", exc)
     brief = brief or fallback_brief(req.subject)
@@ -289,10 +288,11 @@ def build_terminal_draft(
         ref = probe_reference(visual)
         start = _seconds(req.start, "Momento del video")
         _check_start(ref, start)
-        brief = _brief(svc, mdir, ref, req)
+        loop = pick_loop(ref, start)
+        brief = _brief(svc, mdir, loop, req)
         texts = _texts(brief)
         _validate_texts(svc, texts)
-        art = build_art(ref, brief.names, mdir / ART_DIR, start)
+        art = write_art(loop, brief.names, mdir / ART_DIR)
         sound = _sound(mdir, req, ref, art, fetch)
         sb = _storyboard(brief, art, texts, sound is not None)
         render(art.script, mdir / FINAL, brand_dir=svc.brand_dir, poster=mdir / THUMB, audio=sound)

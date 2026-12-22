@@ -392,3 +392,23 @@ def test_custom_scene_prompt_states_sanitizer_rules():
     assert "manim" not in p.lower()
     assert "oops" in p and "#58A6FF" in p and "pill" in p
     assert f"{beat.est_seconds:g} seconds" in p
+
+
+def test_claude_sees_the_reference_without_any_tool():
+    from bscode_studio.terminal_art.brief import fallback_brief
+
+    seen = {}
+
+    def runner(argv, **kw):
+        seen.update(argv=argv, **kw)
+        done = {"type": "result", "subtype": "success"}
+        done["structured_output"] = fallback_brief("Olas del mar").model_dump()
+        out = json.dumps({"type": "system"}) + "\n" + json.dumps(done) + "\n"
+        return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
+
+    brief = ClaudeCodeAuthor("claude", runner=runner).describe_reference(b"\xff\xd8jpeg", "Olas")
+    assert brief.func == "olas"
+    argv = seen["argv"]
+    assert argv[argv.index("--tools") + 1] == "" and "stream-json" in argv
+    image, text = json.loads(seen["input"])["message"]["content"]
+    assert image["source"]["media_type"] == "image/jpeg" and '"Olas"' in text["text"]
