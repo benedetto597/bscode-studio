@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, Response
 from sqlalchemy import select
 from starlette.datastructures import UploadFile
 
-from bscode_studio.db.models import Draft, Event, Example, Job, PlatformText
+from bscode_studio.db.models import Draft, Event, Example, Job, PlatformText, Publication
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState, ExampleValidation, JobStatus, Platform, PubStatus
 from bscode_studio.domain.states import InvalidTransition
@@ -23,10 +23,19 @@ from bscode_studio.lyrics.fragment import clock
 from bscode_studio.metadata.build import validate_field
 from bscode_studio.metadata.limits import LIMITS
 from bscode_studio.pipeline import approval, batch, discard, lyrics, terminal, voice_job
-from bscode_studio.pipeline.services import ALIGNMENT, CAPTIONS, FINAL, PREVIEW, THUMB, VOICE_CLEAN
+from bscode_studio.pipeline.custom_scenes import refused_scenes
+from bscode_studio.pipeline.services import (
+    ALIGNMENT,
+    CAPTIONS,
+    CUSTOM_CODE,
+    FINAL,
+    PREVIEW,
+    THUMB,
+    VOICE_CLEAN,
+)
 from bscode_studio.pipeline.services import write_json as _write_json
 from bscode_studio.publish.base import TOO_CLOSE_ES, youtube_too_close
-from bscode_studio.storyboard.schema import PlatformTextDraft
+from bscode_studio.storyboard.schema import PlatformTextDraft, Storyboard
 from bscode_studio.voice.align import LOW_CONFIDENCE, BeatTiming, nudge
 from bscode_studio.voice.clean import MAX_BYTES, MAX_SECONDS, MIN_SECONDS, VoiceInputError, probe
 from bscode_studio.voice.transcribe import Word
@@ -237,8 +246,22 @@ def _beats(draft: Draft) -> list[dict]:
     return out
 
 
-def _custom_fallbacks(session, draft: Draft) -> int:
-    """How many beats still show the keyword card that replaced a refused custom scene."""
+def _refused_cached_scenes(svc, draft: Draft, sb: Storyboard) -> int:
+    """Custom beats a render today would replace, judged from the draft's cached code."""
+    try:
+        codes = json.loads((svc.media_dir(draft.id) / CUSTOM_CODE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # scenes not written yet, or an unreadable cache
+        return 0
+    return len(refused_scenes(sb, codes))
+
+
+def _custom_fallbacks(svc, session, draft: Draft, pubs: list[Publication]) -> int:
+    """How many beats show a keyword card instead of their animated scene."""
+    sb = storyboard_of(draft)
+    if sb is None:
+        return 0
+    # a published video keeps the scenes it was rendered with, whatever today's rules say
+    refused = 0 if video_frozen(pubs) else _refused_cached_scenes(svc, draft, sb)
     event = session.scalars(
         select(Event)
         .where(Event.draft_id == draft.id, Event.type == "custom_fallback")
@@ -246,10 +269,9 @@ def _custom_fallbacks(session, draft: Draft) -> int:
         .limit(1)
     ).first()
     if event is None:
-        return 0
-    sb = storyboard_of(draft)
-    keyword_ids = {b.id for b in sb.beats if b.kind == "keyword"} if sb else set()
-    return len(keyword_ids & set((event.payload or {}).get("beats", [])))
+        return refused
+    keyword_ids = {b.id for b in sb.beats if b.kind == "keyword"}
+    return refused + len(keyword_ids & set((event.payload or {}).get("beats", [])))
 
 
 def _beats_ctx(svc, session, draft: Draft) -> dict:
@@ -257,7 +279,7 @@ def _beats_ctx(svc, session, draft: Draft) -> dict:
     pubs = pubs_of(session, draft.id)
     return {
         "draft_id": draft.id,
-        "custom_fallbacks": _custom_fallbacks(session, draft),
+        "custom_fallbacks": _custom_fallbacks(svc, session, draft, pubs),
         "beats": _beats(draft),
         "aligned": bool(al.get("beats")),
         "dirty": bool(al.get("dirty")),

@@ -7,6 +7,7 @@ import json
 import os
 import threading
 import zipfile
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -1171,6 +1172,10 @@ def test_brand_logo_route_serves_png_and_404_when_missing(env, tmp_path, monkeyp
     missing = client.get("/logo.png")
     assert missing.status_code == 404
 
+    (tmp_path / "marca.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>", "utf-8")
+    monkeypatch.setattr(svc, "brand", replace(svc.brand, logo="marca.svg"))
+    assert client.get("/logo.png").headers["content-type"] == "image/svg+xml"
+
 
 def test_draft_page_flags_custom_scene_fallback(env):
     from bscode_studio.db.session import record_event
@@ -1188,6 +1193,46 @@ def test_draft_page_flags_custom_scene_fallback(env):
         s.commit()
     html = client.get(f"/drafts/{draft_id}").text
     assert "1 escena animada no pasó la revisión" in html
+
+
+@pytest.mark.parametrize(
+    ("cached", "published", "notice"),
+    [
+        ({"wave": "from manim import *\n"}, False, True),  # written for the old engine
+        ({}, False, True),
+        ({"wave": '<div class="card">Una onda</div>'}, False, False),
+        ({"wave": "from manim import *\n"}, True, False),  # its video kept the old scene
+        (None, False, False),  # scenes not written yet
+        ("{broken", False, False),
+    ],
+)
+def test_draft_page_flags_cached_scene_code_the_renderer_refuses(env, cached, published, notice):
+    svc, draft_id, client, _ = env
+    sb = _storyboard(svc, draft_id)
+    wave = {
+        **sb.beats[1].model_dump(),
+        "id": "wave",
+        "kind": "custom",
+        "params": {"description": "una onda"},
+    }
+    data = sb.model_dump(mode="json")
+    data["beats"][1] = wave
+    with svc.session_factory() as s:
+        s.get(Draft, draft_id).storyboard_json = json.dumps(data)
+        if published:
+            s.add(
+                Publication(
+                    draft_id=draft_id, platform=Platform.youtube, status=PubStatus.published
+                )
+            )
+        s.commit()
+    cache = svc.media_dir(draft_id) / "custom_code.json"
+    cache.unlink(missing_ok=True)
+    if cached is not None:
+        cache.write_text(cached if isinstance(cached, str) else json.dumps(cached), "utf-8")
+    r = client.get(f"/drafts/{draft_id}")
+    assert r.status_code == 200
+    assert ("1 escena animada no pasó la revisión" in r.text) is notice
 
 
 def test_today_poll_swap_skips_entry_animation_and_keeps_ids(env):

@@ -59,15 +59,27 @@ def staged_url(url: str, root: Path) -> bool:
     return path.is_relative_to(root.resolve())
 
 
-def _stage_document(tmp_path: Path, html: str, assets: Path) -> Path:
+def staged_logo(logo: str) -> str:
+    """Name of the logo inside the staged folder. It keeps the extension of the configured
+    file, because Chromium reads a local SVG as an image only when it is named ``.svg``."""
+    return "logo" + Path(logo).suffix.lower()
+
+
+def stage_logo(assets: Path, logo: str, root: Path) -> None:
+    """Copy the configured logo (``brand.logo``, relative to ``assets``) next to the document."""
+    src = assets / logo
+    if src.is_file():
+        shutil.copy2(src, root / staged_logo(logo))
+
+
+def _stage_document(tmp_path: Path, html: str, assets: Path, logo: str | None = None) -> Path:
     index_file = tmp_path / "index.html"
     index_file.write_text(html, encoding="utf-8")
     fonts_src = assets / "fonts"
     if fonts_src.is_dir():
         shutil.copytree(fonts_src, tmp_path / "fonts")
-    logo_src = assets / "logo.png"
-    if logo_src.is_file():
-        shutil.copy2(logo_src, tmp_path / "logo.png")
+    if logo:
+        stage_logo(assets, logo, tmp_path)
     return index_file
 
 
@@ -191,9 +203,11 @@ def capture(
     timeout: float,
     on_frame: Callable[[int, int], None] | None = None,
     poster: Path | None = None,
+    logo: str | None = None,
 ) -> Path:
     """Render ``html`` to ``out`` at ``width x height @ fps`` for exactly ``frames`` frames.
 
+    ``logo`` is the brand's logo file, relative to ``assets``, for documents that show it.
     If ``poster`` is given, also writes a PNG of the final frame from the same Chromium session."""
     scale = _validate_dimensions(width, height)
     if fps <= 0:
@@ -251,7 +265,7 @@ def capture(
     ff: subprocess.Popen[bytes] | None = None
     try:
         with tempfile.TemporaryDirectory(prefix="html-scene-") as tmp:
-            index_file = _stage_document(Path(tmp), html, assets)
+            index_file = _stage_document(Path(tmp), html, assets, logo)
             _check_deadline(deadline, timeout)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)

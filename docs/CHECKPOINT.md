@@ -24,7 +24,7 @@ Plan `docs/superpowers/plans/2026-12-20-union-style.md`, spec `docs/superpowers/
 - Rollout: `studio.db` backed up (`bscode-data/backups/studio-pre-union-rerender-*.db`). `draft rerender --all-open`: 14 previews re-rendered, 17 skipped as frozen, 1 footage draft skipped; 5 of the 14 rendered again after the punctuation fix. Panel restarted. CI green on d54fbed.
 - Lyrics render in a killable subprocess (2026-12-21): `run_worker` in `render/engine.py` is shared by Shorts and lyrics (`render/html/lyrics_worker.py`), 600 s hard timeout, process tree killed on timeout or when the caller is interrupted, worker output logged on failure.
 - Panel phone accessibility pass (2026-12-21): checked emulated at 320/360/412 px, covered by `tests/integration/test_panel_mobile_a11y.py`. Still to confirm on the real S23: TalkBack, low brightness, teleprompter line, largest display size.
-- Follow-ups: `custom_fallback` notice for stale cached code, capture should copy `brand.logo` by its configured name, 45 s render timing in the spike notes.
+- Follow-ups closed (2026-12-21): the draft page also counts custom scenes whose cached code the renderer refuses today, unless the video is already published or scheduled; the end card stages the file `brand.logo` names, with its own extension; 45 s render timed in `docs/spikes/2026-12-19-html-scene/README.md`.
 
 ## Motion style (merged to `main`, 2026-12-20)
 
@@ -121,7 +121,7 @@ MVP accepted. Pending list of 2026-12-09 done on 2026-12-11:
 - Drafts can be discarded or permanently deleted, from the draft page and from Today's "Con error" group (`pipeline/discard.py`).
 - The TikTok inbox has a clear label. The publisher loop polls `status/fetch` and marks the post published when TikTok reports `PUBLISH_COMPLETE`.
 - The OAuth callbacks rebuild their publishers (`Services.refresh_publishers`), so no restart is needed.
-- `scripts/restart-panel.ps1` kills the process tree and restarts the scheduled task.
+- `scripts/restart-panel.ps1` kills the process tree, waits for the port and restarts the scheduled task. It tolerates a busy machine (2026-12-21) and stops nothing if another program has the port; simulated in `tests/unit/test_restart_panel_script.py` (Windows only, skipped in CI).
 - TikTok Direct Post UX for the audit is behind `TIKTOK_DIRECT_POST` and the `video.publish` scope: creator info, privacy with no default, toggles and consent.
 - "Nueva lyrics" shows radar suggestions that have synced lyrics on LRCLIB (`lyrics/suggest.py`), one tap each.
 

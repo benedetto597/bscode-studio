@@ -51,6 +51,7 @@ def run(job_path: Path) -> Path:
         frames=frames,
         timeout=timeout,
         on_frame=print_progress,
+        logo=brand.logo,
     )
 
 
