@@ -383,6 +383,10 @@ def test_two_taps_send_one_request_and_progress_is_in_view(panel, browser):
     page.locator("#publish-button").dblclick()
     page.locator("#publish-job *").first.wait_for(state="visible", timeout=4000)
     page.wait_for_timeout(500)
+    page.wait_for_function(  # the smooth scroll may still be moving on a slow machine
+        "() => document.querySelector('#publish-job').getBoundingClientRect().top >= 0",
+        timeout=4000,
+    )
     button = page.locator("#publish-button")
     assert button.is_disabled() and button.inner_text() == "Programando…"
     box = page.locator("#publish-job").bounding_box()
@@ -409,7 +413,7 @@ def test_leaving_a_network_out_updates_the_state_and_ends_in_publications(panel,
         timeout=5000,
     )
     link = page.locator(".action-bar").get_by_role("link", name="Ver publicaciones")
-    assert link.is_visible()
+    link.wait_for(state="visible", timeout=5000)  # the header can land before the row settles
     page.locator('[name="red_facebook"]').check()  # he may change his mind
     assert page.locator("#publish-button").inner_text() == "Programar en Facebook"
     assert not link.is_visible()

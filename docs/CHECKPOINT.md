@@ -13,7 +13,7 @@ Specs `docs/superpowers/specs/2026-12-22-panel-sections-design.md` and `2026-12-
 - Video: scenes centred in x 36..504, y 136..664, no text under 15 px, bigger closing logo; captions moved below the scene. Existing previews keep the old layout until `draft rerender`; published videos do not change.
 - Render tests from a worktree: `build_worker_env` drops `PYTHONPATH`, so the worker subprocess runs the installed code, not the worktree's.
 - Media cleanup now keeps captions and the art options file, so a network added late and old art pages work.
-- TikTok is paused in the real panel. Follow-up: `draft rerender --all-open` to give open previews the new layout.
+- TikTok is paused in the real panel. 2026-12-22: the 18 previews awaiting voice were re-rendered with the new layout (1 footage draft skipped).
 
 ## Terminal art (merged to `main`, 2026-12-21)
 
