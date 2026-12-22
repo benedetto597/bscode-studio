@@ -25,6 +25,7 @@ Plan `docs/superpowers/plans/2026-12-21-terminal-art.md`, spec `docs/superpowers
 - Checked end to end on a separate data folder: TikTok and YouTube links, song link with a start second, panel form. Instagram: two public posts downloaded.
 - New runtime dependencies: `numpy`, `pillow`, `yt-dlp[default,curl-cffi]`. Installed on the panel machine, panel restarted.
 - Follow-up idea: Meta's Instagram Audio API could attach library music from the panel (also for lyrics); not built.
+- Standalone program (`feat/arte-terminal-real`, [design](superpowers/specs/2026-12-22-terminal-art-runnable-design.md)): replaced the internal `terminal` kit with a Pillow-only script that prints 24-bit ANSI art from baked WebP/PNG media (`bake.py`, 135×77 8×16 grid), and `render.py` draws the video directly from that output.
 
 ## Union style (merged to `main`, 2026-12-20)
 

@@ -293,7 +293,7 @@ def build_terminal_draft(
         brief = _brief(svc, mdir, loop, req)
         texts = _texts(brief)
         _validate_texts(svc, texts)
-        art = write_art(loop, brief.names, mdir / ART_DIR)
+        art = write_art(loop, brief.names, mdir / ART_DIR, brand=svc.brand)
         sound = _sound(mdir, req, ref, art, fetch)
         sb = _storyboard(brief, art, texts, sound is not None)
         render(art.script, mdir / FINAL, brand_dir=svc.brand_dir, poster=mdir / THUMB, audio=sound)

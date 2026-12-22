@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 W, H, FPS = 1080, 1920, 30
-CELL_W, CELL_H = 9, 12  # one character on the 1080 px canvas
-COLS, ROWS = 120, 103
-ART_W, ART_H = COLS * CELL_W, ROWS * CELL_H  # 1080 x 1236, on top of the canvas
-SAMPLE = 2  # reference pixels kept per cell side
+CELL_W, CELL_H = 8, 16  # one character on the 1080 px canvas (1:2 terminal cell)
+COLS, ROWS = 135, 77
+ART_W, ART_H = COLS * CELL_W, ROWS * CELL_H  # 1080 x 1232, on top of the canvas
+CLIP_PX = (2, 4)  # decoded clip pixels per cell (270 x 308, square pixels)
+STILL_PX = (4, 8)  # prepared still pixels per cell (540 x 616, square pixels)
 
 MIN_SECONDS, MAX_SECONDS = 8.0, 15.0
 SEARCH_SECONDS = 20.0  # how much of a clip is searched for a good loop

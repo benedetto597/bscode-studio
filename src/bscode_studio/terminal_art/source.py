@@ -14,11 +14,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from bscode_studio.terminal_art.spec import (
     ART_H,
     ART_W,
+    CLIP_PX,
     COLS,
     FPS,
     ROWS,
-    SAMPLE,
     SEARCH_SECONDS,
+    STILL_PX,
     TerminalArtError,
 )
 from bscode_studio.voice.clean import FFmpegError, run_ffmpeg
@@ -26,7 +27,7 @@ from bscode_studio.voice.clean import _resolve as resolve_binary
 
 ASPECT = ART_W / ART_H
 FOCUS_GRID = 64
-STILL_SIZE = (COLS * SAMPLE * 2, ROWS * SAMPLE * 2)  # spare detail for the slow zoom
+STILL_SIZE = (COLS * STILL_PX[0], ROWS * STILL_PX[1])  # spare detail for the circular pan
 DECODE_TIMEOUT = 180
 MAX_PIXELS = 60_000_000
 UNREADABLE = "No pude leer el archivo: usa JPG, PNG, WebP, GIF, MP4, MOV o WebM"
@@ -170,8 +171,8 @@ def focus_crop(frames: np.ndarray, width: int, height: int) -> tuple[float, floa
 
 
 def load_clip(ref: Reference, start: float = 0.0) -> np.ndarray:
-    """Up to ``SEARCH_SECONDS`` of the clip at 30 fps, ``SAMPLE`` pixels per character."""
-    size = (COLS * SAMPLE, ROWS * SAMPLE)
+    """Up to ``SEARCH_SECONDS`` of the clip at 30 fps, decoded at ``CLIP_PX`` per cell."""
+    size = (COLS * CLIP_PX[0], ROWS * CLIP_PX[1])
     thumb = (FOCUS_GRID, FOCUS_GRID)
     animated_image = not ref.has_audio and ref.path.suffix.lower() in (".webp", ".png", ".apng")
     if animated_image:

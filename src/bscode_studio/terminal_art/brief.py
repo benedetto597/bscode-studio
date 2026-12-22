@@ -76,8 +76,9 @@ def fallback_brief(hint: str) -> ArtBrief:
         if known
         else "Arte en la terminal con Python",
         title_en="Terminal art with Python",
-        body_es="Cada carácter lo dibuja el código que ves abajo. "
-        "¿Qué imagen convierto en terminal después?",
-        body_en="Every character is drawn by the code below. What should I turn into text next?",
+        body_es="Este programa de Python convierte la escena en caracteres y la anima en tu "
+        "terminal. ¿Qué convierto después?",
+        body_en="This Python program turns the scene into characters and plays it in your "
+        "terminal. What should I convert next?",
         tag=names.func.replace("_", "") if known else "asciiart",
     )
