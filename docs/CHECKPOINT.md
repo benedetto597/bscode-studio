@@ -110,7 +110,7 @@ MVP accepted. Pending list of 2026-12-09 done on 2026-12-11:
 - Drafts can be discarded or permanently deleted, from the draft page and from Today's "Con error" group (`pipeline/discard.py`).
 - The TikTok inbox has a clear label. The publisher loop polls `status/fetch` and marks the post published when TikTok reports `PUBLISH_COMPLETE`.
 - The OAuth callbacks rebuild their publishers (`Services.refresh_publishers`), so no restart is needed.
-- `scripts/restart-panel.ps1` kills the process tree and restarts the scheduled task.
+- `scripts/restart-panel.ps1` kills the process tree, waits for the port and restarts the scheduled task. It tolerates a busy machine (2026-12-21) and stops nothing if another program has the port; simulated in `tests/unit/test_restart_panel_script.py` (Windows only, skipped in CI).
 - TikTok Direct Post UX for the audit is behind `TIKTOK_DIRECT_POST` and the `video.publish` scope: creator info, privacy with no default, toggles and consent.
 - "Nueva lyrics" shows radar suggestions that have synced lyrics on LRCLIB (`lyrics/suggest.py`), one tap each.
 
