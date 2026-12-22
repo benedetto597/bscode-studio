@@ -103,7 +103,8 @@ def smooth(a, r):                                 # flat areas become flat, edge
     return m + (a - m) * e
 a = smooth(smooth(v, k), 3 * k)                   # per frame (in blocks: memory)
 d = 0.6 * (a - box_blur(a, 10 * k)) + 0.7 * (a - box_blur(a, 2 * k))
-light = clip(a + maximum(d, 0) + 0.35 * minimum(d, 0), 0, 1) ** 0.6
+holes = maximum(closing(v, 2 * k) - v - 0.05, 0)  # eyes, mouths, thin gaps: one cell or less
+light = clip(a + maximum(d, 0) + 0.35 * minimum(d, 0) - 2 * holes, 0, 1) ** 0.6
 
 r, g, b = box_blur(rgb channels, k)
 hue weights over warn / accent2 / accent: as in kit.brand (centres 25, 125, 215 degrees, cos ** 4)
@@ -112,12 +113,13 @@ pale = accent + (fg - accent) * clip((light - 0.45) / 0.35, 0, 1)
 tone = vivid * (weights @ families) + (1 - vivid) * pale           # colors in 0..1
 tone += (1 - tone) * 0.18 * clip((light - 0.85) / 0.15, 0, 1)
 tone /= tone.max(-1)
-pixel = tone * light * 255 + 2 * bg * (1 - light) ** 2             # emptiness = brand background
+pixel = tone * light * 255 + 2 * bg * (1 - light) ** 3             # emptiness = brand background
 ```
 
 The clip is saved as a lossless animated WebP with one stored frame per video frame
-(`duration=33, loop=0, lossless=True, quality=60, method=2, minimize_size=False`); `n_frames` must
-equal the frames of the loop. On a clip, `Loop.seconds` must be `n_frames / FPS`.
+(`duration=33, loop=0, lossless=True, quality=60, method=2, kmin=0, kmax=0`). libwebp merges
+identical neighbours, so a repeated frame gets one invisible bit changed: `n_frames` must equal the
+frames of the loop. On a clip, `Loop.seconds` must be `n_frames / FPS`.
 
 ## Rendering
 
@@ -132,3 +134,10 @@ produced one at a time, in order; parsing and drawing may use threads.
 
 Every rebuild writes the script and the media again, so an old draft gets the new program when it
 is rebuilt. Videos already made do not change.
+
+## Limits
+
+One character is the smallest mark: a detail smaller than 1/135 of the width only shows as a darker
+or brighter cell. A full-size terminal needs about 135 x 78 characters; smaller ones get a smaller
+picture. Measured in a Windows console at full size: 39 frames per second for a clip, 28 for a still
+(late frames are skipped, the speed of the scene does not change).
