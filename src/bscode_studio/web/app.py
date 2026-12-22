@@ -110,11 +110,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
         path = svc.brand_dir / svc.brand.logo
         if not path.is_file():
             return PlainTextResponse("not found", status_code=404)
-        return FileResponse(
-            path,
-            media_type="image/png",
-            headers={"Cache-Control": "public, max-age=86400"},
-        )
+        return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")

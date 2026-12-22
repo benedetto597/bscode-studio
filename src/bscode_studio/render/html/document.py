@@ -13,6 +13,7 @@ from markupsafe import Markup
 from bscode_studio.brand import Brand
 from bscode_studio.brand_tokens import DEEP, accent_hex, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
+from bscode_studio.render.html.capture import staged_logo
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -106,7 +107,7 @@ def _beat_animation(index: int, total: int, start: float, end: float) -> str:
     return ", ".join(parts)
 
 
-def _custom_fragment(code: str | None, start: float) -> Markup | None:
+def custom_fragment(code: str | None, start: float) -> Markup | None:
     """The sanitized fragment on the video clock, or None (unsafe, missing, or old Python
     code left in a draft's cache): the beat then renders as its keyword fallback."""
     if not code:
@@ -164,7 +165,7 @@ def build_document(
     ):
         template, kind_class, ctx = None, "", {}
         if beat.kind == "custom":
-            fragment = _custom_fragment(custom_html.get(beat.id), start)
+            fragment = custom_fragment(custom_html.get(beat.id), start)
             if fragment is not None:
                 template, kind_class, ctx = CUSTOM_TEMPLATE, "kind-custom", {"html": fragment}
             else:
@@ -196,6 +197,7 @@ def build_document(
         base_css=Markup(_static_text("base.css") + "\n" + _kind_css()),
         runtime_js=Markup(_static_text("runtime.js")),
         handle=brand.handle,
+        logo=staged_logo(brand.logo),
         total_duration=total_duration,
         pills=pills,
         beats=beat_views,

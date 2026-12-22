@@ -7,6 +7,7 @@ import logging
 from collections.abc import Callable
 
 from bscode_studio.authoring.base import Author
+from bscode_studio.render.html.document import custom_fragment
 from bscode_studio.render.html.sanitize import sanitize_fragment
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -38,6 +39,16 @@ def _author_code(author: Author, beat: Beat, test_render: TestRender) -> str | N
                 error += "\nrender log (tail):\n" + tail[-MAX_LOG_CHARS:]
         log.info("custom scene %s attempt %d failed: %s", beat.id, attempt, error)
     return None
+
+
+def refused_scenes(sb: Storyboard, codes: dict[str, str]) -> list[str]:
+    """Ids of the custom beats the renderer draws as their ``keyword`` card: it refuses their
+    cached code (written for an older engine or older rules), or there is none."""
+    return [
+        b.id
+        for b in sb.beats
+        if b.kind == "custom" and custom_fragment(codes.get(b.id), 0.0) is None
+    ]
 
 
 def resolve_custom_scenes(

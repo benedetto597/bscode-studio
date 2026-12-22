@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from bscode_studio.brand import load_brand
-from bscode_studio.render.html.capture import staged_url
+from bscode_studio.render.html.capture import stage_logo, staged_url
 from bscode_studio.render.html.document import build_document
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -91,9 +91,7 @@ def measure_beat(
         root = Path(tmp)
         (root / "index.html").write_text(html, encoding="utf-8")
         shutil.copytree(brand_dir / "fonts", root / "fonts")
-        logo = brand_dir / brand.logo
-        if logo.is_file():
-            shutil.copy2(logo, root / "logo.png")
+        stage_logo(brand_dir, brand.logo, root)
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:
