@@ -4,7 +4,7 @@ Updated: 2026-12-21 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Terminal art (branch `feat/terminal-art`, 2026-12-21, not merged)
+## Terminal art (merged to `main`, 2026-12-21)
 
 Plan `docs/superpowers/plans/2026-12-21-terminal-art.md`, spec `docs/superpowers/specs/2026-12-21-terminal-art-design.md`. New line `terminal`: a reference (file or link) becomes a seamless loop of characters with its Python typed below.
 
@@ -12,7 +12,7 @@ Plan `docs/superpowers/plans/2026-12-21-terminal-art.md`, spec `docs/superpowers
 - The author never writes code; without an author the draft uses neutral names and texts.
 - Sound: reference, song link, uploaded file, or none (`audio_rights="library_only"`, which makes Instagram and Facebook manual like lyrics).
 - Checked end to end on a separate data folder: TikTok and YouTube links, song link with a start second, panel form. Instagram: two public posts downloaded.
-- To install after the merge: `pip install -e .` (adds `numpy`, `pillow`, `yt-dlp[default,curl-cffi]`), then restart the panel.
+- New runtime dependencies: `numpy`, `pillow`, `yt-dlp[default,curl-cffi]`. Installed on the panel machine, panel restarted.
 - Follow-up idea: Meta's Instagram Audio API could attach library music from the panel (also for lyrics); not built.
 
 ## Union style (merged to `main`, 2026-12-20)
