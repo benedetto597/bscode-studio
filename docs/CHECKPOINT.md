@@ -11,7 +11,8 @@ Plan `docs/superpowers/plans/2026-12-20-union-style.md`, spec `docs/superpowers/
 - Done: Inter Bold display type (Anton removed), orange serif closing line on title card and cover, converging `concept_flow`, `array_steps` card, toned kinds B/C without sparkles, lyrics serif subtitle, panel headings with icon tiles and toned cards.
 - Fixes: every scene animation starts paused in CSS, so frame 0 is deterministic (8f78214); punctuation after the keyword stays with it instead of opening the serif line (93379c0); the engine test reads the video size from ffprobe JSON, because CI's build adds a trailing comma to the CSV (d54fbed).
 - Rollout: `studio.db` backed up (`bscode-data/backups/studio-pre-union-rerender-*.db`). `draft rerender --all-open`: 14 previews re-rendered, 17 skipped as frozen, 1 footage draft skipped; 5 of the 14 rendered again after the punctuation fix. Panel restarted. CI green on d54fbed.
-- In progress on their own branches: lyrics render in a killable subprocess; panel accessibility pass on the S23.
+- Lyrics render in a killable subprocess (2026-12-21): `run_worker` in `render/engine.py` is shared by Shorts and lyrics (`render/html/lyrics_worker.py`), 600 s hard timeout, process tree killed on timeout or when the caller is interrupted, worker output logged on failure.
+- Panel phone accessibility pass (2026-12-21): checked emulated at 320/360/412 px, covered by `tests/integration/test_panel_mobile_a11y.py`. Still to confirm on the real S23: TalkBack, low brightness, teleprompter line, largest display size.
 - Follow-ups: `custom_fallback` notice for stale cached code, capture should copy `brand.logo` by its configured name, 45 s render timing in the spike notes.
 
 ## Motion style (merged to `main`, 2026-12-20)
