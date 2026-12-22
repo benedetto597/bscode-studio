@@ -128,6 +128,13 @@ def _stop_ffmpeg(ff: subprocess.Popen[bytes] | None) -> None:
             pass
 
 
+def print_progress(index: int, total: int) -> None:
+    """``on_frame`` of the workers: the log tail of a killed render says how far it got."""
+    done = index + 1
+    if done % 30 == 0 or done == total:
+        print(f"frame {done}/{total}", flush=True)
+
+
 def still(
     html: str,
     assets: Path,

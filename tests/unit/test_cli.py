@@ -368,3 +368,18 @@ def test_draft_rerender_all_open_prints_each_result(monkeypatch):
     res = runner.invoke(cli.app, ["draft", "rerender", "--all-open"])
     assert res.exit_code == 1
     assert res.output.splitlines() == ["d1 preview", "d2 final", "d3 error: boom"]
+
+
+def test_draft_lyrics_reports_a_render_error_without_a_traceback(monkeypatch):
+    import bscode_studio.pipeline.lyrics as pl
+    from bscode_studio.render.engine import RenderError
+
+    def killed(svc, req):
+        raise RenderError("render timeout after 600s")
+
+    monkeypatch.setattr(cli, "build_services", lambda s: object())
+    monkeypatch.setattr(pl, "import_lyrics", killed)
+    res = runner.invoke(cli.app, ["draft", "lyrics", "--artist", "A", "--title", "T"])
+    assert res.exit_code == 1
+    assert "lyrics failed: render timeout after 600s" in res.output
+    assert isinstance(res.exception, SystemExit)

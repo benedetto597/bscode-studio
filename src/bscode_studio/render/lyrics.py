@@ -1,24 +1,29 @@
 """Lyrics-as-code video: an editor/console window that types each code line when its lyric is sung.
 
 Rendered by the HTML scene engine (Playwright CDP -> ffmpeg) with a silent stereo AAC track
-on purpose (the song is added in each app from its licensed library)."""
+on purpose (the song is added in each app from its licensed library). The video renders in the
+engine's subprocess worker (``render.html.lyrics_worker``), so a hung Chromium can be killed."""
 
 from __future__ import annotations
 
 import os
 import subprocess
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 
 from bscode_studio.brand import load_brand
 from bscode_studio.lyrics.code import LyricsCode, Style
 from bscode_studio.lyrics.fragment import TAIL_SECONDS, Fragment
-from bscode_studio.render.html.capture import capture, still
+from bscode_studio.render.engine import effective_browsers_path, run_worker
+from bscode_studio.render.html.capture import capture, print_progress, still
 from bscode_studio.thumbnail.render import apply_browsers_path
 from bscode_studio.voice.clean import _resolve as resolve_binary
 
 W, H, FPS = 1080, 1920, 30
 CHAR_SECONDS = 0.055
+WORKER = "bscode_studio.render.html.lyrics_worker"
+RENDER_TIMEOUT = 600  # seconds for the whole worker run
 
 HOOK = {
     "es": {
@@ -142,9 +147,48 @@ def render_lyrics_video(
     fps: int = FPS,
     poster: Path | None = None,
     browsers_path: Path | None = None,
+    timeout: float = RENDER_TIMEOUT,
 ) -> Path:
-    """Render the lyrics video (and optional final-state PNG ``poster``) in one Chromium session."""
-    apply_browsers_path(browsers_path)
+    """Render the lyrics video (and optional final-state PNG ``poster``) in a subprocess.
+
+    Raises ``RenderError`` if the worker fails, or is still running after ``timeout`` seconds
+    and gets killed with its Chromium and ffmpeg."""
+    poster = Path(poster).resolve() if poster is not None else None
+    job = {
+        "code": code.model_dump(mode="json"),
+        "fragment": asdict(fragment),
+        "style": style,
+        "out": str(Path(out).resolve()),
+        "artist": artist,
+        "title": title,
+        "language": language,
+        "handle": handle,
+        "brand_dir": str(Path(brand_dir).resolve()),
+        "fps": fps,
+        "poster": str(poster) if poster is not None else None,
+        "browsers_path": effective_browsers_path(browsers_path),
+        "timeout": timeout,
+    }
+    partials = [poster.with_name(poster.stem + ".part.png")] if poster is not None else []
+    return run_worker(WORKER, job, out, timeout=timeout, partials=partials)
+
+
+def capture_lyrics_video(
+    code: LyricsCode,
+    fragment: Fragment,
+    style: Style,
+    out: Path,
+    *,
+    artist: str,
+    title: str,
+    language: str,
+    handle: str,
+    brand_dir: Path,
+    fps: int,
+    poster: Path | None,
+    timeout: float,
+) -> Path:
+    """The render itself, in the current process: only the worker calls it."""
     brand_dir = Path(brand_dir)
     html = _build_html(
         code,
@@ -168,7 +212,8 @@ def render_lyrics_video(
             height=H,
             fps=fps,
             frames=frames,
-            timeout=600,
+            timeout=timeout,
+            on_frame=print_progress,
             poster=poster,
         )
         return _mux_silent_audio(raw_video, Path(out))

@@ -1,4 +1,6 @@
-"""Render engine: runs the HTML/Chromium worker in a subprocess with a scrubbed environment.
+"""Render engine: runs the HTML/Chromium workers in a subprocess with a scrubbed environment.
+
+``run_worker`` is shared by the Shorts (``render_storyboard``) and the lyrics video.
 
 Why a subprocess: headless Chromium and ffmpeg execute there, so a hang or crash must not
 take the app down (hard timeout with full process-tree kill) and no secret from the parent
@@ -8,6 +10,7 @@ environment may leak in (R15).
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import signal
@@ -21,6 +24,8 @@ from typing import Any, ClassVar
 from bscode_studio.render.footage import resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.voice.transcribe import Word
+
+log = logging.getLogger(__name__)
 
 LOG_TAIL_LINES = 40
 
@@ -118,6 +123,79 @@ def _unlink_quiet(path: Path) -> None:
         pass
 
 
+def _drain(proc: subprocess.Popen[bytes]) -> bytes:
+    """What a killed worker had printed; never waits long for a stuck pipe."""
+    try:
+        output, _ = proc.communicate(timeout=5)
+    except subprocess.TimeoutExpired:
+        return b""
+    return output
+
+
+def _render_error(message: str, output: bytes) -> RenderError:
+    tail = _tail(_decode(output))
+    log.error("%s; last worker output:\n%s", message, tail)
+    return RenderError(message, tail)
+
+
+def effective_browsers_path(browsers_path: Path | None) -> str | None:
+    """The user's own ``PLAYWRIGHT_BROWSERS_PATH`` wins over the configured folder. It goes in
+    the job file, because the worker's environment is scrubbed."""
+    from_env = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
+    return from_env or (str(browsers_path) if browsers_path is not None else None)
+
+
+def run_worker(
+    module: str,
+    job: Mapping[str, Any],
+    out: Path,
+    *,
+    timeout: float,
+    partials: Sequence[Path] = (),
+) -> Path:
+    """Run ``python -m module <job.json>`` until it writes ``out``; cwd is ``out``'s folder.
+
+    After ``timeout`` seconds, or if the caller is interrupted, the whole process tree
+    (Chromium, ffmpeg) is killed. The last good ``out`` stays until the worker replaces it
+    whole; a failed run removes ``<out>.part.mp4`` and ``partials``."""
+    out = Path(out).resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    # One job file per output: a preview and a final of the same draft may render at once.
+    job_path = out.parent / f"job-{out.stem}.json"
+    job_path.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
+    half_done = [out.with_name(out.stem + ".part.mp4"), *partials]
+    before = out.stat().st_mtime_ns if out.is_file() else None
+
+    popen_kwargs: dict[str, Any] = {
+        "cwd": out.parent,
+        "env": build_worker_env(),
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.STDOUT,
+    }
+    if os.name != "nt":
+        popen_kwargs["start_new_session"] = True
+
+    proc = subprocess.Popen([sys.executable, "-m", module, str(job_path)], **popen_kwargs)
+    try:
+        output, _ = proc.communicate(timeout=timeout)
+    except BaseException as exc:
+        _kill_tree(proc)
+        output = _drain(proc)
+        for path in half_done:
+            _unlink_quiet(path)
+        if isinstance(exc, subprocess.TimeoutExpired):
+            raise _render_error(f"render timeout after {timeout:g}s", output) from None
+        raise
+
+    if proc.returncode != 0:
+        for path in half_done:
+            _unlink_quiet(path)
+        raise _render_error(f"render worker exited with code {proc.returncode}", output)
+    if not out.is_file() or out.stat().st_mtime_ns == before:
+        raise _render_error("render worker finished but produced no video", output)
+    return out
+
+
 def render_storyboard(
     sb: Storyboard,
     durations: list[float],
@@ -140,8 +218,6 @@ def render_storyboard(
             shutil.copy2(src, out)
         return out
 
-    env_browsers = os.environ.get("PLAYWRIGHT_BROWSERS_PATH", "").strip()
-    effective_browsers = env_browsers or (str(browsers_path) if browsers_path is not None else None)
     job = {
         "storyboard": sb.model_dump(mode="json"),
         "durations": list(durations),
@@ -150,43 +226,6 @@ def render_storyboard(
         "custom_code": custom_code,
         "brand_dir": str(Path(brand_dir).resolve()),
         "words": [asdict(w) for w in words] if words is not None else None,
-        "browsers_path": effective_browsers,
+        "browsers_path": effective_browsers_path(browsers_path),
     }
-    # One job file per output: a preview and a final of the same draft may render at once.
-    job_path = out.parent / f"job-{out.stem}.json"
-    job_path.write_text(json.dumps(job, ensure_ascii=False, indent=2), encoding="utf-8")
-    part = out.with_name(out.stem + ".part.mp4")
-    # The last good video stays until the worker replaces it whole (os.replace of the part).
-    before = out.stat().st_mtime_ns if out.is_file() else None
-
-    cmd = [sys.executable, "-m", "bscode_studio.render.html.worker", str(job_path)]
-    popen_kwargs: dict[str, Any] = {
-        "cwd": out.parent,
-        "env": build_worker_env(),
-        "stdout": subprocess.PIPE,
-        "stderr": subprocess.STDOUT,
-    }
-    if os.name != "nt":
-        popen_kwargs["start_new_session"] = True
-
-    proc = subprocess.Popen(cmd, **popen_kwargs)
-    try:
-        stdout_bytes, _ = proc.communicate(timeout=preset.timeout)
-    except subprocess.TimeoutExpired:
-        _kill_tree(proc)
-        try:
-            stdout_bytes, _ = proc.communicate(timeout=5)
-        except subprocess.TimeoutExpired:
-            stdout_bytes = b""
-        _unlink_quiet(part)
-        raise RenderError(
-            f"render timeout after {preset.timeout}s", _tail(_decode(stdout_bytes))
-        ) from None
-
-    log = _tail(_decode(stdout_bytes))
-    if proc.returncode != 0:
-        _unlink_quiet(part)
-        raise RenderError(f"render worker exited with code {proc.returncode}", log)
-    if not out.is_file() or out.stat().st_mtime_ns == before:
-        raise RenderError("render worker finished but produced no video", log)
-    return out
+    return run_worker("bscode_studio.render.html.worker", job, out, timeout=preset.timeout)

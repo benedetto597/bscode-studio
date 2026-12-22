@@ -22,7 +22,7 @@ def run(job_path: Path) -> Path:
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
 
     # Import after PLAYWRIGHT_BROWSERS_PATH is configured.
-    from bscode_studio.render.html.capture import capture
+    from bscode_studio.render.html.capture import capture, print_progress
 
     brand_dir = Path(job["brand_dir"])
     brand = load_brand(brand_dir / "brand.toml")
@@ -41,11 +41,6 @@ def run(job_path: Path) -> Path:
     frames = sum(round(d * fps) for d in durations)
     html = build_document(sb, durations, brand, fps=fps, words=words, custom_html=custom_code)
 
-    def _progress(index: int, total: int) -> None:
-        done = index + 1
-        if done % 30 == 0 or done == total:
-            print(f"frame {done}/{total}", flush=True)
-
     return capture(
         html,
         brand_dir,
@@ -55,7 +50,7 @@ def run(job_path: Path) -> Path:
         fps=fps,
         frames=frames,
         timeout=timeout,
-        on_frame=_progress,
+        on_frame=print_progress,
     )
 
 
