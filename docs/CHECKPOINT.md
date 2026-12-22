@@ -13,7 +13,7 @@ Plan `docs/superpowers/plans/2026-12-20-union-style.md`, spec `docs/superpowers/
 - Rollout: `studio.db` backed up (`bscode-data/backups/studio-pre-union-rerender-*.db`). `draft rerender --all-open`: 14 previews re-rendered, 17 skipped as frozen, 1 footage draft skipped; 5 of the 14 rendered again after the punctuation fix. Panel restarted. CI green on d54fbed.
 - Lyrics render in a killable subprocess (2026-12-21): `run_worker` in `render/engine.py` is shared by Shorts and lyrics (`render/html/lyrics_worker.py`), 600 s hard timeout, process tree killed on timeout or when the caller is interrupted, worker output logged on failure.
 - Panel phone accessibility pass (2026-12-21): checked emulated at 320/360/412 px, covered by `tests/integration/test_panel_mobile_a11y.py`. Still to confirm on the real S23: TalkBack, low brightness, teleprompter line, largest display size.
-- Follow-ups: `custom_fallback` notice for stale cached code, capture should copy `brand.logo` by its configured name, 45 s render timing in the spike notes.
+- Follow-ups closed (2026-12-21): the draft page also counts custom scenes whose cached code the renderer refuses today, unless the video is already published or scheduled; the end card stages the file `brand.logo` names, with its own extension; 45 s render timed in `docs/spikes/2026-12-19-html-scene/README.md`.
 
 ## Motion style (merged to `main`, 2026-12-20)
 
