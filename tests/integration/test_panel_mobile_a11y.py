@@ -106,7 +106,10 @@ def browser():
 
 
 def _paths(drafts: list[str]) -> list[str]:
-    return ["/", f"/drafts/{drafts[0]}", f"/drafts/{drafts[1]}", "/publications", "/status"]
+    created = ["/create", "/create/art", "/create/lyrics", "/create/idea"]
+    steps = [f"/drafts/{drafts[1]}?paso={step}" for step in ("grabar", "revisar", "publicar")]
+    drafted = [f"/drafts/{drafts[0]}", *steps]
+    return ["/", *created, *drafted, "/publications", "/publications?falta=tiktok", "/status"]
 
 
 def _phone(browser, width: int = 360):
@@ -136,25 +139,25 @@ def test_no_horizontal_scroll(panel, browser, width):
 def test_state_in_the_action_bar_is_not_cut_off(panel, browser):
     base, _, drafts = panel
     page = _phone(browser)
-    for draft_id in drafts:
-        _goto(page, f"{base}/drafts/{draft_id}")
+    for path in (p for p in _paths(drafts) if p.startswith("/drafts/")):
+        _goto(page, base + path)
         cut = page.evaluate(
             "() => { const e = document.querySelector('.action-bar-label');"
             " return e.scrollWidth > e.clientWidth; }"
         )
-        assert not cut, draft_id
+        assert not cut, path
 
 
 def test_stepper_labels_are_not_broken_mid_word(panel, browser):
     base, _, drafts = panel
-    page = _phone(browser)
+    page = _phone(browser, 320)
     _goto(page, f"{base}/drafts/{drafts[0]}")
     lines = page.evaluate(
         "() => [...document.querySelectorAll('.step-label')].map(e => { const r ="
         " document.createRange(); r.selectNodeContents(e);"
         " return [e.textContent, r.getClientRects().length]; })"
     )
-    assert len(lines) == 5
+    assert len(lines) == 3
     assert [label for label, n in lines if n != 1] == []
 
 
@@ -238,7 +241,7 @@ def test_keyboard_focus_is_always_visible(panel, browser):
             stops += 1
             if found:
                 problems.setdefault(path, []).append(found)
-        assert stops >= 4, path  # skip link and the three sections
+        assert stops >= 4, path  # skip link and the sections
     assert problems == {}
 
 
@@ -275,7 +278,7 @@ _FIELD_BORDERS = """() => {
 def test_form_field_borders_have_non_text_contrast(panel, browser):
     base, _, drafts = panel
     page = _phone(browser)
-    for path in ("/", f"/drafts/{drafts[1]}", "/publications"):
+    for path in ("/create/art", "/create/lyrics", f"/drafts/{drafts[1]}?paso=publicar"):
         _goto(page, base + path)
         fields = page.evaluate(_FIELD_BORDERS)
         assert fields, path
@@ -295,7 +298,7 @@ def test_terse_buttons_say_what_they_act_on(panel, browser):
     with svc.session_factory() as s:  # cuts can be nudged only while nothing is published
         s.execute(delete(Publication))
         s.commit()
-    _goto(page, f"{base}/drafts/{drafts[1]}")
+    _goto(page, f"{base}/drafts/{drafts[1]}?paso=revisar")
     for name in ("−0,25 s, corte entre los tramos 1 y 2", "+0,25 s, corte entre los tramos 4 y 5"):
         assert page.get_by_role("button", name=name, exact=True).count() == 1, name
 
@@ -313,7 +316,7 @@ def test_character_counters_do_not_speak_on_every_key(panel, browser):
     """<output> is a live region by default: a screen reader would read "13/100" per key."""
     base, _, drafts = panel
     page = _phone(browser)
-    _goto(page, f"{base}/drafts/{drafts[1]}")
+    _goto(page, f"{base}/drafts/{drafts[1]}?paso=publicar")
     counters = page.locator("output.counter")
     assert counters.count() > 0
     assert page.locator('output.counter:not([aria-live="off"])').count() == 0

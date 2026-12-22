@@ -2,10 +2,12 @@
 {% block title %}Estado · BSCode Studio{% endblock %}
 {% block main %}
 <div class="page-head">
-  <p class="pill"><span class="pill-badge" aria-hidden="true">03</span><span>Sistema</span></p>
+  <p class="pill"><span class="pill-badge" aria-hidden="true">04</span><span>Estado</span></p>
   <h1>Estado</h1>
   <p class="lede">{% if failing %}{{ failing }} {{ 'comprobación' if failing == 1 else 'comprobaciones' }} con fallo{% else %}Todo lo necesario funciona{% endif %}</p>
 </div>
+
+{% include "partials/networks.html" %}
 
 <section class="group card">
   <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span><span class="sec-text"><span>Cuota de YouTube hoy</span><small class="sec-sub">consumo diario de la API</small></span></h2>
@@ -19,7 +21,7 @@
   <p class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> No se pudo leer la cola de ideas.</p>
   {% else %}
   <p>{{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }} para el próximo lote.</p>
-  {% if idea_low %}<p id="idea-low" class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> Quedan menos de 4: añade ideas desde Hoy.</p>{% endif %}
+  {% if idea_low %}<p id="idea-low" class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> Quedan menos de 4: añade ideas desde Crear.</p>{% endif %}
   {% endif %}
 </section>
 
@@ -55,19 +57,5 @@
   </section>
 </div>
 
-<section class="group">
-  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span><span class="sec-text"><span>Plataformas</span><small class="sec-sub">modo de entrega configurado</small></span></h2>
-  <ul class="checks">
-    {% for name, mode in adapters %}
-    <li class="check-card ok">
-      <div class="check-top">
-        <span class="check-name">{{ name }}</span>
-        <span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>{{ 'API' if mode == 'api' else 'Manual' }}</span></span>
-      </div>
-      <span class="check-detail">{{ 'API' if mode == 'api' else 'a mano (paquete)' }}</span>
-    </li>
-    {% endfor %}
-  </ul>
-  <p class="meta">Horas en {{ timezone }}.</p>
-</section>
+<p class="meta">Horas en {{ timezone }}.</p>
 {% endblock %}

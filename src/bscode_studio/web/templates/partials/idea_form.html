@@ -1,9 +1,10 @@
-<form class="stack" method="post" action="/ideas">
+<form class="stack" method="post" action="/ideas" hx-post="/ideas" hx-swap="none"
+      hx-disabled-elt="find button[type=submit]">
   <label>Tema
     <input name="title" required maxlength="200" placeholder="Ej.: ventanas deslizantes en Python" autocomplete="off">
   </label>
   <label>Palabras clave <small>separadas por comas</small>
     <input name="keywords" maxlength="300" placeholder="python, arrays" autocomplete="off">
   </label>
-  <button class="btn" type="submit">Guardar idea</button>
+  <button class="btn btn-primary" type="submit">Guardar idea</button>
 </form>

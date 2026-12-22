@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
@@ -20,6 +21,7 @@ from bscode_studio.domain.enums import DraftState, JobStatus, Platform, PubStatu
 from bscode_studio.domain.states import can_regenerate
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.metadata.build import build_caption, build_youtube
+from bscode_studio.pipeline.board import Bucket, Placement
 from bscode_studio.pipeline.services import FINAL, PREVIEW, THUMB, Services, load_storyboard
 from bscode_studio.storyboard.schema import PlatformTextDraft, Storyboard
 
@@ -32,6 +34,12 @@ PLATFORM_LABELS = {
     Platform.instagram: "Instagram",
     Platform.facebook: "Facebook",
     Platform.tiktok: "TikTok",
+}
+PLATFORM_SHORT = {
+    Platform.youtube: "YT",
+    Platform.instagram: "IG",
+    Platform.facebook: "FB",
+    Platform.tiktok: "TT",
 }
 DRAFT_STATE_LABELS = {
     DraftState.authoring: "Escribiendo guion",
@@ -73,6 +81,7 @@ JOB_LABELS = {
     "voice": "Procesando tu voz y renderizando el video",
     "rerender": "Renderizando con los cortes nuevos",
     "approve": "Programando la publicación",
+    "publish": "Programando en tus redes",
     "retry": "Reintentando la publicación",
     "regenerate": "Escribiendo un guion nuevo",
     "duplicate": "Creando un borrador nuevo",
@@ -356,12 +365,27 @@ def in_tiktok_inbox(pub: Publication) -> bool:
     )
 
 
-def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) -> PubView:
+def pub_view(
+    svc: Services,
+    session: Session,
+    pub: Publication,
+    draft: Draft,
+    *,
+    sb: Storyboard | None = None,
+    title: str | None = None,
+    text_row: PlatformText | None = None,
+    load_text: bool = True,
+) -> PubView:
     tz = tz_of(svc)
     status = PubStatus(pub.status)
     platform = Platform(pub.platform)
-    sb = storyboard_of(draft)
-    row = session.get(PlatformText, (draft.id, platform))
+    if title is None:
+        if sb is None:
+            sb = storyboard_of(draft)
+        title = draft_title(session, draft, sb)
+    row = text_row
+    if row is None and load_text and status is PubStatus.manual:
+        row = session.get(PlatformText, (draft.id, platform))
     when = pub.published_at if status is PubStatus.published else pub.scheduled_at
     inbox = in_tiktok_inbox(pub)
     reschedulable = (not inbox and status in (PubStatus.pending, PubStatus.manual)) or (
@@ -375,7 +399,7 @@ def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) ->
         status=status,
         status_label=TIKTOK_INBOX_LABEL if inbox else PUB_LABELS[status],
         status_glyph="▸" if inbox else PUB_GLYPHS[status],
-        title=draft_title(session, draft, sb),
+        title=title,
         when=fmt_local(when, tz),
         when_input=input_local(pub.scheduled_at, tz) if pub.scheduled_at else "",
         url=pub.url,
@@ -393,4 +417,297 @@ def pub_view(svc: Services, session: Session, pub: Publication, draft: Draft) ->
         and not inbox
         and pub.scheduled_at is not None
         and pub.scheduled_at <= svc.clock(),
+    )
+
+
+# --- board / cards / network summaries -----------------------------------------------------
+
+
+def kind_slug(content_line: str | None) -> str:
+    """Filter slug for a draft's content line: 'lyrics', 'arte', or 'shorts'."""
+    if content_line == "lyrics":
+        return "lyrics"
+    if content_line == "terminal":
+        return "arte"
+    return "shorts"
+
+
+def kind_label(content_line: str | None) -> str:
+    """Human-readable Spanish kind label for a draft's content line."""
+    if content_line == "lyrics":
+        return "Lyrics"
+    if content_line == "terminal":
+        return "Arte"
+    return "Short"
+
+
+def join_es(items: Sequence[str]) -> str:
+    """Join Spanish labels with commas and 'y' (or 'e' before i/hi)."""
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    last = items[-1]
+    conj = "e" if last.lower().startswith(("i", "hi")) else "y"
+    return f"{', '.join(items[:-1])} {conj} {last}"
+
+
+def missing_sentence(platforms: Sequence[Platform]) -> str:
+    """'Falta TikTok' / 'Faltan Facebook y TikTok'."""
+    if not platforms:
+        return ""
+    names = [PLATFORM_LABELS[p] for p in platforms]
+    verb = "Falta" if len(names) == 1 else "Faltan"
+    return f"{verb} {join_es(names)}"
+
+
+def is_missing_platform(
+    state: DraftState | str,
+    pub_map: Mapping[Platform, PubStatus],
+    platform: Platform,
+) -> bool:
+    """True when a non-rejected video has >=1 non-rejected publication and no row for platform."""
+    if DraftState(state) is DraftState.rejected:
+        return False
+    if platform in pub_map:
+        return False
+    return any(s is not PubStatus.rejected for s in pub_map.values())
+
+
+@dataclass(frozen=True)
+class NetState:
+    platform: Platform
+    label: str
+    short: str
+    glyph: str
+    tone: str
+    state_text: str
+    sentence: str
+
+
+def network_state(
+    platform: Platform,
+    pub: Publication | None,
+    paused: Collection[Platform],
+) -> NetState:
+    """Compact visual state + screen-reader sentence for one network on a draft."""
+    label = PLATFORM_LABELS[platform]
+    short = PLATFORM_SHORT[platform]
+    if pub is not None:
+        st = PubStatus(pub.status)
+        if st is PubStatus.published:
+            text, glyph, tone = "publicado", "✓", "ok"
+        elif st is PubStatus.scheduled:
+            text, glyph, tone = "programado", "◷", "ok"
+        elif st is PubStatus.pending:
+            text, glyph, tone = "en cola", "◌", "accent"
+        elif st is PubStatus.publishing:
+            text, glyph, tone = "publicando", "◌", "accent"
+        elif st is PubStatus.manual:
+            text = "en bandeja" if in_tiktok_inbox(pub) else "publicar a mano"
+            glyph, tone = "▸", "warn"
+        elif st is PubStatus.failed:
+            text, glyph, tone = "falló", "⚠", "warn"
+        else:
+            text, glyph, tone = "no se publica", "✕", "muted"
+    elif platform in paused:
+        text, glyph, tone = "en pausa", "–", "muted"
+    else:
+        text, glyph, tone = "falta", "○", "warn"
+    return NetState(
+        platform=platform,
+        label=label,
+        short=short,
+        glyph=glyph,
+        tone=tone,
+        state_text=text,
+        sentence=f"{label}: {text}",
+    )
+
+
+def network_states(
+    pubs: Sequence[Publication],
+    paused: Collection[Platform],
+) -> list[NetState]:
+    """Four network states in Platform order, or empty list when no network is decided yet."""
+    if not pubs:
+        return []
+    by_plat = {Platform(p.platform): p for p in pubs}
+    return [network_state(p, by_plat.get(p), paused) for p in Platform]
+
+
+def idea_titles_map(session: Session, draft_ids: Sequence[str]) -> dict[str, str]:
+    """Batch-load idea title hints for drafts without storyboards (one query)."""
+    if not draft_ids:
+        return {}
+    rows = session.scalars(
+        select(Event).where(Event.draft_id.in_(draft_ids), Event.type == "idea").order_by(Event.id)
+    )
+    out: dict[str, str] = {}
+    for ev in rows:
+        if ev.draft_id and ev.draft_id not in out:
+            hint = (ev.payload or {}).get("title_hint")
+            if hint:
+                out[ev.draft_id] = hint
+    return out
+
+
+@dataclass
+class DraftCard:
+    id: str
+    title: str
+    bucket: str
+    kind: str
+    status_label: str
+    status_glyph: str
+    status_tone: str
+    duration: str
+    thumb: bool
+    action: str
+    href: str = ""
+    note: str = ""
+    networks: list[NetState] = field(default_factory=list)
+    can_discard: bool = False
+    can_delete: bool = False
+
+
+_BUCKET_ACTIONS = {
+    Bucket.review: "Revisar",
+    Bucket.manual: "Publicar a mano",
+    Bucket.missing: "Elegir redes",
+    Bucket.voice: "Grabar voz",
+    Bucket.processing: "Ver avance",
+    Bucket.scheduled: "Ver",
+    Bucket.failed: "Ver error",
+    Bucket.done: "Ver",
+}
+
+
+def card_status(
+    draft: Draft,
+    pubs: Sequence[Publication],
+    placement: Placement,
+) -> tuple[str, str, str]:
+    """Single status chip (label, glyph, tone) derived from placement."""
+    b = placement.bucket
+    state = DraftState(draft.state)
+    if b is Bucket.review:
+        return "Por revisar", "◆", "accent"
+    if b is Bucket.manual:
+        manual_pubs = [p for p in pubs if PubStatus(p.status) is PubStatus.manual]
+        if manual_pubs and all(in_tiktok_inbox(p) for p in manual_pubs):
+            return "En bandeja de TikTok", "▸", "warn"
+        return "Publicar a mano", "▸", "warn"
+    if b is Bucket.missing:
+        return missing_sentence(placement.missing), "○", "warn"
+    if b is Bucket.voice:
+        return "Falta tu voz", "◉", "warn"
+    if b is Bucket.processing:
+        if draft.content_line in ("lyrics", "terminal"):
+            return "Creando el video", "◌", "accent"
+        if state is DraftState.authoring:
+            return "Escribiendo guion", "◌", "accent"
+        return "Procesando voz", "◌", "accent"
+    if b is Bucket.scheduled:
+        return "Programado", "◷", "ok"
+    if b is Bucket.failed:
+        failed_plats = [
+            p
+            for p in Platform
+            if any(
+                Platform(pub.platform) is p and PubStatus(pub.status) is PubStatus.failed
+                for pub in pubs
+            )
+        ]
+        if failed_plats:
+            return f"Falló en {join_es([PLATFORM_LABELS[p] for p in failed_plats])}", "⚠", "warn"
+        return "Con error", "⚠", "warn"
+    return "Publicado", "✓", "ok"
+
+
+def draft_error_text(raw: str | None) -> str:
+    """Short Spanish summary of a draft or pipeline error for Hoy cards."""
+    text = (raw or "").strip()
+    if not text:
+        return "Algo falló."
+    low = text.lower()
+    if "interrupted" in low:
+        return "Se interrumpió porque el panel se reinició."
+    if low.startswith("authoring failed"):
+        return "No se pudo escribir el guion."
+    if low.startswith("storing draft failed"):
+        return "No se pudo guardar el borrador."
+    if low.startswith("footage import failed"):
+        return "No se pudo importar el video."
+    if low.startswith("example push failed"):
+        return "No se pudo subir el ejemplo."
+    if "render" in low:
+        return "Falló el render del video."
+    if "voice" in low or "audio" in low:
+        return "No se pudo procesar el audio."
+    if "lrclib" in low or "lyrics" in low:
+        return "No se encontró la letra de la canción."
+    return "Algo falló."
+
+
+def build_draft_card(
+    svc: Services,
+    draft: Draft,
+    pubs: Sequence[Publication],
+    placement: Placement,
+    paused: Collection[Platform],
+    *,
+    idea_titles: Mapping[str, str],
+    can_discard: bool = False,
+    can_delete: bool = False,
+) -> DraftCard:
+    """Build a DraftCard; parses storyboard only for this shown draft."""
+    sb = storyboard_of(draft)
+    title = sb.title_es if sb is not None else idea_titles.get(draft.id, "Borrador sin título")
+    secs = duration_of(draft, sb)
+    label, glyph, tone = card_status(draft, pubs, placement)
+
+    note = ""
+    inbox = any(in_tiktok_inbox(p) for p in pubs)
+    if inbox:
+        other_manual = sum(PubStatus(p.status) is PubStatus.manual for p in pubs) - sum(
+            in_tiktok_inbox(p) for p in pubs
+        )
+        note = (
+            f"{other_manual} a mano, en tu bandeja de TikTok"
+            if other_manual > 0
+            else "En tu bandeja de TikTok"
+        )
+    elif placement.bucket is Bucket.failed:
+        failed_err = next(
+            (
+                p.last_error
+                for p in pubs
+                if PubStatus(p.status) is PubStatus.failed and p.last_error
+            ),
+            None,
+        )
+        raw_err = draft.error or failed_err
+        note = draft_error_text(raw_err) if raw_err else ""
+
+    return DraftCard(
+        id=draft.id,
+        title=title,
+        bucket=placement.bucket.value,
+        kind=kind_label(draft.content_line),
+        status_label=label,
+        status_glyph=glyph,
+        status_tone=tone,
+        duration=f"{secs:.0f} s" if secs else "",
+        thumb=media_names(svc, draft.id)["thumb.png"],
+        action=_BUCKET_ACTIONS[placement.bucket],
+        href=(
+            f"/drafts/{draft.id}?paso=publicar"
+            if placement.bucket in (Bucket.missing, Bucket.manual)
+            else f"/drafts/{draft.id}"
+        ),
+        note=note,
+        networks=network_states(pubs, paused),
+        can_discard=can_discard,
+        can_delete=can_delete,
     )

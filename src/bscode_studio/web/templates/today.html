@@ -1,15 +1,21 @@
 {% extends "base.html" %}
 {% block title %}Hoy · BSCode Studio{% endblock %}
-{% block head %}<script src="/static/terminal.js" defer></script>{% endblock %}
 {% block main %}
 <div class="page-head">
-  <p class="pill"><span class="pill-badge" aria-hidden="true">01</span><span>Panel</span></p>
+  <p class="pill"><span class="pill-badge" aria-hidden="true">01</span><span>Hoy</span></p>
   <h1>Hoy</h1>
-  <p class="lede">{% if total %}{{ total }} borrador{{ 'es' if total != 1 }} en marcha{% else %}Nada pendiente{% endif %}</p>
+  <p class="lede">{% if todo == 0 %}Nada pendiente{% elif todo == 1 %}1 cosa por hacer{% else %}{{ todo }} cosas por hacer{% endif %}</p>
 </div>
 
-{% if request.query_params.get('idea') == 'ok' %}
-<p class="flash ok" role="status"><span class="flash-glyph" aria-hidden="true">✓</span> Idea guardada para el próximo lote.</p>
+{% if all_total or tipo %}
+<nav class="filters" aria-label="Filtrar por tipo">
+  {% for f in filters %}
+  <a href="{{ f.href }}" class="filter-link{{ ' on' if f.active }}" {{ 'aria-current="true"'|safe if f.active }}>
+    <span>{{ f.label }}</span>
+    <span class="count">{{ f.count }}</span>
+  </a>
+  {% endfor %}
+</nav>
 {% endif %}
 
 {% include "partials/today_list.html" %}
@@ -18,62 +24,7 @@
 <section id="idea-low" class="notice warn">
   <p class="notice-head"><span class="notice-glyph" aria-hidden="true">⚠</span><span><strong>Quedan {{ usable }} idea{{ 's' if usable != 1 }} utilizable{{ 's' if usable != 1 }}.</strong>
     El lote de esta noche necesita al menos 4.</span></p>
-  <details class="idea-add">
-    <summary>Añadir idea</summary>
-    {% include "partials/idea_form.html" %}
-  </details>
+  <p class="notice-actions"><a class="btn" href="/create/idea">Añadir idea</a></p>
 </section>
-{% endif %}
-
-<details class="idea-add card-details" id="new-terminal">
-  <summary>Nuevo arte en terminal (imagen, GIF o video)</summary>
-  {% include "partials/terminal_form.html" %}
-</details>
-
-<details class="idea-add card-details">
-  <summary>Nueva lyrics (letra como código)</summary>
-  <div class="lyrics-suggestions" hx-get="/lyrics/suggestions" hx-trigger="toggle once from:closest details" hx-swap="innerHTML" hx-indicator="#lyrics-skel">
-    <div id="lyrics-skel" class="skeleton-wrap" aria-hidden="true">
-      <div class="skeleton"></div>
-      <div class="skeleton"></div>
-    </div>
-  </div>
-  <form class="stack" method="post" action="/lyrics">
-    <label>Artista
-      <input name="artist" required maxlength="120" placeholder="Ej.: Bulin 47" autocomplete="off">
-    </label>
-    <label>Canción
-      <input name="title" required maxlength="160" placeholder="Ej.: Dame Hombro" autocomplete="off">
-    </label>
-    <div class="row">
-      <label>Desde <small>m:ss, vacío = coro</small>
-        <input name="start" maxlength="8" placeholder="0:47" inputmode="decimal" autocomplete="off">
-      </label>
-      <label>Hasta <small>opcional</small>
-        <input name="end" maxlength="8" placeholder="1:05" inputmode="decimal" autocomplete="off">
-      </label>
-    </div>
-    <label>Estilo
-      <select name="style">
-        <option value="auto" selected>Automático (alterna SQL/Python y editor)</option>
-        <option value="sql">SQL / Python</option>
-        <option value="editor">Editor (JavaScript)</option>
-      </select>
-    </label>
-    <label>Idioma del texto
-      <select name="language">
-        <option value="es" selected>Español</option>
-        <option value="en">Inglés</option>
-      </select>
-    </label>
-    <button class="btn" type="submit">Crear borrador</button>
-  </form>
-</details>
-
-{% if not idea_low %}
-<details class="idea-add card-details">
-  <summary>Añadir idea</summary>
-  {% include "partials/idea_form.html" %}
-</details>
 {% endif %}
 {% endblock %}

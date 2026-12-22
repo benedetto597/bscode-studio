@@ -1,19 +1,29 @@
-"""Status page (doctor checks, quota, idea queue) and job progress partials."""
+"""Status page (networks, doctor checks, quota, idea queue) and job progress partials."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
+from fastapi.responses import Response
 from sqlalchemy import select
 
 from bscode_studio.db.models import Event, Job
-from bscode_studio.domain.enums import JobStatus
+from bscode_studio.domain.enums import JobStatus, Platform
+from bscode_studio.pipeline.platforms import paused_platforms, set_paused
 from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.tiktok_auth import load_tiktok_token
 from bscode_studio.publish.youtube_auth import AuthMissing
-from bscode_studio.web.common import JOB_LABELS, has_processing, render, svc_of
+from bscode_studio.web.common import (
+    JOB_LABELS,
+    PLATFORM_LABELS,
+    flash,
+    has_processing,
+    render,
+    svc_of,
+)
 
 router = APIRouter()
 
@@ -28,6 +38,15 @@ _ERRORS = {
     "AuthMissing": "Falta autorizar YouTube: ejecuta `bscode-studio auth youtube` en el PC.",
     "FFmpegError": "ffmpeg no pudo procesar el audio o el video.",
 }
+
+
+@dataclass(frozen=True)
+class NetworkRow:
+    key: str
+    label: str
+    mode: str
+    connection: str
+    paused: bool
 
 
 def friendly_error(raw: str | None) -> str:
@@ -107,6 +126,102 @@ def _status_checks_ctx(request: Request) -> dict:
     }
 
 
+def _tokens(svc):
+    try:
+        meta = load_meta_token(svc.settings.secrets_dir)
+    except AuthMissing:
+        meta = None
+    try:
+        tiktok = load_tiktok_token(svc.settings.secrets_dir)
+    except AuthMissing:
+        tiktok = None
+    return meta, tiktok
+
+
+def _network_mode_label(platform: Platform, pub: object) -> str:
+    if getattr(pub, "mode", "") != "api":
+        return "Te deja un paquete para subirlo tú"
+    if platform is Platform.youtube:
+        return "Sube y programa solo"
+    if platform is Platform.tiktok and not getattr(pub, "direct", False):
+        return "Llega a la bandeja de la app"
+    return "Publica solo a la hora elegida"
+
+
+def _network_rows(svc, meta=None, tiktok=None) -> list[NetworkRow]:
+    paused = paused_platforms(svc)
+    rows: list[NetworkRow] = []
+    for p in Platform:
+        pub = svc.publishers.get(p)
+        if pub is None:
+            continue
+        mode = _network_mode_label(p, pub)
+        conn = ""
+        if p in (Platform.instagram, Platform.facebook):
+            if meta is not None and meta.revoked_at is None:
+                conn = (
+                    f"conectada (@{meta.ig_username})"
+                    if p is Platform.instagram and meta.ig_username
+                    else (
+                        f"conectada ({meta.page_name})"
+                        if p is Platform.facebook and meta.page_name
+                        else "conectada"
+                    )
+                )
+            elif meta is not None and meta.revoked_at is not None:
+                conn = "desconectada"
+        elif p is Platform.tiktok:
+            if tiktok is not None and tiktok.revoked_at is None:
+                conn = "conectada"
+            elif tiktok is not None and tiktok.revoked_at is not None:
+                conn = "desconectada"
+        rows.append(
+            NetworkRow(
+                key=p.value,
+                label=PLATFORM_LABELS[p],
+                mode=mode,
+                connection=conn,
+                paused=p in paused,
+            )
+        )
+    return rows
+
+
+@router.post("/networks/{platform}")
+def toggle_network(
+    request: Request,
+    platform: str,
+    paused: str | None = Form(None),
+    refresh: str = Form(""),
+):
+    svc = svc_of(request)
+    try:
+        plat = Platform(platform)
+    except ValueError:
+        raise HTTPException(404) from None
+    if plat not in svc.publishers:
+        raise HTTPException(404)
+    if paused not in ("0", "1"):
+        return flash(request, "Valor inválido.", 422)
+    is_paused = paused == "1"
+    try:
+        set_paused(svc, plat, is_paused)
+    except ValueError:
+        return flash(request, "Deja al menos una red activa.", 409)
+    if refresh == "1":
+        return Response(status_code=200, headers={"HX-Refresh": "true"})
+    meta, tiktok = _tokens(svc)
+    announce = (
+        f"{PLATFORM_LABELS[plat]} en pausa." if is_paused else f"{PLATFORM_LABELS[plat]} activa."
+    )
+    return render(
+        request,
+        "partials/networks.html",
+        networks=_network_rows(svc, meta, tiktok),
+        announce=announce,
+    )
+
+
 @router.get("/status/checks")
 def status_checks(request: Request):
     return render(request, "partials/status_checks.html", **_status_checks_ctx(request))
@@ -119,19 +234,13 @@ def status_page(request: Request):
     svc = svc_of(request)
     checks_ctx = _status_checks_ctx(request)
     usable = usable_ideas(svc)
-    try:
-        meta = load_meta_token(svc.settings.secrets_dir)
-    except AuthMissing:
-        meta = None
-    try:
-        tiktok = load_tiktok_token(svc.settings.secrets_dir)
-    except AuthMissing:
-        tiktok = None
+    meta, tiktok = _tokens(svc)
     tiktok_flash = "TikTok conectado." if request.query_params.get("tiktok") == "ok" else None
     return render(
         request,
         "status.html",
         nav="status",
+        networks=_network_rows(svc, meta, tiktok),
         meta_connected=meta is not None and meta.revoked_at is None,
         meta_revoked=meta is not None and meta.revoked_at is not None,
         meta_page=meta.page_name if meta else None,
@@ -143,7 +252,6 @@ def status_page(request: Request):
         quota_daily=QUOTA_DAILY,
         usable=usable,
         idea_low=usable is not None and usable < IDEA_LOW,
-        adapters=[(p.value, pub.mode) for p, pub in svc.publishers.items()],
         timezone=svc.settings.timezone,
         **checks_ctx,
     )

@@ -12,7 +12,7 @@ import uvicorn
 from conftest import NOW
 from sqlalchemy import select
 
-from bscode_studio.db.models import Draft
+from bscode_studio.db.models import Draft, Publication
 from bscode_studio.doctor import Check
 from bscode_studio.domain.enums import DraftState
 from bscode_studio.jobs.queue import JobQueue
@@ -84,7 +84,7 @@ def browser():
 def test_tabs_keyboard_navigation_and_roving_tabindex(panel, browser):
     base, _, drafts = panel
     page = browser.new_page()
-    page.goto(f"{base}/drafts/{drafts[1]}")
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=publicar")
     page.wait_for_load_state("networkidle")
 
     yt = page.locator("#tab-youtube")
@@ -169,7 +169,7 @@ def test_teleprompter_size_persists_across_reload(panel, browser):
 def test_live_region_announces_nudge_and_text_save(panel, browser):
     base, _, drafts = panel
     page = browser.new_page()
-    page.goto(f"{base}/drafts/{drafts[1]}")
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=revisar")
     page.wait_for_load_state("networkidle")
 
     page.locator("#beats .btn-step").first.click()
@@ -178,6 +178,8 @@ def test_live_region_announces_nudge_and_text_save(panel, browser):
         timeout=4000,
     )
 
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=publicar")
+    page.wait_for_load_state("networkidle")
     page.locator('#pf-youtube button[type="submit"]:has-text("Guardar texto")').click()
     page.wait_for_function(
         "() => document.getElementById('live').textContent.includes('Texto guardado')",
@@ -248,3 +250,181 @@ def test_card_entrance_delay_steps_then_stops_growing(panel, browser):
     )
     # a long list must not keep its last cards invisible for seconds
     assert delays == pytest.approx([0, 0.05, 0.4, 0.4])
+
+
+def test_an_open_fold_survives_polling(make_svc, browser, monkeypatch):
+    """ "Ver N más" must not close under the finger each time the list refreshes."""
+    monkeypatch.setattr(web_app, "run_checks", lambda settings: [])
+    names = ["sql", "python", "git", "docker", "redis", "linux"]
+    svc = make_svc({n: [n] for n in names})
+    svc.settings.drafts_per_batch = len(names)
+    drafts = run_batch(svc, NOW)
+    with svc.session_factory() as s:
+        s.get(Draft, drafts[0]).state = DraftState.processing_voice
+        s.commit()
+    app = web_app.create_app(svc, JobQueue(svc.session_factory, media_dir=svc.settings.media_dir))
+    port = _free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    while not server.started:
+        time.sleep(0.05)
+    try:
+        page = browser.new_page()
+        page.goto(f"http://127.0.0.1:{port}/")
+        page.wait_for_load_state("networkidle")
+        page.locator("#more-voice > summary").click()
+        assert page.locator("#more-voice").get_attribute("open") is not None
+        with page.expect_response(lambda r: "/today/list" in r.url, timeout=9000):
+            pass
+        page.wait_for_timeout(300)
+        assert page.locator("#more-voice").get_attribute("open") is not None
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+def test_the_publish_button_counts_and_schedules(panel, browser):
+    base, svc, drafts = panel
+    page = browser.new_page()
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=publicar")
+    page.wait_for_load_state("networkidle")
+    button = page.locator("#publish-button")
+    assert button.inner_text() == "Programar en 4 redes"
+    page.locator('[name="red_tiktok"]').uncheck()
+    page.locator('[name="red_facebook"]').uncheck()
+    assert button.inner_text() == "Programar en 2 redes"
+    page.locator('[name="red_youtube"]').uncheck()
+    assert button.inner_text() == "Programar en Instagram"
+    page.locator('[name="red_instagram"]').uncheck()
+    assert button.is_disabled() and button.inner_text() == "Elige una red"
+
+    page.locator('[name="red_instagram"]').check()
+    late = page.locator('[name="hora_instagram"]')
+    late.fill("2020-01-01T10:00")
+    button.click()
+    page.locator("#toast .flash").wait_for(state="visible", timeout=4000)
+    assert "Instagram" in page.locator("#toast").inner_text()
+    assert late.input_value() == "2020-01-01T10:00"  # nothing he typed is lost
+
+    late.fill("2030-01-01T10:00")
+    button.click()
+    # the job finishes and the page refreshes by itself
+    page.wait_for_function(
+        "() => !document.querySelector('[name=red_instagram]')"
+        " && document.querySelector('[name=red_youtube]')",
+        timeout=15000,
+    )
+    with svc.session_factory() as s:
+        (pub,) = s.scalars(select(Publication))
+    assert pub.platform == "instagram" and pub.draft_id == drafts[1]
+
+
+def test_edit_text_opens_that_network(panel, browser):
+    base, _, drafts = panel
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=publicar")
+    page.wait_for_load_state("networkidle")
+    page.locator("#net-facebook").get_by_role("link", name="Editar texto").click()
+    page.wait_for_timeout(600)
+    assert page.locator("#tab-facebook").get_attribute("aria-selected") == "true"
+    assert page.locator("#pf-facebook").is_visible()
+    top = page.evaluate("() => document.querySelector('#tab-facebook').getBoundingClientRect().top")
+    assert 0 <= top < 600
+
+
+def test_not_here_updates_the_button(panel, browser):
+    base, _, drafts = panel
+    page = browser.new_page()
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=publicar")
+    page.wait_for_load_state("networkidle")
+    page.locator("#net-tiktok").get_by_role("button", name="No publicar").click()
+    page.wait_for_function(
+        "() => document.getElementById('publish-button').innerText === 'Programar en 3 redes'",
+        timeout=5000,
+    )
+
+
+def _publish_page(page, base, draft_id):
+    page.goto(f"{base}/drafts/{draft_id}?paso=publicar")
+    page.wait_for_load_state("networkidle")
+
+
+def test_an_old_error_leaves_when_the_next_try_works(panel, browser):
+    base, _, drafts = panel
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    _publish_page(page, base, drafts[1])
+    page.locator('[name="hora_instagram"]').fill("2020-01-01T10:00")
+    page.locator("#publish-button").click()
+    page.locator("#toast .flash").wait_for(state="visible", timeout=4000)
+    page.locator('[name="hora_instagram"]').fill("2030-01-01T10:00")
+    page.locator("#publish-button").click()
+    page.wait_for_function("() => !document.querySelector('#toast .flash')", timeout=4000)
+
+
+def test_two_taps_send_one_request_and_progress_is_in_view(panel, browser):
+    """The tap is acknowledged where he is looking, and the second tap does nothing."""
+    base, svc, drafts = panel
+    slow = threading.Event()
+    real = svc.publishers["youtube"].submit
+
+    def submit(ctx):
+        slow.wait(8)
+        return real(ctx)
+
+    svc.publishers["youtube"].submit = submit
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    sent = []
+    page.on("request", lambda r: sent.append(r.url) if r.url.endswith("/publish") else None)
+    _publish_page(page, base, drafts[1])
+    for name in ("instagram", "facebook", "tiktok"):
+        page.locator(f'[name="red_{name}"]').uncheck()
+    page.locator('[name="hora_youtube"]').fill("2030-01-01T10:00")
+    page.locator("#publish-button").dblclick()
+    page.locator("#publish-job *").first.wait_for(state="visible", timeout=4000)
+    page.wait_for_timeout(500)
+    button = page.locator("#publish-button")
+    assert button.is_disabled() and button.inner_text() == "Programando…"
+    box = page.locator("#publish-job").bounding_box()
+    bar = page.locator(".action-bar").bounding_box()
+    assert box["y"] >= 0 and box["y"] + box["height"] <= bar["y"] + 1
+    assert len(sent) == 1
+    slow.set()
+    page.wait_for_function("() => !document.querySelector('[name=red_youtube]')", timeout=15000)
+
+
+def test_leaving_a_network_out_updates_the_state_and_ends_in_publications(panel, browser):
+    base, svc, drafts = panel
+    with svc.session_factory() as s:
+        for name in ("youtube", "instagram", "tiktok"):
+            s.add(Publication(draft_id=drafts[1], platform=name, status="published", adapter="api"))
+        s.commit()
+    page = browser.new_page(viewport={"width": 390, "height": 844})
+    _publish_page(page, base, drafts[1])
+    assert "Falta Facebook" in page.locator("#draft-head").inner_text()
+    page.locator("#net-facebook").get_by_role("button", name="No publicar").click()
+    page.wait_for_function(
+        "() => !document.querySelector('#draft-head').innerText.includes('Falta Facebook')"
+        " && !document.querySelector('.action-bar').innerText.includes('Falta Facebook')",
+        timeout=5000,
+    )
+    link = page.locator(".action-bar").get_by_role("link", name="Ver publicaciones")
+    assert link.is_visible()
+    page.locator('[name="red_facebook"]').check()  # he may change his mind
+    assert page.locator("#publish-button").inner_text() == "Programar en Facebook"
+    assert not link.is_visible()
+
+
+@pytest.mark.parametrize("size", [(390, 844), (1280, 900)])
+def test_action_bar_sits_at_the_bottom_of_short_pages(panel, browser, size):
+    base, svc, drafts = panel
+    with svc.session_factory() as s:
+        s.get(Draft, drafts[1]).content_line = "lyrics"
+        s.commit()
+    page = browser.new_page(viewport={"width": size[0], "height": size[1]})
+    page.goto(f"{base}/drafts/{drafts[1]}?paso=crear")
+    page.wait_for_load_state("networkidle")
+    bar = page.locator(".action-bar").bounding_box()
+    tabbar = page.locator("nav.tabbar, .tabbar").first.bounding_box() if size[0] < 700 else None
+    floor = tabbar["y"] if tabbar else size[1]
+    assert floor - (bar["y"] + bar["height"]) <= 40

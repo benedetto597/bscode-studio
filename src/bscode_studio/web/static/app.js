@@ -96,7 +96,9 @@
     if (!tabs.length) return;
     var active = null;
     tabs.forEach(function (t) { if (t.dataset.tab === name) active = t; });
-    if (!active) active = tabs[0];
+    if (!active) {
+      active = document.querySelector('[role="tab"][data-tab][aria-selected="true"]') || tabs[0];
+    }
     var activeName = active.dataset.tab;
     tabs.forEach(function (t) {
       var on = t.dataset.tab === activeName;
@@ -111,7 +113,21 @@
 
   document.addEventListener("click", function (e) {
     var tab = e.target.closest('[role="tab"][data-tab]');
-    if (tab) selectTab(tab.dataset.tab, true, false);
+    if (tab) {
+      selectTab(tab.dataset.tab, true, false);
+      return;
+    }
+    var opener = e.target.closest("[data-open-tab]");
+    if (!opener) return;
+    var name = opener.dataset.openTab;
+    var targetTab = document.getElementById("tab-" + name);
+    if (!targetTab) return;
+    e.preventDefault();
+    var fold = targetTab.closest("details");
+    if (fold) fold.open = true;
+    selectTab(name, true, false);
+    targetTab.focus({ preventScroll: true });
+    targetTab.scrollIntoView({ block: "start" });
   });
 
   document.addEventListener("keydown", function (e) {
@@ -265,34 +281,194 @@
     else if (detail && detail.value) announce(detail.value);
   });
 
+  var publishInFlight = false;
+
   document.addEventListener("htmx:beforeRequest", function (e) {
     var elt = e.detail && e.detail.elt;
     if (!elt || !elt.getAttribute) return;
     var trigger = (elt.getAttribute("hx-trigger") || "").trim();
-    if (/^every\b/.test(trigger) && document.querySelector("dialog[open]")) {
+    var isPoll = /\bevery\b/.test(trigger);
+    if (isPoll && document.querySelector("dialog[open]")) {
       e.preventDefault();
+      return;
+    }
+    var verb = ((e.detail && e.detail.requestConfig && e.detail.requestConfig.verb) || "").toUpperCase();
+    if (!isPoll && verb && verb !== "GET") {
+      var toast = document.getElementById("toast");
+      if (toast && toast.innerHTML) {
+        clearTimeout(toastTimer);
+        toast.innerHTML = "";
+      }
+    }
+    if (elt.id === "publish-form" || (verb === "POST" && elt.closest && elt.closest("#publish-job"))) {
+      publishInFlight = true;
+      syncPublishForm();
+    }
+  });
+
+  var openDetails = [];
+  var restoreFocusId = null;
+
+  document.addEventListener("htmx:beforeSwap", function (e) {
+    openDetails = [];
+    restoreFocusId = null;
+    if (e.detail && e.detail.shouldSwap === false) return;
+    var target = e.detail && e.detail.target;
+    if (!target || !target.querySelectorAll) return;
+    target.querySelectorAll("details[id][open]").forEach(function (d) {
+      openDetails.push(d.id);
+    });
+    var active = document.activeElement;
+    if (active && active.id && target.contains(active) && !document.querySelector("dialog[open]")) {
+      restoreFocusId = active.id;
+    } else if (e.detail && e.detail.elt && e.detail.elt.id && e.detail.elt.getAttribute("role") === "switch") {
+      restoreFocusId = e.detail.elt.id;
     }
   });
 
   document.addEventListener("htmx:afterSwap", function (e) {
     var target = e.target;
+    if (openDetails.length) {
+      openDetails.forEach(function (id) {
+        var d = document.getElementById(id);
+        if (d && d.tagName === "DETAILS") d.open = true;
+      });
+      openDetails = [];
+    }
+    if (restoreFocusId) {
+      var id = restoreFocusId;
+      restoreFocusId = null;
+      var el = document.getElementById(id);
+      if (el && document.activeElement !== el && !document.querySelector("dialog[open]")) {
+        el.focus();
+      }
+    }
     if (target.id === "toast") {
       clearTimeout(toastTimer);
       toastTimer = setTimeout(function () { target.innerHTML = ""; }, 7000);
       var toastText = target.querySelector("p");
       if (toastText) announce(toastText.textContent.trim());
     }
-    var msg = target.dataset && target.dataset.announce;
-    if (!msg && target.querySelector) {
-      var carrier = target.querySelector("[data-announce]");
-      if (carrier) msg = carrier.dataset.announce;
+    if (target.id === "publish-job" && target.querySelector(".job")) {
+      var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      target.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
     }
-    if (msg) announce(msg);
+    var carrier = (target.dataset && target.dataset.announce)
+      ? target
+      : (target.querySelector ? target.querySelector("[data-announce]") : null);
+    if (carrier && carrier.dataset.announce) {
+      announce(carrier.dataset.announce);
+      carrier.removeAttribute("data-announce");
+    }
     var form = target.querySelector && target.querySelector("form");
     if (form) updateCounters(form);
+    syncPublishForm();
+  });
+
+  document.addEventListener("htmx:afterRequest", function (e) {
+    var elt = e.detail && e.detail.elt;
+    if (elt && (elt.id === "publish-form" || (elt.closest && elt.closest("#publish-job")))) {
+      publishInFlight = false;
+    }
+    syncPublishForm();
+  });
+
+  document.addEventListener("htmx:afterSettle", function () {
+    syncPublishForm();
+  });
+
+  // --- Publish form: network checkboxes, button count/label, TikTok Direct Post ---------
+  function syncTikTokFieldset(fs) {
+    var disclose = fs.querySelector("[data-tt-disclose]");
+    var organic = fs.querySelector("[data-tt-organic]");
+    var branded = fs.querySelector("[data-tt-branded]");
+    var on = disclose && disclose.checked;
+    var box = fs.querySelector("[data-tt-brand]");
+    if (box) box.hidden = !on;
+    var isBranded = !!(on && branded && branded.checked);
+    var missingBrand = !!(on && !(organic && organic.checked) && !isBranded);
+    var need = fs.querySelector("[data-tt-brand-need]");
+    if (need) need.hidden = !missingBrand;
+    var plain = fs.querySelector("[data-tt-consent]");
+    var withBc = fs.querySelector("[data-tt-consent-branded]");
+    if (plain) plain.hidden = isBranded;
+    if (withBc) withBc.hidden = !isBranded;
+    var priv = fs.querySelector('select[name="tt_privacy"]');
+    if (priv) {
+      var self = priv.querySelector('option[value="SELF_ONLY"]');
+      if (self) {
+        self.disabled = isBranded;
+        if (isBranded && priv.value === "SELF_ONLY") priv.value = "";
+      }
+    }
+    return !!fs.dataset.ttLocked || missingBrand;
+  }
+
+  function syncPublishForm() {
+    var form = document.getElementById("publish-form");
+    var btn = document.getElementById("publish-button");
+    var doneLink = document.getElementById("publish-done-link");
+    var publishJob = document.getElementById("publish-job");
+    if (!form) return;
+    var boxes = Array.prototype.slice.call(
+      form.querySelectorAll('input[type="checkbox"][name^="red_"]')
+    );
+    var checked = [];
+    var hasUndecided = false;
+    var ttBlocked = false;
+    boxes.forEach(function (cb) {
+      var row = cb.closest(".net-row");
+      if (row) {
+        if (!row.classList.contains("is-ruled-out")) hasUndecided = true;
+        row.classList.toggle("is-unticked", !cb.checked);
+        var fs = row.querySelector("fieldset[data-tt]");
+        if (fs) {
+          fs.disabled = !cb.checked;
+          if (cb.checked && syncTikTokFieldset(fs)) ttBlocked = true;
+        }
+      }
+      if (cb.checked) checked.push(cb);
+    });
+    if (!btn) return;
+    var jobActive = publishInFlight || !!(
+      publishJob && publishJob.querySelector(".job-queued, .job-running, .job-done, [data-job-active]")
+    );
+    if (jobActive) {
+      if (doneLink) doneLink.hidden = true;
+      btn.hidden = false;
+      btn.textContent = "Programando…";
+      btn.disabled = true;
+      return;
+    }
+    if (!checked.length && !hasUndecided) {
+      btn.hidden = true;
+      btn.disabled = true;
+      if (doneLink) doneLink.hidden = false;
+      return;
+    }
+    if (doneLink) doneLink.hidden = true;
+    btn.hidden = false;
+    if (!checked.length) {
+      btn.textContent = "Elige una red";
+      btn.disabled = true;
+    } else if (checked.length === 1) {
+      btn.textContent = "Programar en " + (checked[0].dataset.netLabel || "1 red");
+      btn.disabled = ttBlocked;
+    } else {
+      btn.textContent = "Programar en " + checked.length + " redes";
+      btn.disabled = ttBlocked;
+    }
+  }
+
+  document.addEventListener("change", function (e) {
+    if (e.target && e.target.closest && e.target.closest("#publish-form")) {
+      syncPublishForm();
+    }
   });
 
   document.addEventListener("htmx:sendError", function () {
+    publishInFlight = false;
+    syncPublishForm();
     var t = document.getElementById("toast");
     var msg = "Sin conexión con el panel. ¿Sigue activo Tailscale?";
     if (t) t.innerHTML = '<div class="flash error" role="alert"><span class="flash-glyph" aria-hidden="true">⚠</span><p>' + msg + '</p></div>';
@@ -301,45 +477,14 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     initConfirmDialog();
-    selectTab((location.hash || "").slice(1), false, false);
-    document.querySelectorAll("[data-teleprompter]").forEach(function (s) { new Teleprompter(s); });
-  });
-})();
-
-// --- TikTok Direct Post form: disclosure options, consent text, branded != private ----------
-(function () {
-  "use strict";
-  function sync(fs) {
-    var disclose = fs.querySelector("[data-tt-disclose]");
-    var organic = fs.querySelector("[data-tt-organic]");
-    var branded = fs.querySelector("[data-tt-branded]");
-    var on = disclose && disclose.checked;
-    var box = fs.querySelector("[data-tt-brand]");
-    if (box) box.hidden = !on;
-    var isBranded = on && branded && branded.checked;
-    var need = fs.querySelector("[data-tt-brand-need]");
-    if (need) need.hidden = !(on && !(organic && organic.checked) && !isBranded);
-    var plain = fs.querySelector("[data-tt-consent]");
-    var withBc = fs.querySelector("[data-tt-consent-branded]");
-    if (plain) plain.hidden = !!isBranded;
-    if (withBc) withBc.hidden = !isBranded;
-    var priv = fs.querySelector('select[name="tt_privacy"]');
-    if (priv) {
-      var self = priv.querySelector('option[value="SELF_ONLY"]');
-      if (self) {
-        self.disabled = !!isBranded;
-        if (isBranded && priv.value === "SELF_ONLY") priv.value = "";
-      }
+    var hash = (location.hash || "").slice(1);
+    var hashTab = hash ? document.getElementById("tab-" + hash) : null;
+    if (hashTab) {
+      var fold = hashTab.closest("details");
+      if (fold) fold.open = true;
+      selectTab(hash, false, false);
     }
-    var form = fs.closest("form");
-    var btn = form && form.querySelector('button[type="submit"]');
-    if (btn && !btn.dataset.ttLocked) btn.disabled = !!(on && !(organic && organic.checked) && !isBranded);
-  }
-  document.addEventListener("change", function (e) {
-    var fs = e.target.closest("[data-tt]");
-    if (fs) sync(fs);
+    document.querySelectorAll("[data-teleprompter]").forEach(function (s) { new Teleprompter(s); });
+    syncPublishForm();
   });
-  function init(root) { (root || document).querySelectorAll("[data-tt]").forEach(sync); }
-  document.addEventListener("DOMContentLoaded", function () { init(); });
-  document.addEventListener("htmx:afterSwap", function (e) { init(e.target); });
 })();

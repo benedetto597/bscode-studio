@@ -57,5 +57,11 @@
     <button type="button" class="btn btn-primary" hx-post="/drafts/{{ draft_id }}/rerender" hx-target="#beats-job">Renderizar con estos cortes</button>
   </div>
   {% endif %}
-  <div id="beats-job"></div>
+  <div id="beats-job">
+    {% if review_jobs is defined %}
+    {% for job_id in review_jobs %}
+    <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
+    {% endfor %}
+    {% endif %}
+  </div>
 </section>

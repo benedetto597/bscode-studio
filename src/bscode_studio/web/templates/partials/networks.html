@@ -1,0 +1,27 @@
+<section id="networks" class="group card"{% if announce %} data-announce="{{ announce }}"{% endif %}>
+  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg></span><span class="sec-text"><span>Redes</span><small class="sec-sub">activas o en pausa para el estudio</small></span></h2>
+  <p class="hint">En pausa: ningún video espera por esa red. Lo ya programado ahí sigue su curso.</p>
+  <ul class="networks-list">
+    {% for n in networks %}
+    <li class="network-row{{ ' is-paused' if n.paused }}">
+      <div class="network-info">
+        <span class="network-name">{{ n.label }}</span>
+        <span class="network-meta">{{ n.mode }}{% if n.connection %} · {{ n.connection }}{% endif %}</span>
+      </div>
+      <button type="button"
+              id="switch-{{ n.key }}"
+              class="switch"
+              role="switch"
+              aria-checked="{{ 'false' if n.paused else 'true' }}"
+              hx-post="/networks/{{ n.key }}"
+              hx-vals='{"paused": "{{ "0" if n.paused else "1" }}"}'
+              hx-target="#networks"
+              hx-swap="outerHTML">
+        <span class="sr-only">{{ n.label }}: </span>
+        <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+        <span class="switch-text">{{ 'En pausa' if n.paused else 'Activa' }}</span>
+      </button>
+    </li>
+    {% endfor %}
+  </ul>
+</section>

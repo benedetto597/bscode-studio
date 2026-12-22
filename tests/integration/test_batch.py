@@ -144,6 +144,18 @@ def _finished_draft(svc, age_days: int, pub_status: PubStatus | None = PubStatus
     return draft_id
 
 
+def test_cleanup_keeps_what_a_late_network_and_the_page_need(make_svc):
+    """A network can be added months later: YouTube still gets its captions, art its options."""
+    svc = make_svc()
+    mdir = svc.media_dir(_finished_draft(svc, 15))
+    kept = {"captions.es.srt", "captions.es.vtt", "captions.en.srt", "captions.en.vtt"}
+    kept.add("terminal_request.json")
+    for name in kept:
+        (mdir / name).write_bytes(b"x")
+    assert cleanup_media(svc, NOW) == 1
+    assert {p.name for p in mdir.iterdir()} == kept | {"final.mp4", "storyboard.json", "thumb.png"}
+
+
 def test_cleanup_keeps_three_files_after_14_days(make_svc):
     svc = make_svc()
     old = _finished_draft(svc, 15)

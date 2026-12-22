@@ -3,7 +3,8 @@
 <ul class="suggestions">
   {% for s in items %}
   <li>
-    <form method="post" action="/lyrics">
+    <form method="post" action="/lyrics" hx-post="/lyrics" hx-swap="none"
+          hx-disabled-elt="find button[type=submit]">
       <input type="hidden" name="artist" value="{{ s.artist }}">
       <input type="hidden" name="title" value="{{ s.title }}">
       <input type="hidden" name="language" value="{{ s.language }}">

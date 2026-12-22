@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Lyrics · BSCode Studio{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div class="draft-top-row">
+    <a class="back" href="/create">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span>Crear</span>
+    </a>
+  </div>
+  <h1>Lyrics</h1>
+  <p class="lede">La letra de una canción como código</p>
+</div>
+
+<div class="lyrics-suggestions" hx-get="/lyrics/suggestions" hx-trigger="load" hx-swap="innerHTML" hx-indicator="#lyrics-skel">
+  <div id="lyrics-skel" class="skeleton-wrap" aria-hidden="true">
+    <div class="skeleton"></div>
+    <div class="skeleton"></div>
+  </div>
+</div>
+
+<section class="card form-card">
+  {% include "partials/lyrics_form.html" %}
+</section>
+{% endblock %}

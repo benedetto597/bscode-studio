@@ -80,6 +80,11 @@ def _pubs(svc, draft_id):
         return list(s.scalars(select(Publication).where(Publication.draft_id == draft_id)))
 
 
+def _publish(client, draft_id, network, when, **extra):
+    data = {f"red_{network}": "1", f"hora_{network}": when, **extra}
+    return client.post(f"/drafts/{draft_id}/publish", data=data)
+
+
 def _jobs(svc):
     with svc.session_factory() as s:
         return list(s.scalars(select(Job)))
@@ -93,7 +98,7 @@ def test_today_groups_drafts_by_state_and_warns_on_low_idea_queue(env):
     r = client.get("/")
     assert r.status_code == 200
     html = r.text
-    group = html.split('id="group-awaiting_voice"', 1)[1].split("</section>", 1)[0]
+    group = html.split('id="group-voice"', 1)[1].split("</section>", 1)[0]
     assert f"/drafts/{draft_id}" in group
     assert "Two pointers: encuentra pares" in group
     assert 'id="idea-low"' in html  # radar has no new idea left: count_usable == 0 < 4
@@ -117,20 +122,23 @@ def test_add_idea_from_panel(env):
 def test_draft_page_teleprompter_confidence_tabs_and_counters(env):
     svc, draft_id, client, _ = env
     _make_ready(svc, draft_id)
-    html = client.get(f"/drafts/{draft_id}").text
+    record, review, publish = (
+        client.get(f"/drafts/{draft_id}?paso={step}").text
+        for step in ("grabar", "revisar", "publicar")
+    )
     sb = _storyboard(svc, draft_id)
     joined = " ".join(b.narration_es for b in sb.beats)
-    assert html.count('id="teleprompter"') == 1
-    tele = html.split('id="teleprompter"', 1)[1].split("</div>", 1)[0]
+    assert record.count('id="teleprompter"') == 1
+    tele = record.split('id="teleprompter"', 1)[1].split("</div>", 1)[0]
     assert str(escape(joined)) in tele
-    assert html.count('class="beat-conf low"') == 2  # 0.5 and 0.79
-    assert html.count('class="beat-conf"') == 3
-    assert html.count('role="tab"') == 4
+    assert review.count('class="beat-conf low"') == 2  # 0.5 and 0.79
+    assert review.count('class="beat-conf"') == 3
+    assert publish.count('role="tab"') == 4
     for platform in Platform:
-        assert f'id="tab-{platform.value}"' in html
-    assert 'data-limit="100"' in html  # YouTube title
-    assert 'data-limit="5000"' in html  # YouTube description
-    assert 'data-limit="2200"' in html  # captions
+        assert f'id="tab-{platform.value}"' in publish
+    assert 'data-limit="100"' in publish  # YouTube title
+    assert 'data-limit="5000"' in publish  # YouTube description
+    assert 'data-limit="2200"' in publish  # captions
 
 
 # --- Voice upload ------------------------------------------------------------------------
@@ -245,10 +253,7 @@ def test_concurrent_approve_posts_create_one_publication(env):
     codes: list[int] = []
 
     def post():
-        r = client.post(
-            f"/drafts/{draft_id}/platforms/youtube/approve",
-            data={"scheduled_at": "2026-11-25T18:00"},
-        )
+        r = _publish(client, draft_id, "youtube", "2026-11-25T18:00")
         codes.append(r.status_code)
 
     threads = [threading.Thread(target=post) for _ in range(2)]
@@ -257,7 +262,7 @@ def test_concurrent_approve_posts_create_one_publication(env):
     for t in threads:
         t.join()
     io_queue.join()
-    assert all(c in (200, 202) for c in codes), codes
+    assert all(c in (202, 409) for c in codes), codes
     assert len(_pubs(svc, draft_id)) == 1
     assert len(svc.publishers[Platform.youtube].submits) == 1
 
@@ -265,9 +270,7 @@ def test_concurrent_approve_posts_create_one_publication(env):
 def test_scheduled_at_local_is_stored_as_utc(env):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": "2026-11-25T18:00"}
-    )
+    r = _publish(client, draft_id, "tiktok", "2026-11-25T18:00")
     assert r.status_code == 202
     io_queue.join()
     (pub,) = _pubs(svc, draft_id)
@@ -279,9 +282,7 @@ def test_scheduled_at_local_is_stored_as_utc(env):
 def test_approve_in_the_past_is_422(env):
     svc, draft_id, client, _ = env
     _make_ready(svc, draft_id)
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": "2026-11-20T18:00"}
-    )
+    r = _publish(client, draft_id, "tiktok", "2026-11-20T18:00")
     assert r.status_code == 422
     assert _pubs(svc, draft_id) == []
 
@@ -289,9 +290,7 @@ def test_approve_in_the_past_is_422(env):
 def test_youtube_approve_with_short_lead_is_422(env):
     svc, draft_id, client, _ = env
     _make_ready(svc, draft_id)
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/youtube/approve", data={"scheduled_at": "2026-11-24T06:05"}
-    )
+    r = _publish(client, draft_id, "youtube", "2026-11-24T06:05")
     assert r.status_code == 422 and "15 minutos" in r.text
     assert _pubs(svc, draft_id) == []
 
@@ -300,9 +299,7 @@ def test_reject_platform_and_reschedule(env):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
     assert client.post(f"/drafts/{draft_id}/platforms/facebook/reject").status_code == 200
-    client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": "2026-11-25T18:00"}
-    )
+    _publish(client, draft_id, "tiktok", "2026-11-25T18:00")
     io_queue.join()
     pubs = {p.platform: p for p in _pubs(svc, draft_id)}
     assert pubs[Platform.facebook].status == PubStatus.rejected
@@ -319,15 +316,13 @@ def test_reject_platform_and_reschedule(env):
 def test_regenerate_after_scheduling_is_409_and_offers_duplicate(env):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
-    client.post(
-        f"/drafts/{draft_id}/platforms/youtube/approve", data={"scheduled_at": "2026-11-25T18:00"}
-    )
+    _publish(client, draft_id, "youtube", "2026-11-25T18:00")
     io_queue.join()
     assert _pubs(svc, draft_id)[0].status == PubStatus.scheduled
     r = client.post(f"/drafts/{draft_id}/regenerate", data={"note": "más corto"})
     assert r.status_code == 409
     assert f'hx-post="/drafts/{draft_id}/duplicate"' in r.text
-    assert _jobs(svc) and all(j.kind == "approve" for j in _jobs(svc))
+    assert _jobs(svc) and all(j.kind == "publish" for j in _jobs(svc))
 
 
 def test_regenerate_enqueues_job(env):
@@ -388,10 +383,7 @@ def test_nudge_moves_boundary_and_offers_rerender(env):
 def test_manual_package_and_mark_published(env):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
-    client.post(
-        f"/drafts/{draft_id}/platforms/instagram/approve",
-        data={"scheduled_at": "2026-11-25T19:00"},
-    )
+    _publish(client, draft_id, "instagram", "2026-11-25T19:00")
     io_queue.join()
     (pub,) = _pubs(svc, draft_id)
     assert pub.status == PubStatus.manual
@@ -473,12 +465,11 @@ def test_failed_youtube_with_upload_hides_reschedule(env):
 def test_late_double_tap_approve_youtube_shows_existing_row(env):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
-    url = f"/drafts/{draft_id}/platforms/youtube/approve"
-    client.post(url, data={"scheduled_at": "2026-11-24T06:30"})  # 30 min ahead of 06:00 local
+    _publish(client, draft_id, "youtube", "2026-11-24T06:30")  # 30 min ahead of 06:00 local
     io_queue.join()
     svc.clock = lambda: CLOCK + timedelta(minutes=20)  # now inside the 15 min lead
-    r = client.post(url, data={"scheduled_at": "2026-11-24T06:30"})
-    assert r.status_code == 200
+    r = _publish(client, draft_id, "youtube", "2026-11-24T06:30")
+    assert r.status_code == 409 and "15 minutos" not in r.text
 
 
 # --- Status / security -------------------------------------------------------------------
@@ -598,14 +589,12 @@ def test_failed_approve_job_offers_retry(env, monkeypatch):
     def boom(*a, **k):
         raise RuntimeError("network down")
 
-    monkeypatch.setattr(drafts_routes.approval, "approve", boom)
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": "2026-11-25T18:00"}
-    )
+    monkeypatch.setattr(drafts_routes.approval, "approve_many", boom)
+    r = _publish(client, draft_id, "tiktok", "2026-11-25T18:00")
     io_queue.join()
     (job,) = _jobs(svc)
     html = client.get(f"/jobs/{job.id}").text
-    assert f'hx-post="/drafts/{draft_id}/platforms/tiktok/approve"' in html
+    assert f'hx-post="/drafts/{draft_id}/publish"' in html
     assert "2026-11-25T18:00" in html
     assert "Algo falló" in html and "network down" in html
     assert r.status_code == 202
@@ -637,9 +626,7 @@ def test_blank_idea_title_is_422(env):
 def test_reschedule_allows_grace_but_rejects_older(env):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
-    client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": "2026-11-25T18:00"}
-    )
+    _publish(client, draft_id, "tiktok", "2026-11-25T18:00")
     io_queue.join()
     (pub,) = _pubs(svc, draft_id)
     # CLOCK is 06:00 local; 05:58 is inside the 300 s grace, 05:50 is not.
@@ -656,10 +643,7 @@ def test_reschedule_allows_grace_but_rejects_older(env):
 def test_package_temp_zip_removed_on_error(env, monkeypatch):
     svc, draft_id, client, io_queue = env
     _make_ready(svc, draft_id)
-    client.post(
-        f"/drafts/{draft_id}/platforms/instagram/approve",
-        data={"scheduled_at": "2026-11-25T19:00"},
-    )
+    _publish(client, draft_id, "instagram", "2026-11-25T19:00")
     io_queue.join()
     (pub,) = _pubs(svc, draft_id)
     from bscode_studio.web.routes import publications as pub_routes
@@ -697,7 +681,7 @@ def test_extra_allowed_hosts_setting(make_svc):
     assert client.get("/", headers={"Host": "panel.example.test"}).status_code != 400
 
 
-def test_past_due_manual_publication_is_flagged_pendiente(env):
+def test_past_due_manual_publication_is_flagged(env):
     svc, draft_id, client, _ = env
     _make_ready(svc, draft_id)
     with svc.session_factory() as s:
@@ -716,7 +700,7 @@ def test_past_due_manual_publication_is_flagged_pendiente(env):
             )
         s.commit()
     page = client.get("/publications").text
-    assert page.count("pendiente") == 1
+    assert page.count("la hora ya pasó") == 1
 
 
 # --- discard / delete (panel) ------------------------------------------------------------
@@ -740,7 +724,7 @@ def test_discard_ready_draft_with_undecided_and_rejected_platforms(env):
     _make_ready(svc, draft_id)
     _add_pub(svc, draft_id, Platform.youtube, PubStatus.rejected)
     _add_pub(svc, draft_id, Platform.tiktok, PubStatus.manual)
-    assert "Descartar borrador" in client.get(f"/drafts/{draft_id}").text
+    assert "Descartar borrador" in client.get(f"/drafts/{draft_id}?paso=revisar").text
     r = client.post(f"/drafts/{draft_id}/reject")
     assert r.status_code == 200 and r.headers["HX-Redirect"] == "/"
     with svc.session_factory() as s:
@@ -764,7 +748,7 @@ def test_discard_refused_once_something_went_live(env):
     svc, draft_id, client, _ = env
     _make_ready(svc, draft_id)
     _add_pub(svc, draft_id, Platform.youtube, PubStatus.scheduled, external_id="yt1")
-    assert "Descartar borrador" not in client.get(f"/drafts/{draft_id}").text
+    assert "Descartar borrador" not in client.get(f"/drafts/{draft_id}?paso=revisar").text
     assert client.post(f"/drafts/{draft_id}/reject").status_code == 409
     with svc.session_factory() as s:
         assert s.get(Draft, draft_id).state == DraftState.ready_for_review
@@ -880,7 +864,7 @@ def direct_env(env):
 
 def test_tiktok_direct_form_shows_creator_privacy_without_default_and_consent(direct_env):
     svc, draft_id, client, _ = direct_env
-    page = client.get(f"/drafts/{draft_id}").text
+    page = client.get(f"/drafts/{draft_id}?paso=publicar").text
     assert "Se publicará en <strong>BSCode</strong>" in page and "@bscodedev" in page
     assert '<option value="" selected disabled>Elige una opción</option>' in page
     assert '<option value="PUBLIC_TO_EVERYONE">Todos</option>' in page
@@ -894,18 +878,23 @@ def test_tiktok_direct_form_shows_creator_privacy_without_default_and_consent(di
 def test_tiktok_direct_approve_requires_privacy(direct_env):
     svc, draft_id, client, _ = direct_env
     when = (CLOCK + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
-    r = client.post(f"/drafts/{draft_id}/platforms/tiktok/approve", data={"scheduled_at": when})
+    r = _publish(client, draft_id, "tiktok", when)
     assert r.status_code == 422
     assert "Elige quién puede ver el video." in r.text
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve",
-        data={"scheduled_at": when, "tt_privacy": "PUBLIC_TO_EVERYONE", "tt_disclose": "on"},
+    r = _publish(
+        client,
+        draft_id,
+        "tiktok",
+        when,
+        **{"tt_privacy": "PUBLIC_TO_EVERYONE", "tt_disclose": "on"},
     )
     assert r.status_code == 422 and "tu marca" in r.text
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve",
-        data={
-            "scheduled_at": when,
+    r = _publish(
+        client,
+        draft_id,
+        "tiktok",
+        when,
+        **{
             "tt_privacy": "SELF_ONLY",
             "tt_disclose": "on",
             "tt_brand_content": "on",
@@ -917,10 +906,12 @@ def test_tiktok_direct_approve_requires_privacy(direct_env):
 def test_tiktok_direct_approve_stores_choices_for_the_publisher(direct_env):
     svc, draft_id, client, io_queue = direct_env
     when = (CLOCK + timedelta(days=1)).strftime("%Y-%m-%dT%H:%M")
-    r = client.post(
-        f"/drafts/{draft_id}/platforms/tiktok/approve",
-        data={
-            "scheduled_at": when,
+    r = _publish(
+        client,
+        draft_id,
+        "tiktok",
+        when,
+        **{
             "tt_privacy": "SELF_ONLY",
             "tt_comment": "on",  # forced off: the account disables comments
             "tt_stitch": "on",
@@ -1051,41 +1042,14 @@ def test_status_polls_only_while_processing_and_uses_text_chips(env, monkeypatch
     assert 'hx-trigger="every 5s"' in busy_html
 
 
-def test_stepper_marks_current_state_for_each_stage(env):
-    import re
-
+def test_draft_page_polls_only_while_processing(env):
     svc, draft_id, client, _ = env
-
-    def current_step() -> str:
-        html = client.get(f"/drafts/{draft_id}").text
-        m = re.search(
-            r'<li[^>]*aria-current="step"[^>]*>.*?<span class="step-label">([^<]+)</span>',
-            html,
-            re.DOTALL,
-        )
-        assert m, "missing aria-current=step"
-        return m.group(1).strip()
-
-    assert current_step() == "Grabar"
-    assert 'hx-trigger="every 5s"' not in client.get(f"/drafts/{draft_id}").text
-
+    url, polling = f"/drafts/{draft_id}", 'hx-trigger="every 5s"'
+    assert polling not in client.get(url).text
     _set_state(svc, draft_id, DraftState.processing_voice)
-    assert current_step() == "Procesando"
-    assert 'hx-trigger="every 5s"' in client.get(f"/drafts/{draft_id}").text
-
+    assert polling in client.get(url).text
     _make_ready(svc, draft_id)
-    assert current_step() == "Revisar"
-    assert 'hx-trigger="every 5s"' not in client.get(f"/drafts/{draft_id}").text
-
-    _set_state(svc, draft_id, DraftState.approved)
-    _add_pub(svc, draft_id, Platform.youtube, PubStatus.scheduled)
-    assert current_step() == "Aprobar"
-
-    with svc.session_factory() as s:
-        for p in s.scalars(select(Publication).where(Publication.draft_id == draft_id)):
-            p.status = PubStatus.published
-        s.commit()
-    assert current_step() == "Publicado"
+    assert polling not in client.get(url).text
 
 
 def test_beat_timeline_segments_sum_to_100_and_mark_low_confidence(env):
@@ -1325,8 +1289,8 @@ def test_today_groups_have_icon_heading(make_svc):
 
     html = client.get("/").text
     for key, tone in (
-        ("ready_for_review", "tone-blue"),
-        ("awaiting_voice", "tone-orange"),
+        ("review", "tone-blue"),
+        ("voice", "tone-orange"),
         ("failed", "tone-red"),
     ):
         section = html.split(f'id="group-{key}"', 1)[1].split("</section>", 1)[0]
@@ -1370,7 +1334,10 @@ def test_publications_and_status_headings_have_icons(env, monkeypatch):
         lambda settings: [Check("ffmpeg", True, "ok")],
     )
 
-    for path, min_headings in (("/publications", 3), ("/status", 6), (f"/drafts/{draft_id}", 4)):
+    draft = f"/drafts/{draft_id}?paso="
+    pages = {"/publications": 1, "/status": 6}
+    pages |= {f"{draft}grabar": 2, f"{draft}revisar": 2, f"{draft}publicar": 2}
+    for path, min_headings in pages.items():
         html = client.get(path).text
         main = html.split("<main", 1)[1].split("</main>", 1)[0]
         headings = re.findall(r"<h2\b[^>]*>.*?</h2>", main, re.DOTALL)
@@ -1402,9 +1369,9 @@ def test_card_accent_by_state():
     from pathlib import Path
 
     css = (Path(web_app.__file__).parent / "static" / "app.css").read_text(encoding="utf-8")
-    for state in ("ready_for_review", "awaiting_voice", "failed"):
+    for bucket in ("review", "voice", "failed"):
         assert re.search(
-            rf"\.draft-card:has\(\.chip\.state-{state}\)[^{{]*\{{[^}}]*border-color:",
+            rf"\.draft-card\.b-{bucket}\b[^{{]*\{{[^}}]*border-color:",
             css,
             re.DOTALL,
-        ), f"missing .draft-card state accent rule for {state}"
+        ), f"missing .draft-card accent rule for {bucket}"

@@ -28,6 +28,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
           <span>Hoy</span>
         </a>
+        <a href="/create" class="{{ 'on' if nav == 'create' }}" {{ 'aria-current="page"'|safe if nav == 'create' }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Crear</span>
+        </a>
         <a href="/publications" class="{{ 'on' if nav == 'publications' }}" {{ 'aria-current="page"'|safe if nav == 'publications' }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg>
           <span>Publicaciones</span>

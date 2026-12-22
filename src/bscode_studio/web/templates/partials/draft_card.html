@@ -1,0 +1,48 @@
+<li class="draft-card b-{{ c.bucket }}{% if not request.headers.get('hx-request') %} stagger{% endif %}" style="--i: {{ card_idx }}">
+  <a id="open-{{ c.id }}" class="draft-row" href="{{ c.href or ('/drafts/' ~ c.id) }}">
+    {% if c.thumb %}
+    <img class="thumb" src="/drafts/{{ c.id }}/media/thumb.png" alt="" loading="lazy">
+    {% else %}
+    <span class="thumb thumb-empty" aria-hidden="true">
+      <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>
+    </span>
+    {% endif %}
+    <span class="draft-text">
+      <span class="draft-title">{{ c.title }}</span>
+      <span class="draft-meta-row">
+        <span class="kind-tag">{{ c.kind }}</span>
+        <span class="chip chip-{{ c.status_tone }}">
+          <span class="chip-glyph" aria-hidden="true">{{ c.status_glyph }}</span>
+          <span>{{ c.status_label }}</span>
+        </span>
+        {% if c.duration and not c.networks %}<span class="meta">{{ c.duration }}</span>{% endif %}
+      </span>
+      {% if c.networks %}
+      <span class="draft-nets">
+        {% for n in c.networks %}
+        <span class="net-pill net-{{ n.tone }}"><span class="net-pill-vis" aria-hidden="true">{{ n.short }}<span class="net-glyph">{{ n.glyph }}</span></span><span class="sr-only">{{ n.sentence }}</span></span>
+        {% endfor %}
+        {% if c.duration %}<span class="meta">{{ c.duration }}</span>{% endif %}
+      </span>
+      {% endif %}
+      {% if c.note %}<span class="note"><span aria-hidden="true">⚠</span> {{ c.note }}</span>{% endif %}
+      <span class="next">{{ c.action }} <span aria-hidden="true">→</span></span>
+    </span>
+  </a>
+  {% if c.can_discard or c.can_delete %}
+  <div class="quick-actions">
+    {% if c.can_discard %}
+    <button id="discard-{{ c.id }}" type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
+            aria-label="Descartar «{{ c.title }}»"
+            data-confirm="¿Descartar «{{ c.title }}»? Sale de Hoy.">Descartar</button>
+    {% endif %}
+    {% if c.can_delete %}
+    <button id="delete-{{ c.id }}" type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
+            aria-label="Eliminar «{{ c.title }}»"
+            hx-vals='{"confirm": "eliminar"}'
+            data-confirm="¿Eliminar «{{ c.title }}» definitivamente? Se borra todo, también el video. No se puede deshacer."
+            data-confirm-danger>Eliminar</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</li>

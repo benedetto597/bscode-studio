@@ -1,21 +1,62 @@
-<section id="voice" class="voice card">
-  <h2 class="sec-head"><span class="sec-ico tone-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span class="sec-text"><span>Bucle y sonido</span><small class="sec-sub">momento de la referencia y audio</small></span></h2>
-  {% for job_id in jobs %}
-  <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
-  {% endfor %}
-  {% if sb %}
+{% if step == 'publicar' %}
+{% if sb %}
+<section id="terminal-sound-card" class="voice card">
+  <h2 class="sec-head"><span class="sec-ico tone-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span class="sec-text"><span>Sonido</span><small class="sec-sub">cómo sale el audio en cada app</small></span></h2>
   {% if sb.audio_rights == 'original' %}
   <p>El video ya lleva sonido. Si es una canción comercial, la app puede silenciarlo; añadirla desde su biblioteca lo evita.</p>
   {% else %}
   <p>{% if terminal_opts and terminal_opts.sound == 'reference' %}La referencia no trae audio, así que el video va sin sonido.{% else %}El video va sin sonido.{% endif %} Añádelo desde cada app:</p>
   <ul class="hint">
+    {% if not tiktok_paused %}
     <li>TikTok: abre la notificación de la bandeja y toca «Añadir sonido».</li>
+    {% endif %}
     <li>Instagram y Facebook: queda un paquete para subirlo a mano y añadir la canción en la app.</li>
-    <li>YouTube: se sube sin sonido si lo apruebas aquí.</li>
+    <li>YouTube: se sube sin sonido si lo programas aquí.</li>
   </ul>
   {% endif %}
-  {% elif draft.state.value != 'failed' %}
+</section>
+{% endif %}
+{% elif step == 'revisar' %}
+{% if can_redo_terminal or review_jobs %}
+<section id="voice" class="voice card">
+  <h2 class="sec-head"><span class="sec-ico tone-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span class="sec-text"><span>Bucle y sonido</span><small class="sec-sub">momento de la referencia y audio</small></span></h2>
+  {% for job_id in review_jobs %}
+  <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
+  {% endfor %}
+  {% if sb %}
+  {% if sb.audio_rights == 'original' %}
+  <p class="hint">El video ya lleva sonido.</p>
+  {% else %}
+  <p class="hint">{% if terminal_opts and terminal_opts.sound == 'reference' %}La referencia no trae audio, así que el video va sin sonido.{% else %}El video va sin sonido; lo añades desde cada app al publicar.{% endif %}</p>
+  {% endif %}
+  {% endif %}
+  {% if can_redo_terminal %}
+  <details class="script">
+    <summary>Cambiar momento o sonido</summary>
+    <form class="stack" hx-post="/drafts/{{ draft.id }}/terminal" hx-encoding="multipart/form-data"
+          hx-target="#terminal-result" hx-disabled-elt="find button[type=submit]">
+      <label>Momento del video <small>m:ss, vacío = el mejor bucle del inicio</small>
+        <input name="start" maxlength="8" placeholder="0:07" autocomplete="off" value="{{ terminal_opts.start }}">
+      </label>
+      {% with opts = terminal_opts %}{% include "partials/terminal_sound.html" %}{% endwith %}
+      <p class="hint">Los textos de las plataformas se conservan.</p>
+      <button class="btn" type="submit">Rehacer video</button>
+    </form>
+    <div id="terminal-result"></div>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+{% else %}
+<section id="voice" class="voice card">
+  <h2 class="sec-head"><span class="sec-ico tone-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span class="sec-text"><span>Arte en terminal</span><small class="sec-sub">referencia, bucle y sonido</small></span></h2>
+  {% for job_id in create_jobs %}
+  <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
+  {% endfor %}
+  {% if not sb and draft.state.value != 'failed' %}
   <p class="muted">Leyendo la referencia, dibujando los caracteres y renderizando…</p>
+  {% elif terminal_opts and terminal_opts.subject %}
+  <p>Referencia: <strong>{{ terminal_opts.subject }}</strong></p>
   {% endif %}
 
   {% if can_redo_terminal %}
@@ -34,3 +75,4 @@
   </details>
   {% endif %}
 </section>
+{% endif %}

@@ -1,72 +1,75 @@
 <div id="today-list"
-     {% if poll %}hx-get="/today/list" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
-{% set card_idx = namespace(n=0) %}
-{% for key, label, cards in groups if cards %}
-{%- if key == 'ready_for_review' -%}
-  {%- set sec_tone, sec_sub = 'tone-blue', 'listos para tu visto bueno' -%}
-{%- elif key == 'awaiting_voice' -%}
-  {%- set sec_tone, sec_sub = 'tone-orange', 'esperan tu voz' -%}
-{%- elif key == 'failed' -%}
-  {%- set sec_tone, sec_sub = 'tone-red', 'necesitan otro intento' -%}
-{%- elif key == 'processing' -%}
-  {%- set sec_tone, sec_sub = 'tone-blue', 'trabajando en segundo plano' -%}
-{%- elif key == 'scheduled' -%}
-  {%- set sec_tone, sec_sub = 'tone-blue', 'en camino a tus redes' -%}
-{%- else -%}
-  {%- set sec_tone, sec_sub = 'tone-blue', 'en seguimiento' -%}
-{%- endif -%}
-<section id="group-{{ key }}" class="group{% if cards|length > 1 %} group-multi{% endif %}">
-  <h2 class="sec-head"><span class="sec-ico {{ sec_tone }}" aria-hidden="true"><svg viewBox="0 0 24 24">{% if key == 'ready_for_review' %}<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>{% elif key == 'awaiting_voice' %}<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>{% elif key == 'failed' %}<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>{% elif key == 'processing' %}<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>{% elif key == 'scheduled' %}<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>{% else %}<polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/>{% endif %}</svg></span><span class="sec-text"><span>{{ label }}</span><small class="sec-sub">{{ sec_sub }}</small></span> <span class="count">{{ cards|length }}</span></h2>
-  <ul class="drafts">
-    {% for c in cards %}
-    <li class="draft-card{% if not request.headers.get('hx-request') %} stagger{% endif %}" style="--i: {{ card_idx.n }}">
-      {% set card_idx.n = card_idx.n + 1 %}
-      <a id="open-{{ c.id }}" class="draft-row" href="/drafts/{{ c.id }}">
-        {% if c.thumb %}
-        <img class="thumb" src="/drafts/{{ c.id }}/media/thumb.png" alt="" loading="lazy">
-        {% else %}
-        <span class="thumb thumb-empty" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M10 9l5 3-5 3z"/></svg>
-        </span>
-        {% endif %}
-        <span class="draft-text">
-          <span class="draft-title">{{ c.title }}</span>
-          <span class="draft-meta-row">
-            <span class="chip state-{{ c.state }}">
-              <span class="chip-glyph" aria-hidden="true">{{ c.state_glyph }}</span>
-              <span>{{ c.state_label }}</span>
-            </span>
-            {% if c.duration %}<span class="meta">{{ c.duration }}</span>{% endif %}
-          </span>
-          {% if c.note %}<span class="note"><span aria-hidden="true">⚠</span> {{ c.note }}</span>{% endif %}
-          <span class="next">{{ c.action }} <span aria-hidden="true">→</span></span>
-        </span>
-      </a>
-      {% if c.can_discard or c.can_delete %}
-      <div class="quick-actions">
-        {% if c.can_discard %}
-        <button id="discard-{{ c.id }}" type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
-                aria-label="Descartar «{{ c.title }}»"
-                data-confirm="¿Descartar «{{ c.title }}»? Sale de Hoy.">Descartar</button>
-        {% endif %}
-        {% if c.can_delete %}
-        <button id="delete-{{ c.id }}" type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
-                aria-label="Eliminar «{{ c.title }}»"
-                hx-vals='{"confirm": "eliminar"}'
-                data-confirm="¿Eliminar «{{ c.title }}» definitivamente? Se borra todo, también el video. No se puede deshacer."
-                data-confirm-danger>Eliminar</button>
-        {% endif %}
-      </div>
+     {% if poll %}hx-get="/today/list{% if tipo %}?tipo={{ tipo }}{% endif %}" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
+{% set idx = namespace(n=0) %}
+{% for g in groups %}
+<section id="group-{{ g.key }}" class="group{% if g.total > 1 or g.subgroups|length > 1 %} group-multi{% endif %}">
+  <h2 class="sec-head"><span class="sec-ico {{ g.tone }}" aria-hidden="true"><svg viewBox="0 0 24 24">{% if g.key == 'review' %}<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>{% elif g.key == 'manual' %}<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/>{% elif g.key == 'missing' %}<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>{% elif g.key == 'voice' %}<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>{% elif g.key == 'processing' %}<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>{% elif g.key == 'scheduled' %}<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" x2="16" y1="2" y2="6"/><line x1="8" x2="8" y1="2" y2="6"/><line x1="3" x2="21" y1="10" y2="10"/>{% else %}<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>{% endif %}</svg></span><span class="sec-text"><span>{{ g.label }}</span><small class="sec-sub">{{ g.sub }}</small></span> <span class="count">{{ g.total }}</span></h2>
+
+  {% if g.subgroups %}
+    {% for sg in g.subgroups %}
+    <div class="subgroup">
+      <h3 class="sub-head"><span>{{ sg.label }}</span> <span class="count">{{ sg.total }}</span></h3>
+      <ul class="drafts">
+        {% for c in sg.shown %}
+        {% with card_idx = idx.n %}{% include "partials/draft_card.html" %}{% endwith %}
+        {% set idx.n = idx.n + 1 %}
+        {% endfor %}
+      </ul>
+      {% if sg.rest %}
+      <details class="more" id="more-missing-{{ sg.slug }}">
+        <summary>Ver {{ sg.rest|length }} más</summary>
+        <ul class="drafts">
+          {% for c in sg.rest %}
+          {% with card_idx = idx.n %}{% include "partials/draft_card.html" %}{% endwith %}
+          {% set idx.n = idx.n + 1 %}
+          {% endfor %}
+        </ul>
+      </details>
       {% endif %}
-    </li>
+    </div>
     {% endfor %}
-  </ul>
+  {% else %}
+    <ul class="drafts">
+      {% for c in g.shown %}
+      {% with card_idx = idx.n %}{% include "partials/draft_card.html" %}{% endwith %}
+      {% set idx.n = idx.n + 1 %}
+      {% endfor %}
+    </ul>
+    {% if g.rest %}
+    <details class="more" id="more-{{ g.key }}">
+      <summary>Ver {{ g.rest|length }} más</summary>
+      <ul class="drafts">
+        {% for c in g.rest %}
+        {% with card_idx = idx.n %}{% include "partials/draft_card.html" %}{% endwith %}
+        {% set idx.n = idx.n + 1 %}
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  {% endif %}
 </section>
 {% endfor %}
 
 {% if not total %}
 <section class="card empty">
-  <p>El lote nocturno crea los borradores. Si quieres un tema concreto, déjalo en la cola:</p>
+  {% if tipo %}
+  <p>No hay borradores de este tipo ahora mismo.</p>
+  <p><a class="btn" href="/">Ver todos</a></p>
+  {% else %}
+  <p>No hay borradores en marcha. El lote nocturno crea los Shorts, o puedes crear uno ahora.</p>
+  <p><a class="btn btn-primary" href="/create">Crear</a></p>
+  {% endif %}
 </section>
+{% endif %}
+
+{% if paused_lines %}
+<div class="paused-list">
+  {% for key, label, count in paused_lines %}
+  <a id="paused-{{ key }}" class="paused-line" href="/publications?falta={{ key }}">
+    <span>{{ label }} en pausa · {{ count }} video{{ 's' if count != 1 }} sin {{ label }}</span>
+    <span aria-hidden="true">→</span>
+  </a>
+  {% endfor %}
+</div>
 {% endif %}
 </div>

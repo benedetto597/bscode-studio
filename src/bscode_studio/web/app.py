@@ -27,6 +27,7 @@ from bscode_studio.web.common import WEB_DIR
 from bscode_studio.web.routes import (
     auth_meta,
     auth_tiktok,
+    create,
     drafts,
     publications,
     status,
@@ -122,6 +123,6 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
 
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
-    for module in (today, drafts, terminal, publications, status, auth_meta, auth_tiktok):
+    for module in (today, create, drafts, terminal, publications, status, auth_meta, auth_tiktok):
         app.include_router(module.router)
     return app

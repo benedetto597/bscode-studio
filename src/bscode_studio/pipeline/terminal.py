@@ -24,6 +24,7 @@ from bscode_studio.pipeline.lyrics import _back_to_review, _validate_texts
 from bscode_studio.pipeline.services import (
     FINAL,
     STORYBOARD,
+    TERMINAL_REQUEST,
     THUMB,
     Services,
     claim_draft,
@@ -41,7 +42,7 @@ from bscode_studio.terminal_art.spec import TerminalArtError
 log = logging.getLogger(__name__)
 
 LINE = "terminal"
-REQUEST = "terminal_request.json"
+REQUEST = TERMINAL_REQUEST
 BRIEF = "terminal_brief.json"
 ART_DIR = "art"
 VISUAL_DIR, SOUND_DIR = "reference/visual", "reference/sound"

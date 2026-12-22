@@ -90,8 +90,9 @@ def browser():
 def _pages(base: str, drafts: list[str]) -> list[str]:
     return [
         f"{base}/",
+        *(f"{base}/create{path}" for path in ("", "/art", "/lyrics", "/idea")),
         f"{base}/drafts/{drafts[0]}",  # awaiting voice
-        f"{base}/drafts/{drafts[1]}",  # ready for review
+        *(f"{base}/drafts/{drafts[1]}?paso={s}" for s in ("grabar", "revisar", "publicar")),
         f"{base}/publications",
         f"{base}/status",
     ]
@@ -123,9 +124,10 @@ def test_axe_no_serious_or_critical(panel, browser):
 def test_axe_desktop_width(panel, browser):
     base, drafts = panel
     page = browser.new_page(viewport={"width": 1280, "height": 800})
-    page.goto(f"{base}/drafts/{drafts[1]}")
-    page.wait_for_load_state("networkidle")
-    assert _axe(page) == []
+    for path in ("/", "/create", "/publications", "/status", f"/drafts/{drafts[1]}?paso=publicar"):
+        page.goto(base + path)
+        page.wait_for_load_state("networkidle")
+        assert _axe(page) == [], path
 
 
 def test_every_page_has_landmarks_and_one_h1(panel, browser):

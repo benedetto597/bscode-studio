@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Arte en terminal · BSCode Studio{% endblock %}
+{% block head %}<script src="/static/terminal.js" defer></script>{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div class="draft-top-row">
+    <a class="back" href="/create">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span>Crear</span>
+    </a>
+  </div>
+  <h1>Arte en terminal</h1>
+  <p class="lede">De una imagen, GIF o video a un bucle dibujado con Python</p>
+</div>
+
+<section class="card form-card">
+  {% include "partials/terminal_form.html" %}
+</section>
+{% endblock %}

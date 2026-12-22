@@ -1,28 +1,54 @@
 <div id="draft-head" class="draft-head"
-     {% if poll %}hx-get="/drafts/{{ draft.id }}/header" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% endif %}>
+     {% if poll %}hx-get="/drafts/{{ draft.id }}/header?paso={{ step }}" hx-trigger="every 5s" hx-swap="outerHTML transition:false"{% else %}hx-get="/drafts/{{ draft.id }}/header?paso={{ step }}" hx-trigger="draft-changed from:body" hx-swap="outerHTML transition:false"{% endif %}>
+  {% if poll %}
+  <span hidden aria-hidden="true"
+        hx-get="/drafts/{{ draft.id }}/header?paso={{ step }}"
+        hx-trigger="draft-changed from:body"
+        hx-target="#draft-head"
+        hx-swap="outerHTML transition:false"></span>
+  {% endif %}
   <div class="draft-top-row">
     <a id="back-{{ draft.id }}" class="back" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Hoy</a>
-    <p class="pill"><span class="pill-badge" aria-hidden="true">{{ '%02d'|format(step_index + 1) }}</span><span>{{ steps[step_index] }}</span></p>
+    <p class="pill"><span class="pill-badge" aria-hidden="true">{{ '%02d'|format(step_num) }}</span><span>{{ step_label }}</span></p>
   </div>
   <h1>{{ title }}</h1>
   <div class="draft-head-row">
-    <span class="chip state-{{ state.value }}">
+    <span class="chip {{ state_chip_class }}">
       <span class="chip-glyph" aria-hidden="true">{{ state_glyph }}</span>
       <span>{{ state_label }}</span>
     </span>
   </div>
   {% if draft.error %}
-  <p class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> {{ draft.error }}</p>
+  <div class="notice warn draft-error">
+    <p class="notice-head"><span class="notice-glyph" aria-hidden="true">⚠</span><span>{{ draft_error_friendly }}</span></p>
+    <details class="job-details">
+      <summary>Detalles</summary>
+      <pre>{{ draft.error }}</pre>
+    </details>
+  </div>
   {% endif %}
-  <nav class="stepper-wrap" aria-label="Progreso del borrador">
+  <nav class="stepper-wrap" aria-label="Pasos del borrador">
     <ol class="stepper">
-      {% for step_label in steps %}
-      <li class="step {{ 'is-done' if loop.index0 < step_index else ('is-current' if loop.index0 == step_index else 'is-todo') }}"
-          {% if loop.index0 == step_index %}aria-current="step"{% endif %}>
-        <span class="step-num" aria-hidden="true">{{ '✓' if loop.index0 < step_index else loop.index }}</span>
-        <span class="step-label">{{ step_label }}</span>
+      {% for s in steps %}
+      <li class="step">
+        {% if s.available %}
+        <a class="step-link{{ ' is-current' if s.current else (' is-done' if s.done else ' is-open') }}"
+           href="/drafts/{{ draft.id }}?paso={{ s.key }}"
+           {% if s.current %}aria-current="step"{% endif %}>
+          <span class="step-num" aria-hidden="true">{{ '✓' if (s.done and not s.current) else loop.index }}</span>
+          <span class="step-label">{{ s.label }}</span>
+        </a>
+        {% else %}
+        <span class="step-link is-closed" aria-disabled="true">
+          <span class="step-num" aria-hidden="true">{{ loop.index }}</span>
+          <span class="step-label">{{ s.label }}</span>
+        </span>
+        {% endif %}
       </li>
       {% endfor %}
     </ol>
   </nav>
 </div>
+{% if oob_action_label is defined and oob_action_label %}
+<span id="action-bar-label" class="action-bar-label" hx-swap-oob="outerHTML">{{ state_label }}</span>
+{% endif %}

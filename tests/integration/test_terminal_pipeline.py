@@ -250,8 +250,8 @@ def wait_idle(svc, draft_id):
 
 def test_panel_uploads_creates_and_changes_the_sound(panel, media):
     svc, _, client = panel
-    home = client.get("/").text
-    assert "Nuevo arte en terminal" in home and "Sin sonido, lo añado al publicar" in home
+    form = client.get("/create/art").text
+    assert "Arte en terminal" in form and "Sin sonido, lo añado al publicar" in form
     files = {"file": ("Ref.MP4", (media / "clip.mp4").read_bytes(), "video/mp4")}
     res = client.post("/terminal", data={"subject": "Olas", "sound": "none"}, files=files)
     assert res.status_code == 200, res.text
@@ -267,7 +267,7 @@ def test_panel_uploads_creates_and_changes_the_sound(panel, media):
     res = client.post(f"/drafts/{draft_id}/terminal", data={"sound": "file"}, files=files)
     assert res.status_code == 202
     assert wait_idle(svc, draft_id) == ["done", "done"]
-    assert "ya lleva sonido" in client.get(url).text
+    assert "ya lleva sonido" in client.get(f"{url}?paso=publicar").text
     assert state_of(svc, draft_id)[1] == "original"
 
 

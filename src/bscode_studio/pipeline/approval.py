@@ -14,6 +14,7 @@ import json
 import logging
 import threading
 from collections import Counter
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -32,6 +33,7 @@ from bscode_studio.domain.states import (
 from bscode_studio.examples.repo import write_example
 from bscode_studio.metadata.build import build_caption, build_youtube
 from bscode_studio.pipeline.batch import ERR_LIMIT, set_idea_status, short_error
+from bscode_studio.pipeline.platforms import active_platforms, paused_platforms
 from bscode_studio.pipeline.services import (
     CAPTIONS,
     FINAL,
@@ -125,6 +127,16 @@ def _read_tiktok_post(mdir: Path) -> dict | None:
     return raw if isinstance(raw, dict) else None
 
 
+APPROVABLE_STATES = frozenset({DraftState.ready_for_review, DraftState.approved})
+_APPROVABLE_STATES = APPROVABLE_STATES
+_PLATFORM_NAMES: dict[Platform, str] = {
+    Platform.youtube: "YouTube",
+    Platform.instagram: "Instagram",
+    Platform.facebook: "Facebook",
+    Platform.tiktok: "TikTok",
+}
+
+
 def approve(
     svc: Services,
     draft_id: str,
@@ -147,9 +159,13 @@ def approve(
         existing = _publication(session, draft_id, platform)
         if existing is not None and PubStatus(existing.status) is not PubStatus.rejected:
             return existing
+        if platform in paused_platforms(svc):
+            raise InvalidTransition(
+                f"{_PLATFORM_NAMES[platform]} está en pausa: actívala para publicar ahí"
+            )
         if platform is Platform.youtube and youtube_too_close(scheduled_at, svc.clock()):
             raise InvalidTransition(TOO_CLOSE_ES)
-        if DraftState(draft.state) is not DraftState.ready_for_review:
+        if DraftState(draft.state) not in _APPROVABLE_STATES:
             raise InvalidTransition(
                 f"draft is {DraftState(draft.state).value}, not ready_for_review"
             )
@@ -212,6 +228,30 @@ def approve(
         return result
 
 
+def approve_many(
+    svc: Services,
+    draft_id: str,
+    items: Sequence[tuple[Platform, datetime]],
+    tiktok: dict | None = None,
+) -> None:
+    """Approve several platforms in order; a failure in one does not stop the rest."""
+    first_error: Exception | None = None
+    for platform, scheduled_at in items:
+        try:
+            approve(
+                svc,
+                draft_id,
+                platform,
+                scheduled_at,
+                tiktok=tiktok if platform == Platform.tiktok else None,
+            )
+        except Exception as exc:
+            if first_error is None:
+                first_error = exc
+    if first_error is not None:
+        raise first_error
+
+
 def reject_platform(svc: Services, draft_id: str, platform: Platform) -> None:
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
@@ -219,7 +259,7 @@ def reject_platform(svc: Services, draft_id: str, platform: Platform) -> None:
             raise KeyError(draft_id)
         pub = _publication(session, draft_id, platform)
         if pub is None:
-            if DraftState(draft.state) is not DraftState.ready_for_review:
+            if DraftState(draft.state) not in _APPROVABLE_STATES:
                 raise InvalidTransition(f"draft is {DraftState(draft.state).value}")
             session.add(
                 Publication(draft_id=draft_id, platform=platform, status=PubStatus.rejected)
@@ -317,8 +357,8 @@ def mark_manual_published(svc: Services, publication_id: str, url: str | None) -
 # --- draft resolution --------------------------------------------------------
 
 
-def resolve_draft(svc: Services, draft_id: str) -> None:
-    """approved when every enabled platform is decided (>= 1 approved); rejected if all are."""
+def resolve_draft(svc: Services, draft_id: str, *, allow_reject: bool = True) -> None:
+    """approved when every active/decided platform is decided (>= 1 approved); rejected if all."""
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         if draft is None or DraftState(draft.state) is not DraftState.ready_for_review:
@@ -327,8 +367,9 @@ def resolve_draft(svc: Services, draft_id: str) -> None:
             Platform(p.platform): PubStatus(p.status)
             for p in session.scalars(select(Publication).where(Publication.draft_id == draft_id))
         }
-        outcome = resolve_draft_after_platform_decision(pubs, svc.enabled_platforms)
-        if outcome is None:
+        required = set(active_platforms(svc)) | set(pubs)
+        outcome = resolve_draft_after_platform_decision(pubs, required)
+        if outcome is None or (outcome is DraftState.rejected and not allow_reject):
             return
         if not claim_draft(session, draft_id, [DraftState.ready_for_review], outcome):
             return

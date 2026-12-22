@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Idea para un Short · BSCode Studio{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div class="draft-top-row">
+    <a class="back" href="/create">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span>Crear</span>
+    </a>
+  </div>
+  <h1>Idea para un Short</h1>
+  <p class="lede">El lote de la noche escribe el guion</p>
+</div>
+
+{% if saved %}
+<p class="flash ok" role="status"><span class="flash-glyph" aria-hidden="true">✓</span> Idea guardada para el próximo lote.</p>
+{% endif %}
+
+<section class="card form-card">
+  {% include "partials/idea_form.html" %}
+</section>
+{% endblock %}

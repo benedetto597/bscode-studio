@@ -6,6 +6,7 @@ import json
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from functools import partial
 from pathlib import Path
 
@@ -23,7 +24,9 @@ from bscode_studio.lyrics.fragment import clock
 from bscode_studio.metadata.build import validate_field
 from bscode_studio.metadata.limits import LIMITS
 from bscode_studio.pipeline import approval, batch, discard, lyrics, terminal, voice_job
+from bscode_studio.pipeline.board import place
 from bscode_studio.pipeline.custom_scenes import refused_scenes
+from bscode_studio.pipeline.platforms import active_platforms, paused_platforms
 from bscode_studio.pipeline.services import (
     ALIGNMENT,
     CAPTIONS,
@@ -48,7 +51,9 @@ from bscode_studio.web.common import (
     FinalText,
     PubView,
     alignment_of,
+    card_status,
     default_slot,
+    draft_error_text,
     draft_is_processing,
     draft_title,
     duration_of,
@@ -93,24 +98,82 @@ AUDIO_TYPES = {
 }
 NUDGE_DELTAS = {-0.25, 0.25}
 UPLOAD_SLACK = 1024 * 1024  # multipart overhead on top of the 50 MB audio limit
-DRAFT_STEPS = ("Grabar", "Procesando", "Revisar", "Aprobar", "Publicado")
 
 
-def _step_index(state: DraftState, pubs: list, *, has_sb: bool, has_final: bool) -> int:
-    if state is DraftState.awaiting_voice:
-        return 0
-    if state in (DraftState.authoring, DraftState.processing_voice):
-        return 1
-    if state is DraftState.ready_for_review:
-        return 2
-    if state is DraftState.approved:
-        active = [p for p in pubs if PubStatus(p.status) is not PubStatus.rejected]
-        if active and all(PubStatus(p.status) is PubStatus.published for p in active):
-            return 4
-        return 3
-    if state is DraftState.rejected:
-        return 2 if has_final else 0
-    return 2 if has_final else (0 if has_sb else 1)
+@dataclass(frozen=True)
+class DraftStep:
+    key: str
+    label: str
+    available: bool
+    current: bool
+    done: bool
+
+
+def _resolve_steps(
+    state: DraftState,
+    pubs: list[Publication],
+    *,
+    scripted: bool,
+    has_final: bool,
+    requested: str | None = None,
+) -> tuple[str, int, str, list[DraftStep], bool]:
+    """Return ``(current_key, step_num, current_label, steps, can_publish)``."""
+    first_key = "grabar" if scripted else "crear"
+    first_label = "Grabar" if scripted else ("Creado" if has_final else "Crear")
+    can_review = has_final
+    can_publish = has_final and state in approval.APPROVABLE_STATES
+    has_live_pub = any(PubStatus(p.status) is not PubStatus.rejected for p in pubs)
+    all_published = (
+        state is DraftState.approved
+        and has_live_pub
+        and all(
+            PubStatus(p.status) is PubStatus.published
+            for p in pubs
+            if PubStatus(p.status) is not PubStatus.rejected
+        )
+    )
+
+    if can_publish and (
+        state is DraftState.approved or (state is DraftState.ready_for_review and has_live_pub)
+    ):
+        default_key = "publicar"
+    elif can_review and state in (DraftState.ready_for_review, DraftState.rejected):
+        default_key = "revisar"
+    else:
+        default_key = first_key
+
+    req = (requested or "").strip().lower()
+    if req in ("grabar", "crear"):
+        req = first_key
+    available = {first_key: True, "revisar": can_review, "publicar": can_publish}
+    current_key = req if available.get(req) else default_key
+
+    steps = [
+        DraftStep(
+            key=first_key,
+            label=first_label,
+            available=True,
+            current=current_key == first_key,
+            done=has_final,
+        ),
+        DraftStep(
+            key="revisar",
+            label="Revisar",
+            available=can_review,
+            current=current_key == "revisar",
+            done=can_review
+            and (current_key == "publicar" or has_live_pub or state is DraftState.approved),
+        ),
+        DraftStep(
+            key="publicar",
+            label="Publicar",
+            available=can_publish,
+            current=current_key == "publicar",
+            done=all_published,
+        ),
+    ]
+    idx = next(i for i, s in enumerate(steps) if s.current)
+    return current_key, idx + 1, steps[idx].label, steps, can_publish
 
 
 # --- view model ----------------------------------------------------------------------------
@@ -121,7 +184,9 @@ class PlatformView:
     platform: Platform
     label: str
     enabled: bool
+    paused: bool
     adapter: str
+    how: str
     values: dict[str, str]
     edited: bool
     limits: dict[str, int]
@@ -131,7 +196,28 @@ class PlatformView:
     slot: str
     can_approve: bool
     can_reject: bool
+    ticked: bool
+    ruled_out: bool
+    text_locked: bool = False
     tiktok: tiktok_view.TikTokForm | None = None
+
+
+def _text_locked(pub: Publication | None) -> bool:
+    return pub is not None and bool(
+        pub.external_id or PubStatus(pub.status) in (PubStatus.publishing, PubStatus.published)
+    )
+
+
+def _how_sentence(platform: Platform, publisher) -> str:
+    if getattr(publisher, "mode", "") != "api":
+        return "Te queda un paquete listo para publicarlo a mano."
+    if getattr(publisher, "native_schedule", False):
+        return "Se sube ahora y se hace público a esa hora."
+    if platform is Platform.tiktok:
+        if getattr(publisher, "direct", False):
+            return "El panel lo publica en tu perfil a esa hora."
+        return "Llega a tu bandeja de TikTok a esa hora; terminas de publicarlo en la app."
+    return "El panel lo publica a esa hora."
 
 
 def _load(request: Request, draft_id: str) -> Draft:
@@ -144,7 +230,14 @@ def _load(request: Request, draft_id: str) -> Draft:
 
 
 def _platform_view(
-    svc, session, draft: Draft, platform: Platform, pubs, values=None, edited=None
+    svc,
+    session,
+    draft: Draft,
+    platform: Platform,
+    pubs,
+    paused: frozenset[Platform] = frozenset(),
+    values=None,
+    edited=None,
 ) -> PlatformView:
     row = session.get(PlatformText, (draft.id, platform))
     texts = texts_of(row)
@@ -165,27 +258,35 @@ def _platform_view(
             hashtags=normalize_hashtags(values["hashtags"]),
         )
     pub = next((p for p in pubs if p.platform == platform), None)
-    ready = DraftState(draft.state) is DraftState.ready_for_review
+    approvable = DraftState(draft.state) in approval.APPROVABLE_STATES
     status = PubStatus(pub.status) if pub else None
     enabled = platform in svc.publishers
+    is_paused = enabled and platform in paused
+    publisher = approval.publisher_for(svc, draft, platform) if enabled else None
+    ruled_out = status is PubStatus.rejected
     can_approve = (
         enabled
-        and ready
-        and (status is None or (status is PubStatus.rejected and not pub.external_id))
+        and not is_paused
+        and approvable
+        and (status is None or (ruled_out and not pub.external_id))
     )
+    ticked = can_approve and status is None
     tiktok = None
     if (
         platform is Platform.tiktok
         and can_approve
         and tiktok_view.direct_publisher(svc) is not None
-        and approval.publisher_for(svc, draft, platform).mode == "api"
+        and publisher is not None
+        and publisher.mode == "api"
     ):
         tiktok = tiktok_view.form_for(svc, duration_of(draft, storyboard_of(draft)))
     return PlatformView(
         platform=platform,
         label=PLATFORM_LABELS[platform],
         enabled=enabled,
-        adapter=approval.publisher_for(svc, draft, platform).mode if enabled else "",
+        paused=is_paused,
+        adapter=publisher.mode if publisher is not None else "",
+        how=_how_sentence(platform, publisher) if publisher is not None else "",
         values=values,
         edited=bool(row and row.edited_by_user) if edited is None else edited,
         limits=LIMITS[platform],
@@ -199,9 +300,12 @@ def _platform_view(
             tz_of(svc),
         ),
         can_approve=can_approve,
-        tiktok=tiktok,
-        can_reject=ready
+        can_reject=approvable
         and (status is None or (status is PubStatus.pending and not pub.external_id)),
+        ticked=ticked,
+        ruled_out=ruled_out,
+        text_locked=_text_locked(pub),
+        tiktok=tiktok,
     )
 
 
@@ -288,8 +392,38 @@ def _beats_ctx(svc, session, draft: Draft) -> dict:
     }
 
 
-def _draft_ctx(request: Request, draft_id: str) -> dict:
+def _publish_button_state(
+    platforms: list[PlatformView], *, publishing_active: bool = False
+) -> tuple[bool, str, bool, bool]:
+    """Return ``(has_form, label, disabled, show_done_link)``."""
+    approvable = [p for p in platforms if p.can_approve]
+    if not approvable:
+        return False, "", True, True
+    if publishing_active:
+        return True, "Programando…", True, False
+    ticked = [p for p in approvable if p.ticked]
+    has_undecided = any(not p.ruled_out for p in approvable)
+    if not ticked:
+        return True, "Elige una red", True, not has_undecided
+    label = (
+        f"Programar en {ticked[0].label}"
+        if len(ticked) == 1
+        else f"Programar en {len(ticked)} redes"
+    )
+    locked = any(p.tiktok and p.tiktok.error for p in ticked)
+    return True, label, locked, False
+
+
+def _terminal_opts(svc, draft_id: str) -> terminal.TerminalRequest:
+    try:
+        return terminal.load_request(svc, draft_id)
+    except FileNotFoundError:  # cleaned up when only the video was kept
+        return terminal.TerminalRequest()
+
+
+def _draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict:
     svc = svc_of(request)
+    paused = paused_platforms(svc)
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         if draft is None:
@@ -324,12 +458,43 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             if media[FINAL] and (svc.media_dir(draft_id) / vtt_name).is_file()
             else None
         )
-        step_index = _step_index(state, pubs, has_sb=sb is not None, has_final=media[FINAL])
+        step, step_num, step_label, steps, can_publish = _resolve_steps(
+            state, pubs, scripted=scripted, has_final=media[FINAL], requested=paso
+        )
         poll = draft_is_processing(session, draft)
+        active = active_platforms(svc)
+        placement = place(
+            state,
+            {Platform(p.platform): PubStatus(p.status) for p in pubs},
+            active,
+            paused,
+        )
+        if placement is not None:
+            state_label, state_glyph, state_tone = card_status(draft, pubs, placement)
+            state_chip_class = f"chip-{state_tone}"
+        else:
+            state_label = DRAFT_STATE_LABELS[state]
+            state_glyph = DRAFT_STATE_GLYPHS[state]
+            state_chip_class = f"state-{state.value}"
+        platforms = [_platform_view(svc, session, draft, p, pubs, paused) for p in Platform]
+        publishing_active = any(
+            j.kind == "publish" and JobStatus(j.status) in (JobStatus.queued, JobStatus.running)
+            for j in jobs
+        )
+        has_publish_form, publish_btn_label, publish_btn_disabled, publish_show_done_link = (
+            _publish_button_state(platforms, publishing_active=publishing_active)
+        )
+        default_tab = next(
+            (p.platform.value for p in platforms if not p.text_locked),
+            platforms[0].platform.value,
+        )
+        has_undecided = any(p.can_approve and not p.ruled_out for p in platforms)
+        all_published_texts = steps[2].done and not has_undecided
         return {
             "is_lyrics": is_lyrics,
             "is_terminal": is_terminal,
-            "terminal_opts": terminal.load_request(svc, draft_id) if is_terminal else None,
+            "tiktok_paused": Platform.tiktok in paused,
+            "terminal_opts": _terminal_opts(svc, draft_id) if is_terminal else None,
             "can_redo_terminal": is_terminal
             and state in (DraftState.ready_for_review, DraftState.failed)
             and not regenerate_blocked(pubs),
@@ -343,22 +508,39 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "draft": draft,
             "title": draft_title(session, draft, sb),
             "state": state,
-            "state_label": DRAFT_STATE_LABELS[state],
-            "state_glyph": DRAFT_STATE_GLYPHS[state],
-            "steps": DRAFT_STEPS,
-            "step_index": step_index,
+            "state_label": state_label,
+            "state_glyph": state_glyph,
+            "state_chip_class": state_chip_class,
+            "draft_error_friendly": draft_error_text(draft.error) if draft.error else "",
+            "step": step,
+            "step_num": step_num,
+            "step_label": step_label,
+            "steps": steps,
+            "can_review": media[FINAL],
+            "can_publish": can_publish,
             "poll": poll,
             "sb": sb,
             "teleprompter": " ".join(b.narration_es for b in sb.beats) if sb else "",
             "video": FINAL if media[FINAL] else (PREVIEW if media[PREVIEW] else None),
             "is_final": media[FINAL],
+            "preview_only": not media[FINAL] and media[PREVIEW],
             "vtt_url": vtt_url,
             "thumb": media[THUMB],
             "can_record": scripted
             and state in (DraftState.awaiting_voice, DraftState.ready_for_review)
             and not video_frozen(pubs),
             "jobs": [j.id for j in jobs],
-            "platforms": [_platform_view(svc, session, draft, p, pubs) for p in Platform],
+            "create_jobs": [j.id for j in jobs if j.kind != "publish"],
+            "review_jobs": [j.id for j in jobs if j.kind in ("rerender", "terminal", "lyrics")],
+            "publish_jobs": [j.id for j in jobs if j.kind == "publish"],
+            "publishing_active": publishing_active,
+            "platforms": platforms,
+            "default_tab": default_tab,
+            "all_published_texts": all_published_texts,
+            "has_publish_form": has_publish_form,
+            "publish_btn_label": publish_btn_label,
+            "publish_btn_disabled": publish_btn_disabled,
+            "publish_show_done_link": publish_show_done_link,
             "example": example,
             "example_skippable": example is not None
             and not example.commit_sha
@@ -373,14 +555,14 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
 
 
 @router.get("/drafts/{draft_id}")
-def draft_page(request: Request, draft_id: str):
-    return render(request, "draft.html", **_draft_ctx(request, draft_id))
+def draft_page(request: Request, draft_id: str, paso: str | None = None):
+    return render(request, "draft.html", **_draft_ctx(request, draft_id, paso))
 
 
 @router.get("/drafts/{draft_id}/header")
-def draft_header(request: Request, draft_id: str):
-    ctx = _draft_ctx(request, draft_id)
-    return render(request, "partials/draft_head.html", **ctx)
+def draft_header(request: Request, draft_id: str, paso: str | None = None):
+    ctx = _draft_ctx(request, draft_id, paso)
+    return render(request, "partials/draft_head.html", oob_action_label=True, **ctx)
 
 
 # --- media ---------------------------------------------------------------------------------
@@ -546,15 +728,15 @@ def edit_texts(
         row = session.get(PlatformText, (draft_id, platform))
         pubs = pubs_of(session, draft_id)
         pub = next((p for p in pubs if p.platform == platform), None)
-        locked = pub is not None and (
-            pub.external_id or PubStatus(pub.status) in (PubStatus.publishing, PubStatus.published)
-        )
+        locked = _text_locked(pub)
         errors, invalid_fields = _validate_texts(svc, draft, platform, values)
         if locked:
             errors.append("Ya se subió: edita el texto en la plataforma.")
             invalid_fields.update({"title_es", "title_en", "body_es", "body_en", "hashtags"})
         if errors or row is None:
-            view = _platform_view(svc, session, draft, platform, pubs, values=values)
+            view = _platform_view(
+                svc, session, draft, platform, pubs, paused_platforms(svc), values=values
+            )
             return render(
                 request,
                 "partials/platform.html",
@@ -571,7 +753,7 @@ def edit_texts(
         row.edited_by_user = True
         record_event(session, draft_id, "texts_edited", {"platform": platform.value})
         session.commit()
-        view = _platform_view(svc, session, draft, platform, pubs)
+        view = _platform_view(svc, session, draft, platform, pubs, paused_platforms(svc))
     return render(
         request,
         "partials/platform.html",
@@ -660,23 +842,7 @@ def rerender(request: Request, draft_id: str):
     return job_response(request, job_id, 202)
 
 
-# --- per-platform decisions ----------------------------------------------------------------
-
-
-def _platform_partial(request: Request, draft_id: str, platform: Platform, **extra):
-    svc = svc_of(request)
-    with svc.session_factory() as session:
-        draft = session.get(Draft, draft_id)
-        if draft is None:
-            raise HTTPException(404)
-        view = _platform_view(svc, session, draft, platform, pubs_of(session, draft_id))
-    return render(request, "partials/platform.html", p=view, draft_id=draft_id, **extra)
-
-
-@router.post("/drafts/{draft_id}/platforms/{platform}/approve")
-async def approve_platform(request: Request, draft_id: str, platform: Platform):
-    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
-    return await run_in_threadpool(_approve_platform, request, draft_id, platform, form)
+# --- publishing & per-platform decisions ---------------------------------------------------
 
 
 def _tiktok_choice(request: Request, form: dict[str, str]):
@@ -695,43 +861,83 @@ def _tiktok_choice(request: Request, form: dict[str, str]):
     return settings.to_dict(), (" ".join(errors) or None)
 
 
-def _approve_platform(request: Request, draft_id: str, platform: Platform, form: dict[str, str]):
+@router.post("/drafts/{draft_id}/publish")
+async def publish_draft(request: Request, draft_id: str):
+    form = {k: v for k, v in (await request.form()).items() if isinstance(v, str)}
+    return await run_in_threadpool(_publish_draft, request, draft_id, form)
+
+
+def _publish_draft(request: Request, draft_id: str, form: dict[str, str]):
     svc = svc_of(request)
-    scheduled_at = form.get("scheduled_at", "")
-    try:
-        when = parse_local(scheduled_at, tz_of(svc))
-    except ValueError:
-        return flash(request, "Fecha u hora inválida.", 422)
-    if (svc.clock() - when).total_seconds() > PAST_GRACE_SECONDS:
-        return flash(request, "Esa hora ya pasó: elige una futura.", 422)
-    if platform not in svc.publishers:
-        return flash(request, f"{PLATFORM_LABELS[platform]} no está habilitada.", 409)
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         if draft is None:
-            raise HTTPException(404)
-        if DraftState(draft.state) is not DraftState.ready_for_review:
-            return flash(request, "El video aún no está listo para aprobar.", 409)
-        pub = next((p for p in pubs_of(session, draft_id) if p.platform == platform), None)
-        if pub is not None and PubStatus(pub.status) is not PubStatus.rejected:
-            # already decided (double tap): show it instead of queueing again
-            view = pub_view(svc, session, pub, draft)
-            return render(request, "partials/pub_row.html", pv=view, show_title=False)
-    if platform is Platform.youtube and youtube_too_close(when, svc.clock()):
-        return flash(request, TOO_CLOSE_ES, 422)
+            return flash(request, "Borrador no encontrado.", 404)
+        state = DraftState(draft.state)
+        pubs = pubs_of(session, draft_id)
+        session.expunge(draft)
+    if state not in approval.APPROVABLE_STATES:
+        return flash(request, "El video aún no está listo para publicar.", 409)
+    chosen = [p for p in Platform if form.get(f"red_{p.value}") in ("1", "on", "true")]
+    if not chosen:
+        return flash(request, "Elige al menos una red.", 422)
+    paused = paused_platforms(svc)
+    for p in chosen:
+        if p not in svc.publishers:
+            return flash(request, f"{PLATFORM_LABELS[p]} no está habilitada.", 409)
+        if p in paused:
+            return flash(
+                request,
+                f"{PLATFORM_LABELS[p]} está en pausa: actívala en Estado o quítala.",
+                409,
+            )
+    pubs_by_plat = {Platform(pub.platform): pub for pub in pubs}
+    pending = [
+        p
+        for p in chosen
+        if (pub := pubs_by_plat.get(p)) is None
+        or (PubStatus(pub.status) is PubStatus.rejected and not pub.external_id)
+    ]
+    if not pending:
+        return flash(request, "Esas redes ya están decididas.", 409)
+    now = svc.clock()
+    tz = tz_of(svc)
+    items: list[tuple[Platform, datetime]] = []
+    for p in pending:
+        label = PLATFORM_LABELS[p]
+        try:
+            when = parse_local(form.get(f"hora_{p.value}", ""), tz)
+        except ValueError:
+            return flash(request, f"{label}: fecha u hora inválida.", 422)
+        if (now - when).total_seconds() > PAST_GRACE_SECONDS:
+            return flash(request, f"{label}: esa hora ya pasó; elige una futura.", 422)
+        if p is Platform.youtube and youtube_too_close(when, now):
+            return flash(request, f"{label}: {TOO_CLOSE_ES}", 422)
+        items.append((p, when))
     tiktok = None
-    if platform is Platform.tiktok:
+    if (
+        Platform.tiktok in pending
+        and approval.publisher_for(svc, draft, Platform.tiktok).mode == "api"
+    ):
         tiktok, error = _tiktok_choice(request, form)
         if error:
             return flash(request, error, 422)
     job_id = io_queue_of(request).submit(
-        "approve",
+        "publish",
         draft_id,
-        lambda: approval.approve(svc, draft_id, platform, when, tiktok=tiktok),
+        lambda: approval.approve_many(svc, draft_id, items, tiktok=tiktok),
     )
+    vals: dict[str, str] = {}
+    for p, _ in items:
+        vals[f"red_{p.value}"] = "1"
+        vals[f"hora_{p.value}"] = form.get(f"hora_{p.value}", "")
+    if tiktok is not None:
+        for k, v in form.items():
+            if k.startswith("tt_"):
+                vals[k] = v
     request.app.state.job_meta[job_id] = {
-        "url": f"/drafts/{draft_id}/platforms/{platform.value}/approve",
-        "vals": {k: v for k, v in form.items() if k == "scheduled_at" or k.startswith("tt_")},
+        "url": f"/drafts/{draft_id}/publish",
+        "vals": vals,
     }
     return job_response(request, job_id, 202)
 
@@ -744,16 +950,20 @@ def reject_platform(request: Request, draft_id: str, platform: Platform):
     except KeyError:
         raise HTTPException(404) from None
     except InvalidTransition as exc:
-        return _platform_partial(
-            request, draft_id, platform, errors=[str(exc)], invalid_fields=set()
-        )
-    return _platform_partial(
+        return flash(request, str(exc), 409)
+    paused = paused_platforms(svc)
+    with svc.session_factory() as session:
+        draft = session.get(Draft, draft_id)
+        if draft is None:
+            raise HTTPException(404)
+        view = _platform_view(svc, session, draft, platform, pubs_of(session, draft_id), paused)
+    return render(
         request,
-        draft_id,
-        platform,
-        errors=[],
-        invalid_fields=set(),
-        announce=f"{PLATFORM_LABELS[platform]} rechazada.",
+        "partials/publish_row.html",
+        headers={"HX-Trigger": "draft-changed"},
+        p=view,
+        draft_id=draft_id,
+        announce=f"«{PLATFORM_LABELS[platform]}» no se publica en este video.",
     )
 
 

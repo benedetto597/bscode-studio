@@ -2,14 +2,16 @@
      {% if saved %}data-announce="{{ saved }}"{% elif error %}data-announce="{{ error }}"{% endif %}>
   <div class="pub-head">
     <div class="pub-chips">
+      <span class="pub-net">{{ pv.label }}</span>
       <span class="chip s-{{ pv.status.value }}"><span class="chip-glyph" aria-hidden="true">{{ pv.status_glyph }}</span><span>{{ pv.status_label }}</span></span>
-      {% if pv.overdue %}<span class="chip overdue"><span class="chip-glyph" aria-hidden="true">⚠</span><span>pendiente</span></span>{% endif %}
     </div>
-    {% if pv.when %}<span class="pub-when">{{ pv.when }}</span>{% endif %}
+    {% if pv.when or pv.overdue %}
+    <span class="pub-when-wrap">
+      {% if pv.when %}<span class="pub-when">{{ pv.when }}</span>{% endif %}
+      {% if pv.overdue %}<span class="pub-overdue">{% if pv.when %}<span aria-hidden="true">· </span>{% endif %}la hora ya pasó</span>{% endif %}
+    </span>
+    {% endif %}
   </div>
-  {% if show_title is not defined or show_title %}
-  <a class="pub-title" href="/drafts/{{ pv.draft_id }}">{{ pv.label }}: {{ pv.title }}</a>
-  {% endif %}
   {% if pv.url %}<a class="pub-link" href="{{ pv.url }}" rel="noopener noreferrer" target="_blank">Abrir en {{ pv.label }}</a>{% endif %}
   {% if pv.inbox %}<p class="hint">Ya se subió a tu bandeja. Ábrelo en la app de TikTok y publícalo; el panel lo marcará como publicado solo cuando TikTok lo confirme.</p>{% endif %}
   {% if pv.error %}<p class="pub-error"><span aria-hidden="true">⚠</span><span>{{ pv.error }}</span></p>{% endif %}

@@ -3,7 +3,7 @@
      {% if status == 'done' %}data-announce="{{ label }}: listo."{% elif status == 'failed' %}data-announce="{{ message }}"{% endif %}>
   <p class="job-label">{{ label }}</p>
   {% if status == 'queued' %}
-  <p class="meta">En espera: hay otro trabajo en curso.</p>
+  <p class="meta">En espera de su turno.</p>
   <div class="progress indeterminate" aria-hidden="true"><span></span></div>
   {% elif status == 'running' %}
   <p class="meta">Lleva {{ elapsed // 60 }}:{{ '%02d'|format(elapsed % 60) }}{% if job.kind in ('voice', 'rerender') %}, suele tardar 1 a 3 minutos{% endif %}.</p>

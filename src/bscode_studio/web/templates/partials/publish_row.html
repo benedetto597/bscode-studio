@@ -1,0 +1,60 @@
+{%- set pk = p.platform.value -%}
+<li id="net-{{ pk }}"
+    class="net-row{% if not p.enabled %} is-disabled{% elif p.pub and not p.ruled_out %} is-decided{% elif p.paused %} is-paused{% elif p.can_approve %}{% if p.ruled_out %} is-ruled-out{% endif %}{% if not p.ticked %} is-unticked{% endif %}{% else %} is-ruled-out{% endif %}"
+    {% if announce is defined and announce %}data-announce="{{ announce }}"{% endif %}>
+  {% if not p.enabled %}
+  <div class="net-row-head">
+    <span class="net-row-name">{{ p.label }}</span>
+    <span class="chip chip-muted">No configurada</span>
+  </div>
+  <p class="muted">{{ p.label }} no está habilitada en la configuración.</p>
+  {% elif p.pub and not p.ruled_out %}
+  {% with pv = p.pub, show_title = false %}{% include "partials/pub_row.html" %}{% endwith %}
+  {% elif p.paused %}
+  <div class="net-row-head">
+    <div class="net-row-title">
+      <span class="net-row-name">{{ p.label }}</span>
+      <span class="chip chip-muted"><span class="chip-glyph" aria-hidden="true">–</span><span>En pausa</span></span>
+    </div>
+    <button type="button" class="btn"
+            hx-post="/networks/{{ pk }}"
+            hx-vals='{"paused": "0", "refresh": "1"}'>Activar</button>
+  </div>
+  <p class="hint">Esta red está en pausa para todo el estudio.</p>
+  {% elif p.can_approve %}
+  <div class="net-row-top">
+    <label class="net-toggle">
+      <input type="checkbox" name="red_{{ pk }}" value="1"
+             data-net-label="{{ p.label }}"{% if p.ticked %} checked{% endif %}>
+      <span class="net-row-name">{{ p.label }}</span>
+      {% if p.ruled_out %}
+      <span class="chip chip-muted"><span class="chip-glyph" aria-hidden="true">✕</span><span>No se publica</span></span>
+      {% endif %}
+    </label>
+    <div class="net-actions">
+      <a class="btn btn-quiet net-act" href="#{{ pk }}" data-open-tab="{{ pk }}">Editar texto</a>
+      {% if p.can_reject %}
+      <button type="button" class="btn btn-quiet net-act"
+              hx-post="/drafts/{{ draft_id }}/platforms/{{ pk }}/reject"
+              hx-target="#net-{{ pk }}" hx-swap="outerHTML">No publicar</button>
+      {% endif %}
+    </div>
+  </div>
+  <div class="net-body">
+    <label class="net-time">
+      <span class="sr-only">Fecha y hora para {{ p.label }}</span>
+      <input type="datetime-local" name="hora_{{ pk }}" value="{{ p.slot }}">
+    </label>
+    <p class="hint net-how">{{ p.how }}</p>
+    {% if p.tiktok %}{% with tt = p.tiktok, tt_disabled = not p.ticked %}{% include "partials/tiktok_post.html" %}{% endwith %}{% endif %}
+  </div>
+  {% if not p.ruled_out %}
+  <p class="hint net-unticked-note">Se queda en «Les falta una red».</p>
+  {% endif %}
+  {% else %}
+  <div class="net-row-head">
+    <span class="net-row-name">{{ p.label }}</span>
+    <span class="chip chip-muted"><span class="chip-glyph" aria-hidden="true">✕</span><span>No se publica</span></span>
+  </div>
+  {% endif %}
+</li>

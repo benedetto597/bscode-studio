@@ -1,5 +1,5 @@
 {# TikTok Direct Post settings (TikTok UX guidelines for the Content Posting API audit). #}
-<fieldset class="tt-post" data-tt>
+<fieldset class="tt-post" data-tt{% if tt.error %} data-tt-locked="1"{% endif %}{% if tt_disabled is defined and tt_disabled %} disabled{% endif %}>
   <legend>Publicar en TikTok</legend>
   {% if tt.creator %}
   <div class="tt-creator">

@@ -42,7 +42,15 @@ CAPTIONS = {
     "es": ("captions.es.srt", "captions.es.vtt"),
     "en": ("captions.en.srt", "captions.en.vtt"),
 }
-KEEP_AFTER_CLEANUP = (FINAL, THUMB, STORYBOARD)
+TERMINAL_REQUEST = "terminal_request.json"
+# What a network added later and the draft page still need; the rest can be rebuilt or is done.
+KEEP_AFTER_CLEANUP = (
+    FINAL,
+    THUMB,
+    STORYBOARD,
+    TERMINAL_REQUEST,
+    *(name for names in CAPTIONS.values() for name in names),
+)
 
 
 def utc_now() -> datetime:

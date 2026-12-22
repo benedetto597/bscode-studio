@@ -1,8 +1,19 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-12-21 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-22 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
+
+## Panel sections and legible video (merged to `main`, 2026-12-22)
+
+Specs `docs/superpowers/specs/2026-12-22-panel-sections-design.md` and `2026-12-22-video-legible-design.md`, plan `docs/superpowers/plans/2026-12-22-panel-sections.md`. Gemini implemented T-0167 to T-0170; Claude wrote the acceptance tests and reviewed on a copy of the real data.
+
+- Panel: tabs Hoy, Crear, Publicaciones, Estado. Hoy groups by what is left (`place()` returns bucket, missing and waiting networks). A network can be paused for the whole studio (`<data_dir>/paused_platforms.json`, switch in Estado): no draft waits for it, and it can be added later.
+- Draft page: three step screens (`?paso=grabar|crear`, `revisar`, `publicar`). `POST /drafts/{id}/publish` schedules the ticked networks in one go, all or nothing on validation.
+- Video: scenes centred in x 36..504, y 136..664, no text under 15 px, bigger closing logo; captions moved below the scene. Existing previews keep the old layout until `draft rerender`; published videos do not change.
+- Render tests from a worktree: `build_worker_env` drops `PYTHONPATH`, so the worker subprocess runs the installed code, not the worktree's.
+- Media cleanup now keeps captions and the art options file, so a network added late and old art pages work.
+- TikTok is paused in the real panel. Follow-up: `draft rerender --all-open` to give open previews the new layout.
 
 ## Terminal art (merged to `main`, 2026-12-21)
 
