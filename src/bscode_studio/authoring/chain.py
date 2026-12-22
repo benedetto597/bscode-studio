@@ -12,6 +12,7 @@ from bscode_studio.authoring.base import Author, AuthorError, error_text
 from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.terminal_art.brief import ArtBrief
 
 
 class ChainAuthor:
@@ -75,3 +76,11 @@ class ChainAuthor:
             return code
 
         return self._run(call, need="write_lyrics_code")
+
+    def describe_reference(
+        self, image: bytes, hint: str = "", error: str | None = None
+    ) -> ArtBrief:
+        def call(author: Any, err: str | None) -> ArtBrief:
+            return author.describe_reference(image, hint, error=err or error)
+
+        return self._run(call, need="describe_reference")

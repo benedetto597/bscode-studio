@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Hoy · BSCode Studio{% endblock %}
+{% block head %}<script src="/static/terminal.js" defer></script>{% endblock %}
 {% block main %}
 <div class="page-head">
   <p class="pill"><span class="pill-badge" aria-hidden="true">01</span><span>Panel</span></p>
@@ -23,6 +24,11 @@
   </details>
 </section>
 {% endif %}
+
+<details class="idea-add card-details" id="new-terminal">
+  <summary>Nuevo arte en terminal (imagen, GIF o video)</summary>
+  {% include "partials/terminal_form.html" %}
+</details>
 
 <details class="idea-add card-details">
   <summary>Nueva lyrics (letra como código)</summary>

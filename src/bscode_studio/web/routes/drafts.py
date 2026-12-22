@@ -22,7 +22,7 @@ from bscode_studio.domain.states import InvalidTransition
 from bscode_studio.lyrics.fragment import clock
 from bscode_studio.metadata.build import validate_field
 from bscode_studio.metadata.limits import LIMITS
-from bscode_studio.pipeline import approval, batch, discard, lyrics, voice_job
+from bscode_studio.pipeline import approval, batch, discard, lyrics, terminal, voice_job
 from bscode_studio.pipeline.services import ALIGNMENT, CAPTIONS, FINAL, PREVIEW, THUMB, VOICE_CLEAN
 from bscode_studio.pipeline.services import write_json as _write_json
 from bscode_studio.publish.base import TOO_CLOSE_ES, youtube_too_close
@@ -293,6 +293,8 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             jobs.append(latest)  # stays visible until a newer job exists
         example = session.get(Example, draft_id)
         is_lyrics = draft.content_line == lyrics.LINE
+        is_terminal = draft.content_line == terminal.LINE
+        scripted = not (is_lyrics or is_terminal)  # has a narration to write and record
         sound = sb.sound if sb else None
         vtt_name = CAPTIONS["es"][1]
         vtt_url = (
@@ -304,6 +306,11 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
         poll = draft_is_processing(session, draft)
         return {
             "is_lyrics": is_lyrics,
+            "is_terminal": is_terminal,
+            "terminal_opts": terminal.load_request(svc, draft_id) if is_terminal else None,
+            "can_redo_terminal": is_terminal
+            and state in (DraftState.ready_for_review, DraftState.failed)
+            and not regenerate_blocked(pubs),
             "sound": sound,
             "sound_from": clock(sound.start_seconds) if sound else "",
             "sound_to": clock(sound.end_seconds) if sound else "",
@@ -325,7 +332,7 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "is_final": media[FINAL],
             "vtt_url": vtt_url,
             "thumb": media[THUMB],
-            "can_record": not is_lyrics
+            "can_record": scripted
             and state in (DraftState.awaiting_voice, DraftState.ready_for_review)
             and not video_frozen(pubs),
             "jobs": [j.id for j in jobs],
@@ -334,7 +341,7 @@ def _draft_ctx(request: Request, draft_id: str) -> dict:
             "example_skippable": example is not None
             and not example.commit_sha
             and ExampleValidation(example.validation) is not ExampleValidation.skipped,
-            "can_regenerate": not is_lyrics
+            "can_regenerate": scripted
             and state in (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
             and not regenerate_blocked(pubs),
             "can_reject_draft": discard.discard_blocker(state, pubs) is None,
@@ -754,6 +761,11 @@ def regenerate(request: Request, draft_id: str, note: str = Form("")):
     if draft.content_line == lyrics.LINE:  # new code + render for the same song fragment
         job_id = queue_of(request).submit(
             "lyrics", draft_id, lambda: lyrics.rebuild_lyrics_draft(svc, draft_id)
+        )
+        return job_response(request, job_id, 202)
+    if draft.content_line == terminal.LINE:
+        job_id = queue_of(request).submit(
+            "terminal", draft_id, lambda: terminal.rebuild_terminal_draft(svc, draft_id)
         )
         return job_response(request, job_id, 202)
     job_id = queue_of(request).submit(

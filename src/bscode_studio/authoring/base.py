@@ -77,6 +77,17 @@ def scene_prompt(beat: Beat, error: str | None, brand_colors: str = DEFAULT_BRAN
     )
 
 
+def terminal_art_prompt(hint: str, error: str | None) -> str:
+    hint = " ".join(hint.split())[:120]
+    return render_prompt(
+        load_template("terminal_art.md"),
+        hint_line=f"The user describes it as: {json.dumps(hint, ensure_ascii=False)}"
+        if hint
+        else "",
+        error=f"Your previous answer was rejected: {error}" if error else "",
+    )
+
+
 def lyrics_prompt(
     artist: str, title: str, lines: list[str], languages: tuple[str, ...], error: str | None
 ) -> str:

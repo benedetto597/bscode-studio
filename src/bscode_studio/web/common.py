@@ -76,6 +76,7 @@ JOB_LABELS = {
     "retry": "Reintentando la publicación",
     "regenerate": "Escribiendo un guion nuevo",
     "duplicate": "Creando un borrador nuevo",
+    "terminal": "Dibujando la referencia en la terminal",
 }
 _DAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 _MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")

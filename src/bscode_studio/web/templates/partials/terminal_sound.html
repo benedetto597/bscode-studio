@@ -1,0 +1,20 @@
+{# Sound options of terminal art. `opts` holds the saved choice (or nothing for a new draft). #}
+{% set sound = opts.sound if opts else 'reference' %}
+<div class="stack" data-sound>
+  <label>Sonido
+    <select name="sound">
+      {% for value, label in (('reference', 'El de la referencia'), ('link', 'Pegar el link de una canción'), ('file', 'Subir un audio'), ('none', 'Sin sonido, lo añado al publicar')) %}
+      <option value="{{ value }}" {{ 'selected' if value == sound }}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label data-sound-for="link" {{ 'hidden' if sound != 'link' }}>Link de la canción
+    <input name="sound_link" type="url" inputmode="url" maxlength="500" placeholder="https://youtu.be/…" autocomplete="off" value="{{ opts.sound_link if opts }}">
+  </label>
+  <label data-sound-for="file" {{ 'hidden' if sound != 'file' }}>Archivo de audio {% if sound == 'file' %}<small>vacío = el que ya subiste</small>{% endif %}
+    <input name="sound_file" type="file" accept="audio/*,video/mp4,video/quicktime,video/webm">
+  </label>
+  <label data-sound-for="reference link file" {{ 'hidden' if sound == 'none' }}>El sonido empieza en <small>m:ss, opcional</small>
+    <input name="sound_start" maxlength="8" placeholder="0:47" autocomplete="off" value="{{ opts.sound_start if opts }}">
+  </label>
+</div>

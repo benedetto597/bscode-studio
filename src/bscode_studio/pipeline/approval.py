@@ -84,14 +84,20 @@ def _check_message(platform: Platform) -> str:
 # --- approve / reject / reschedule -------------------------------------------
 
 
-# Lyrics videos are silent: the song is added in the app, so IG/FB never go through the API
-# (TikTok's inbox upload already lands in its editor, where the sound is added).
+# Lyrics videos, and terminal art made without sound, get their song in the app, so IG/FB never
+# go through the API (TikTok's inbox upload already lands in its editor, where it is added).
 _SOUND_IN_APP = frozenset({Platform.instagram, Platform.facebook})
+
+
+def sound_in_app(draft: Draft) -> bool:
+    return draft.content_line == "lyrics" or (
+        draft.content_line == "terminal" and draft.audio_rights == "library_only"
+    )
 
 
 def publisher_for(svc: Services, draft: Draft, platform: Platform) -> Publisher:
     publisher = svc.publishers[platform]
-    if draft.content_line == "lyrics" and platform in _SOUND_IN_APP and publisher.mode == "api":
+    if sound_in_app(draft) and platform in _SOUND_IN_APP and publisher.mode == "api":
         return ManualPublisher(platform)
     return publisher
 

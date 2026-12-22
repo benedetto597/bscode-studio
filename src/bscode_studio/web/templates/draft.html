@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} · BSCode Studio{% endblock %}
-{% block head %}<script src="/static/recorder.js" defer></script>{% endblock %}
+{% block head %}<script src="/static/{{ 'terminal.js' if is_terminal else 'recorder.js' }}" defer></script>{% endblock %}
 {% block body_class %} has-actionbar{% endblock %}
 {% block main %}
 {% include "partials/draft_head.html" %}
@@ -14,11 +14,13 @@
       {% if vtt_url %}<track kind="captions" srclang="es" label="Español" src="{{ vtt_url }}" default>{% endif %}
     </video>
   </div>
-  <p class="meta">{{ 'Video final con tu voz' if is_final else 'Vista previa sin voz (tiempos estimados)' }}</p>
+  <p class="meta">{{ ('Video final en bucle' if is_terminal else 'Video final con tu voz') if is_final else 'Vista previa sin voz (tiempos estimados)' }}</p>
 </section>
 {% endif %}
 
-{% if is_lyrics %}
+{% if is_terminal %}
+{% include "partials/terminal_panel.html" %}
+{% elif is_lyrics %}
 <section id="voice" class="voice card">
   <h2 class="sec-head"><span class="sec-ico tone-orange" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span><span class="sec-text"><span>Sonido</span><small class="sec-sub">referencia musical para cada app</small></span></h2>
   {% for job_id in jobs %}
@@ -98,7 +100,7 @@
 {% endif %}
 
 {% if sb %}
-{% if not is_lyrics %}{% include "partials/beats.html" %}{% endif %}
+{% if not is_lyrics and not is_terminal %}{% include "partials/beats.html" %}{% endif %}
 
 <section id="platforms" class="platforms" aria-label="Plataformas">
   <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span><span class="sec-text"><span>Plataformas</span><small class="sec-sub">textos y programación por red</small></span></h2>
@@ -142,7 +144,7 @@
     <p class="hint">Escribe otro código para el mismo fragmento y vuelve a renderizar.</p>
     <button class="btn" type="submit">Rehacer código</button>
   </form>
-  {% elif state.value in ('approved', 'ready_for_review') and not is_lyrics %}
+  {% elif state.value in ('approved', 'ready_for_review') and not is_lyrics and not is_terminal %}
   <form class="stack" hx-post="/drafts/{{ draft.id }}/duplicate" hx-target="#regen-result">
     <label>Este video ya está programado. Crea otro con la misma idea
       <textarea name="note" rows="2" maxlength="500" placeholder="Nota para el nuevo guion (opcional)"></textarea>
@@ -183,6 +185,8 @@
     <a class="btn btn-primary" href="#platforms">Aprobar y programar</a>
     {% elif state.value == 'approved' %}
     <a class="btn btn-primary" href="/publications">Ver publicaciones</a>
+    {% elif state.value == 'failed' and can_redo_terminal %}
+    <button type="button" class="btn btn-primary" hx-post="/drafts/{{ draft.id }}/regenerate" hx-target="#regen-result">Reintentar</button>
     {% elif state.value == 'failed' and (can_regenerate or can_rebuild) %}
     <a class="btn btn-primary" href="#draft-actions">Regenerar</a>
     {% else %}

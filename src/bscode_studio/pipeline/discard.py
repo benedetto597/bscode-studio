@@ -32,7 +32,7 @@ from bscode_studio.pipeline.services import Services, claim_draft
 
 log = logging.getLogger(__name__)
 
-LYRICS_LINE = "lyrics"
+ONE_OFF_LINES = ("lyrics", "terminal")
 _BUSY_STATES = (DraftState.authoring, DraftState.processing_voice)
 _DISCARDABLE_STATES = (
     DraftState.awaiting_voice,
@@ -45,8 +45,8 @@ _LIVE_PUBS = (PubStatus.scheduled, PubStatus.publishing, PubStatus.published)
 
 
 def _idea_status_after(draft: Draft) -> str:
-    # A lyrics idea is a one-off request: never send it back to the nightly queue.
-    return "discarded" if draft.content_line == LYRICS_LINE else "new"
+    # These ideas are one-off requests: never send them back to the nightly queue.
+    return "discarded" if draft.content_line in ONE_OFF_LINES else "new"
 
 
 def discard_blocker(state: DraftState, pubs: list[Publication]) -> str | None:

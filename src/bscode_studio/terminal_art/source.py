@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import subprocess
 from dataclasses import dataclass
@@ -177,7 +178,7 @@ def load_clip(ref: Reference, start: float = 0.0) -> np.ndarray:
     if animated_image:
         box = focus_crop(_pillow_frames(ref.path, thumb, None)[::6], ref.width, ref.height)
         return _pillow_frames(ref.path, size, box)
-    if ref.duration and start >= ref.duration - 0.5:
+    if start and ref.duration and start >= ref.duration - 0.5:
         raise TerminalArtError(
             f"El video dura {ref.duration:.0f} s: elige un segundo de inicio menor"
         )
@@ -199,3 +200,22 @@ def load_still(ref: Reference) -> Image.Image:
     w, h = frame.size
     box = tuple(round(v) for v in (x0 * w, y0 * h, x1 * w, y1 * h))
     return frame.crop(box).resize(STILL_SIZE, Image.Resampling.LANCZOS)
+
+
+def snapshot(ref: Reference, second: float = 0.0) -> bytes:
+    """One frame as a small JPEG, for the author to look at."""
+    try:
+        with Image.open(ref.path) as img:
+            frame = _flatten(ImageOps.exif_transpose(img))
+    except (UnidentifiedImageError, OSError):
+        cmd = [resolve_binary("ffmpeg"), "-hide_banner", "-nostdin", "-loglevel", "error"]
+        cmd += ["-ss", f"{second:.3f}", "-i", str(ref.path), "-frames:v", "1"]
+        cmd += ["-f", "image2pipe", "-c:v", "png", "-"]
+        proc = subprocess.run(cmd, capture_output=True, timeout=DECODE_TIMEOUT, check=False)
+        if proc.returncode != 0 or not proc.stdout:
+            raise TerminalArtError(UNREADABLE) from None
+        frame = Image.open(io.BytesIO(proc.stdout)).convert("RGB")
+    frame.thumbnail((768, 768))
+    out = io.BytesIO()
+    frame.save(out, "JPEG", quality=85)
+    return out.getvalue()

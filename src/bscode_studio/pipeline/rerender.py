@@ -1,7 +1,8 @@
 """Re-render open drafts with the current engine from their saved inputs.
 
 No LLM call and no new recording: previews use the stored storyboard, finals reuse the
-voice take and its word alignment, lyrics reuse the saved ``lyrics_code.json``.
+voice take and its word alignment, lyrics reuse the saved ``lyrics_code.json``, terminal
+art reuses its saved reference and texts.
 Approved, rejected and failed drafts (and drafts mid-processing) are never touched, and
 neither is a video a platform already took (see :func:`video_taken`).
 """
@@ -22,6 +23,8 @@ from bscode_studio.pipeline.batch import stored_scenes
 from bscode_studio.pipeline.lyrics import LINE as LYRICS_LINE
 from bscode_studio.pipeline.lyrics import rebuild_lyrics_draft
 from bscode_studio.pipeline.services import ALIGNMENT, PREVIEW, Services, load_storyboard
+from bscode_studio.pipeline.terminal import LINE as TERMINAL_LINE
+from bscode_studio.pipeline.terminal import rebuild_terminal_draft
 from bscode_studio.pipeline.voice_job import rerender_with_timings
 from bscode_studio.render.lyrics import render_lyrics_video
 from bscode_studio.voice.align import BeatTiming
@@ -71,8 +74,8 @@ def rerender_draft(
     lyrics_fetch: Callable[[str, str], Track] = fetch_synced,
     lyrics_render: Callable[..., Path] = render_lyrics_video,
 ) -> str:
-    """Re-render one draft; returns what was done (``preview``, ``final``, ``lyrics``)
-    or ``skipped:<reason>``. Raises ``LookupError`` for an unknown id."""
+    """Re-render one draft; returns what was done (``preview``, ``final``, ``lyrics``,
+    ``terminal``) or ``skipped:<reason>``. Raises ``LookupError`` for an unknown id."""
     with svc.session_factory() as session:
         draft = session.get(Draft, draft_id)
         if draft is None:
@@ -88,6 +91,11 @@ def rerender_draft(
             return f"skipped:{state.value}"
         rebuild_lyrics_draft(svc, draft_id, fetch=lyrics_fetch, render=lyrics_render, rerender=True)
         return "lyrics"
+    if line == TERMINAL_LINE:
+        if state != DraftState.ready_for_review:
+            return f"skipped:{state.value}"
+        rebuild_terminal_draft(svc, draft_id)
+        return "terminal"
 
     mdir = svc.media_dir(draft_id)
     if state == DraftState.awaiting_voice:

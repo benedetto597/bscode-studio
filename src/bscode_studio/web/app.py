@@ -24,7 +24,15 @@ from bscode_studio.pipeline.services import Services
 from bscode_studio.publish.meta_auth import StateStore
 from bscode_studio.publish.tiktok_auth import PKCEStateStore
 from bscode_studio.web.common import WEB_DIR
-from bscode_studio.web.routes import auth_meta, auth_tiktok, drafts, publications, status, today
+from bscode_studio.web.routes import (
+    auth_meta,
+    auth_tiktok,
+    drafts,
+    publications,
+    status,
+    terminal,
+    today,
+)
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 CHECKS_TTL_SECONDS = 60
@@ -118,6 +126,6 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
 
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
-    for module in (today, drafts, publications, status, auth_meta, auth_tiktok):
+    for module in (today, drafts, terminal, publications, status, auth_meta, auth_tiktok):
         app.include_router(module.router)
     return app

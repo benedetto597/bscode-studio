@@ -28,10 +28,13 @@ dependencies = [
     "google-genai",
     "httpx",
     "tzdata",
+    "numpy",
+    "pillow",
+    "yt-dlp[default,curl-cffi]",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-cov", "ruff==0.17.6", "respx", "pillow"]
+dev = ["pytest", "pytest-cov", "ruff==0.17.6", "respx"]
 
 [project.scripts]
 bscode-studio = "bscode_studio.cli:app"

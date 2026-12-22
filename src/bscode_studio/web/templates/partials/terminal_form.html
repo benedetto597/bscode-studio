@@ -1,0 +1,17 @@
+<form class="stack" hx-post="/terminal" hx-encoding="multipart/form-data" hx-swap="none"
+      hx-disabled-elt="find button[type=submit]">
+  <label>Link <small>YouTube, Short, Reel o TikTok</small>
+    <input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://…" autocomplete="off">
+  </label>
+  <label>O un archivo <small>imagen, GIF o video, máximo 200 MB</small>
+    <input name="file" type="file" accept="image/png,image/jpeg,image/webp,image/gif,video/mp4,video/quicktime,video/webm,video/x-matroska">
+  </label>
+  <label>¿Qué se ve? <small>opcional, ayuda a nombrar el código</small>
+    <input name="subject" maxlength="80" placeholder="Ej.: olas del mar" autocomplete="off">
+  </label>
+  <label>Momento del video <small>m:ss, vacío = el mejor bucle del inicio</small>
+    <input name="start" maxlength="8" placeholder="0:07" autocomplete="off">
+  </label>
+  {% with opts = none %}{% include "partials/terminal_sound.html" %}{% endwith %}
+  <button class="btn" type="submit">Crear borrador</button>
+</form>

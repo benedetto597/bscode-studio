@@ -9,6 +9,7 @@ from bscode_studio.authoring.base import parse_storyboard
 from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import CodeLine, LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.terminal_art.brief import ArtBrief, fallback_brief
 
 MINIMAL_SCENE = (
     '<div class="card" style="padding: 24px; animation: rise 0.5s ease 0.1s both">'
@@ -50,3 +51,8 @@ class FakeAuthor:
                 CodeLine(lyric=i, code=f"{comment} {text}"[:34]) for i, text in enumerate(lines)
             ],
         )
+
+    def describe_reference(
+        self, image: bytes, hint: str = "", error: str | None = None
+    ) -> ArtBrief:
+        return fallback_brief(hint)

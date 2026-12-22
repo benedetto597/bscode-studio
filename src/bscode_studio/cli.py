@@ -467,6 +467,57 @@ def draft_lyrics(
     typer.echo(draft_id)
 
 
+@draft_app.command("terminal")
+def draft_terminal(
+    reference: Annotated[str, typer.Argument(help="Image, GIF or video file, or an https link.")],
+    subject: Annotated[str, typer.Option("--subject", help="What it shows (optional).")] = "",
+    start: Annotated[
+        str, typer.Option("--from", help="Moment of the video (m:ss); default: best loop.")
+    ] = "",
+    sound: Annotated[
+        str, typer.Option("--sound", help="reference | none | an audio file | a song link")
+    ] = "reference",
+    sound_start: Annotated[str, typer.Option("--sound-from", help="Sound start (m:ss).")] = "",
+) -> None:
+    """Create a terminal-art loop from a visual reference, left in review."""
+    import shutil
+    import tempfile
+
+    from bscode_studio.pipeline import terminal
+    from bscode_studio.terminal_art.spec import TerminalArtError
+
+    svc = build_services(get_settings())
+    is_link = "://" in reference
+    with tempfile.TemporaryDirectory(prefix="terminal-art-") as tmp:
+
+        def copy(path: str, name: str) -> Path:  # the draft takes ownership of its files
+            if not Path(path).is_file():
+                raise _fail(f"file not found: {path}")
+            return Path(shutil.copy2(path, Path(tmp) / f"{name}{Path(path).suffix}"))
+
+        if sound in ("reference", "none"):
+            choice = terminal.SoundChoice(sound=sound, start=sound_start)
+        elif "://" in sound:
+            choice = terminal.SoundChoice(sound="link", link=sound, start=sound_start)
+        else:
+            choice = terminal.SoundChoice(
+                sound="file", file=copy(sound, "sound"), start=sound_start
+            )
+        try:
+            draft_id = terminal.create_terminal_draft(
+                svc,
+                subject=subject,
+                link=reference if is_link else "",
+                file=None if is_link else copy(reference, "visual"),
+                start=start,
+                sound=choice,
+            )
+            terminal.build_terminal_draft(svc, draft_id)
+        except (TerminalArtError, RenderError, ValueError, RuntimeError) as exc:
+            raise _fail(f"terminal art failed: {exc}") from exc
+    typer.echo(draft_id)
+
+
 @auth_app.command("youtube")
 def auth_youtube() -> None:
     """Authorize the YouTube channel (opens a browser once)."""

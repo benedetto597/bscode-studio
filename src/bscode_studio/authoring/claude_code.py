@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import subprocess
 from typing import Any
@@ -14,16 +15,28 @@ from bscode_studio.authoring.base import (
     scene_prompt,
     storyboard_prompt,
     strip_code_fences,
+    terminal_art_prompt,
 )
 from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode, lyrics_code_schema
 from bscode_studio.storyboard.schema import Beat, Storyboard, storyboard_json_schema
+from bscode_studio.terminal_art.brief import ArtBrief, brief_schema
 
 SCENE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {"code": {"type": "string"}},
     "required": ["code"],
 }
+
+
+def _image_message(prompt: str, image: bytes) -> str:
+    source = {
+        "type": "base64",
+        "media_type": "image/jpeg",
+        "data": base64.b64encode(image).decode("ascii"),
+    }
+    content = [{"type": "image", "source": source}, {"type": "text", "text": prompt}]
+    return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
 
 
 class ClaudeCodeAuthor:
@@ -57,15 +70,22 @@ class ClaudeCodeAuthor:
             "--disable-slash-commands",
         ]
 
-    def _call(self, prompt: str, schema: dict[str, Any]) -> Any:
+    def _call(self, prompt: str, schema: dict[str, Any], image: bytes | None = None) -> Any:
+        """``image`` (JPEG) travels inside the message, so no file tool is ever enabled."""
+        argv, extra = self._argv(prompt, schema), {}
+        if image is not None:
+            argv[2:3] = ["--input-format", "stream-json", "--verbose"]
+            argv[argv.index("--output-format") + 1] = "stream-json"
+            extra["input"] = _image_message(prompt, image)
         try:
             proc = self.runner(
-                self._argv(prompt, schema),
+                argv,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",  # a stray non-UTF-8 byte must not escape as UnicodeDecodeError
                 timeout=self.timeout,
+                **extra,
             )
         except subprocess.TimeoutExpired as exc:
             raise AuthorError(f"claude timed out after {self.timeout}s") from exc
@@ -75,8 +95,9 @@ class ClaudeCodeAuthor:
             tail = (proc.stderr or "").strip()[-500:]
             raise AuthorError(f"claude exited with code {proc.returncode}: {tail}")
         try:
-            envelope = json.loads(proc.stdout)
-        except (TypeError, ValueError) as exc:
+            stdout = proc.stdout if image is None else proc.stdout.strip().splitlines()[-1]
+            envelope = json.loads(stdout)
+        except (TypeError, ValueError, IndexError) as exc:
             raise AuthorError(f"claude stdout is not JSON: {exc}") from exc
         if not isinstance(envelope, dict):
             raise AuthorError("claude envelope is not an object")
@@ -119,3 +140,9 @@ class ClaudeCodeAuthor:
             lyrics_prompt(artist, title, lines, languages, error), lyrics_code_schema()
         )
         return LyricsCode.model_validate(payload)
+
+    def describe_reference(
+        self, image: bytes, hint: str = "", error: str | None = None
+    ) -> ArtBrief:
+        payload = self._call(terminal_art_prompt(hint, error), brief_schema(), image=image)
+        return ArtBrief.model_validate(payload)
