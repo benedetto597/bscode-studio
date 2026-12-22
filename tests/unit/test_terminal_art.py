@@ -96,11 +96,11 @@ def test_the_seam_is_no_bigger_than_a_normal_step():
 def test_the_script_is_valid_python_and_names_the_brand(kind):
     text = build_script(NAMES, kind, 11.4)
     compile(text, "olas.py", "exec")
-    assert text.startswith("# bscode.dev\n") and 'NAME = "bscode.dev"' in text
+    assert text.startswith("# bscode.dev") and 'NAME = "bscode.dev"' in text
 
 
 @pytest.mark.parametrize(
-    "bad", ["", "Olas", "olas del mar", "import", "print", "clip", "x" * 13, "año", 'a");b(']
+    "bad", ["", "Olas", "olas del mar", "import", "print", "pixel", "x" * 13, "año", 'a");b(']
 )
 def test_names_that_are_not_plain_identifiers_are_refused(bad):
     with pytest.raises(ValueError):
@@ -130,7 +130,7 @@ def test_white_background_does_not_become_a_solid_block(tmp_path):
     for color in ("white", "black"):
         ref = probe_reference(make_drawing(tmp_path / f"{color}.png", color))
         art = build_art(ref, NAMES, tmp_path / color)
-        chars, _ = Scene(art.script, DEFAULT_BRAND_DIR).draw(1.0)
+        chars, _, _ = Scene(art.script, DEFAULT_BRAND_DIR).grid(FPS)
         filled = (chars != " ").mean()
         assert 0.02 < filled < 0.6, color
         assert (chars[5:15, 5:15] == " ").all(), color
@@ -156,13 +156,21 @@ def test_the_author_sees_a_small_jpeg_of_the_loop(tmp_path):
         assert loop_preview(pick_loop(probe_reference(path))).startswith(b"\xff\xd8")
 
 
-def test_render_writes_a_looping_video_with_sound(tmp_path):
+@pytest.mark.parametrize("kind", ["still", "clip"])
+def test_render_writes_a_looping_video_with_sound(kind, tmp_path):
     ref = probe_reference(make_clip(tmp_path / "in.mp4", 2.0, audio=True))
     assert ref.has_audio
-    art = build_art(ref, NAMES, tmp_path / "art")
-    text = art.script.read_text(encoding="utf-8")
-    line = f"SECONDS = {art.seconds:g}"
-    art.script.write_text(text.replace(line, "SECONDS = 1"), encoding="utf-8")
+    picture = probe_reference(make_drawing(tmp_path / "in.png", "black"))
+    art = build_art(ref if kind == "clip" else picture, NAMES, tmp_path / "art")
+    if kind == "still":  # one second is enough here
+        text = art.script.read_text(encoding="utf-8")
+        assert "SECONDS = 10\n" in text
+        art.script.write_text(text.replace("SECONDS = 10\n", "SECONDS = 1\n"), encoding="utf-8")
+    else:
+        media = art.script.with_suffix(".webp")
+        with Image.open(media) as img:
+            turn = [img.seek(i) or img.convert("RGB") for i in range(FPS)]
+        turn[0].save(media, save_all=True, append_images=turn[1:], duration=33, lossless=True)
     out = capture(
         art.script,
         tmp_path / "out.mp4",
@@ -177,6 +185,12 @@ def test_render_writes_a_looping_video_with_sound(tmp_path):
     scene = Scene(art.script, DEFAULT_BRAND_DIR)
     assert np.array_equal(scene.frame(0), scene.frame(scene.frames))
     assert scene.frames == FPS
+
+
+def test_the_texts_say_what_the_program_really_does():
+    brief = fallback_brief("Las olas")
+    assert "convierte" in brief.body_es and "turns" in brief.body_en
+    assert "dibuja" not in brief.body_es
 
 
 # --- sound ---------------------------------------------------------------------------------

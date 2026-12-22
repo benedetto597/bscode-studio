@@ -92,7 +92,7 @@ def test_file_with_its_own_sound_is_ready_and_goes_through_the_api(make_svc, tak
     assert state_of(svc, draft_id) == (DraftState.ready_for_review, "original", None)
     mdir = svc.media_dir(draft_id)
     assert (mdir / FINAL).is_file() and (mdir / THUMB).is_file()
-    assert (mdir / "art" / "olas.py").is_file() and (mdir / "art" / "olas.mp4").is_file()
+    assert (mdir / "art" / "olas.py").is_file() and (mdir / "art" / "olas.webp").is_file()
     assert render.calls[0].path.name == "upload.mp4"
     with svc.session_factory() as s:
         draft = s.get(Draft, draft_id)
