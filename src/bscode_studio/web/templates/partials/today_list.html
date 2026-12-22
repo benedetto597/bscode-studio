@@ -46,10 +46,12 @@
       <div class="quick-actions">
         {% if c.can_discard %}
         <button id="discard-{{ c.id }}" type="button" class="btn btn-quiet" hx-post="/drafts/{{ c.id }}/reject"
+                aria-label="Descartar «{{ c.title }}»"
                 data-confirm="¿Descartar «{{ c.title }}»? Sale de Hoy.">Descartar</button>
         {% endif %}
         {% if c.can_delete %}
         <button id="delete-{{ c.id }}" type="button" class="btn btn-danger" hx-post="/drafts/{{ c.id }}/delete"
+                aria-label="Eliminar «{{ c.title }}»"
                 hx-vals='{"confirm": "eliminar"}'
                 data-confirm="¿Eliminar «{{ c.title }}» definitivamente? Se borra todo, también el video. No se puede deshacer."
                 data-confirm-danger>Eliminar</button>
