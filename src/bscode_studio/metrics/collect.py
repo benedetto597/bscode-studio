@@ -493,6 +493,8 @@ def _collect_instagram(
                 raw_ins = _fetch_item_insights(
                     gc, f"{media_id}/insights", IG_POST_METRICS, IG_POST_METRICS_FALLBACK
                 )
+            except MetaAuthError:
+                raise
             except PublishError as exc:
                 partial_detail = partial_detail or str(exc)
                 log.warning("metrics %s: post insights stopped (%s)", account.key, exc)
@@ -633,6 +635,8 @@ def _collect_facebook(
             post_id = str(item["id"])
             try:
                 raw_ins = _fetch_item_insights(gc, f"{post_id}/insights", FB_POST_METRICS)
+            except MetaAuthError:
+                raise
             except PublishError as exc:
                 partial_detail = partial_detail or str(exc)
                 log.warning("metrics %s: post insights stopped (%s)", account.key, exc)
@@ -676,6 +680,8 @@ def _collect_facebook(
                 raw_ins = _fetch_item_insights(
                     gc, f"{reel_id}/video_insights", FB_REEL_METRICS, FB_REEL_METRICS_FALLBACK
                 )
+            except MetaAuthError:
+                raise
             except PublishError as exc:
                 partial_detail = partial_detail or str(exc)
                 log.warning("metrics %s: reel insights stopped (%s)", account.key, exc)
