@@ -53,8 +53,10 @@ auth_app = typer.Typer(help="Platform authorization.", no_args_is_help=True)
 app.add_typer(idea_app, name="idea")
 app.add_typer(draft_app, name="draft")
 examples_app = typer.Typer(help="Public examples repo.", no_args_is_help=True)
+metrics_app = typer.Typer(help="Daily social metrics.", no_args_is_help=True)
 app.add_typer(auth_app, name="auth")
 app.add_typer(examples_app, name="examples")
+app.add_typer(metrics_app, name="metrics")
 
 PUBLISHER_TICK_SECONDS = 60
 
@@ -255,16 +257,46 @@ def _fail(message: str, code: int = 1) -> typer.Exit:
     return typer.Exit(code)
 
 
+def _collect_metrics_for_batch(settings: Settings, sf=None) -> None:
+    """Run daily social metrics after the batch; failures are logged and never affect exit."""
+    from bscode_studio.metrics import collect as metrics_collect
+
+    engine = None
+    try:
+        if sf is None:
+            engine = make_engine(settings.studio_db_path)
+            migrate(engine)
+            sf = session_factory(engine)
+        results = metrics_collect.collect_all(settings, sf, datetime.now(UTC))
+        for r in results:
+            if r.status == "not_connected":
+                continue
+            if r.status == "ok":
+                log.info("metrics %s (%s): ok", r.key, r.network)
+            else:
+                log.warning("metrics %s (%s): %s (%s)", r.key, r.network, r.status, r.detail)
+    except Exception as exc:
+        log.warning("metrics collection failed: %s", type(exc).__name__)
+    finally:
+        if engine is not None:
+            engine.dispose()
+
+
 @app.command()
 def batch() -> None:
     """Run the nightly batch: pick ideas, author storyboards, render previews."""
     from bscode_studio.pipeline.batch import run_batch
 
+    settings = get_settings()
+    svc = None
     try:
-        svc = build_services(get_settings())
-    except Exception as exc:
-        raise _fail(f"batch setup failed: {type(exc).__name__}: {exc}") from exc
-    ids = run_batch(svc, datetime.now(UTC))
+        try:
+            svc = build_services(settings)
+        except Exception as exc:
+            raise _fail(f"batch setup failed: {type(exc).__name__}: {exc}") from exc
+        ids = run_batch(svc, datetime.now(UTC))
+    finally:
+        _collect_metrics_for_batch(settings, svc.session_factory if svc is not None else None)
     if not ids:
         typer.echo("no drafts created")
     for draft_id in ids:
@@ -543,6 +575,40 @@ def examples_sync() -> None:
         typer.echo("index already up to date")
     else:
         typer.echo(f"https://github.com/{get_settings().examples_repo}/commit/{sha}")
+
+
+@metrics_app.command("collect")
+def metrics_collect_cmd(
+    account: Annotated[
+        list[str] | None,
+        typer.Option("--account", help="Limit collection to specific account key(s)."),
+    ] = None,
+) -> None:
+    """Collect daily Instagram and Facebook metrics into studio.db."""
+    from bscode_studio.metrics import collect as metrics_collect
+    from bscode_studio.metrics.accounts import registry
+
+    settings = get_settings()
+    only: set[str] | None = None
+    if account:
+        known = {a.key for a in registry(settings)}
+        unknown = [k for k in account if k not in known]
+        if unknown:
+            raise _fail(f"unknown account: {', '.join(unknown)}", code=2)
+        only = set(account)
+    engine = make_engine(settings.studio_db_path)
+    migrate(engine)
+    try:
+        results = metrics_collect.collect_all(
+            settings, session_factory(engine), datetime.now(UTC), only=only
+        )
+    finally:
+        engine.dispose()
+    for r in results:
+        suffix = f" {r.detail}" if r.detail else ""
+        typer.echo(f"{r.key} {r.network} {r.status}{suffix}")
+    if any(r.status in ("error", "partial", "reconnect") for r in results):
+        raise typer.Exit(1)
 
 
 @app.command()

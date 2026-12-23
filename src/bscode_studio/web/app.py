@@ -20,12 +20,14 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from bscode_studio.brand_tokens import css_tokens, font_faces
 from bscode_studio.doctor import run_checks
 from bscode_studio.jobs.queue import JobQueue
+from bscode_studio.metrics.oauth import KeyStateStore
 from bscode_studio.pipeline.services import Services
 from bscode_studio.publish.meta_auth import StateStore
 from bscode_studio.publish.tiktok_auth import PKCEStateStore
 from bscode_studio.web.common import WEB_DIR
 from bscode_studio.web.routes import (
     auth_meta,
+    auth_metrics,
     auth_tiktok,
     create,
     drafts,
@@ -77,6 +79,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
     app.state.io_queue = io
     app.state.meta_states = StateStore()
     app.state.tiktok_states = PKCEStateStore()
+    app.state.metrics_states = KeyStateStore()
     app.state.job_meta = {}  # job id -> retry action (memory only; Recargar still works)
     checks_cache: dict[str, tuple[float, list]] = {}
 
@@ -123,6 +126,16 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
 
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
-    for module in (today, create, drafts, terminal, publications, status, auth_meta, auth_tiktok):
+    for module in (
+        today,
+        create,
+        drafts,
+        terminal,
+        publications,
+        status,
+        auth_meta,
+        auth_metrics,
+        auth_tiktok,
+    ):
         app.include_router(module.router)
     return app

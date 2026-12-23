@@ -1758,6 +1758,34 @@ details > summary {
   margin-bottom: 14px;
 }
 
+.metrics-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.metrics-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--deep) 75%, transparent);
+  border: 1px solid var(--line);
+}
+.metrics-info { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1 1 12rem; }
+.metrics-head, .metrics-status, .metrics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.metrics-key { font-weight: 700; font-size: .98rem; word-break: break-word; }
+.metrics-actions form { margin: 0; }
+
 /* --- TikTok Direct Post controls --------------------------------------------------- */
 .tt-post {
   border: 1px solid var(--line);

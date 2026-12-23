@@ -101,6 +101,20 @@ class Settings(BaseSettings):
     tiktok_redirect_uri: str | None = None
     # Direct Post (scope video.publish): privacy/interactions chosen in the panel. Off = inbox.
     tiktok_direct_post: bool = False
+    metrics_accounts: dict[str, str] = Field(
+        default_factory=lambda: {
+            "bscode": "instagram",
+            "marca_uno": "instagram",
+            "marca_ia": "instagram",
+            "personal": "instagram",
+            "bscode_fb": "facebook",
+        }
+    )
+    metrics_posts_limit: int = Field(default=30, ge=1, le=100)
+    ig_app_id: str | None = None
+    ig_app_secret: SecretStr | None = None
+    ig_redirect_uri: str | None = None
+    meta_metrics_redirect_uri: str | None = None
     manual_idea_boost: float = 20.0
     min_free_disk_gb: int = 5
 
@@ -119,6 +133,10 @@ class Settings(BaseSettings):
         "meta_app_secret",
         "meta_redirect_uri",
         "meta_page_id",
+        "ig_app_id",
+        "ig_app_secret",
+        "ig_redirect_uri",
+        "meta_metrics_redirect_uri",
         "tiktok_client_key",
         "tiktok_client_secret",
         "tiktok_redirect_uri",

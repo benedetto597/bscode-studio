@@ -6,13 +6,14 @@ Timestamps are timezone-aware UTC (`UtcDateTime`); ids are uuid4 strings.
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import Any
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -191,3 +192,40 @@ class Event(Base):
     type: Mapped[str] = mapped_column(String(64))
     payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class SocialMetric(Base):
+    """Daily account metrics (read-only contract for the dashboard)."""
+
+    __tablename__ = "social_metrics"
+
+    account_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    network: Mapped[str] = mapped_column(String(16), primary_key=True)
+    metric_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    followers: Mapped[int | None] = mapped_column(Integer)
+    media_count: Mapped[int | None] = mapped_column(Integer)
+    reach: Mapped[int | None] = mapped_column(Integer)
+    views: Mapped[int | None] = mapped_column(Integer)
+    interactions: Mapped[int | None] = mapped_column(Integer)
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class SocialPost(Base):
+    """Recent posts/reels metrics (read-only contract for the dashboard)."""
+
+    __tablename__ = "social_posts"
+
+    account_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    network: Mapped[str] = mapped_column(String(16), primary_key=True)
+    external_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    permalink: Mapped[str | None] = mapped_column(Text)
+    caption_short: Mapped[str | None] = mapped_column(String(140))
+    media_type: Mapped[str | None] = mapped_column(String(32))
+    published_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    reach: Mapped[int | None] = mapped_column(Integer)
+    views: Mapped[int | None] = mapped_column(Integer)
+    likes: Mapped[int | None] = mapped_column(Integer)
+    comments: Mapped[int | None] = mapped_column(Integer)
+    saves: Mapped[int | None] = mapped_column(Integer)
+    shares: Mapped[int | None] = mapped_column(Integer)
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
