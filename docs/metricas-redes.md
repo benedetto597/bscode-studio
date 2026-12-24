@@ -78,7 +78,7 @@ Corre solo dentro del lote nocturno (tarea «BSCode Studio Batch», 02:00). A ma
 
 Estados: `ok`, `partial` (faltó una parte), `not_connected`, `reconnect` (volver a autorizar), `error`. Código de salida 1 si hay `partial`, `reconnect` o `error`. Repetirlo no duplica filas. Una cuenta que falla no detiene a las demás ni al lote.
 
-Los tokens quedan en `<BSCODE_DATA_DIR>/secrets/metrics_<clave>.json`, nunca en la base, los registros ni el repo. El de una página no caduca por fecha. El de `instagram:<usuario>` dura 60 días y se renueva solo cada 7; si el equipo pasa más de 60 días sin ejecutar el lote, hay que volver a conectar.
+Los tokens quedan en `<BSCODE_DATA_DIR>/secrets/metrics_<clave>.json`, nunca en la base, los registros ni el repo. El de una página no caduca, pero Meta corta el acceso a los datos 90 días después de la última autorización: vuelve a pulsar *Conectar* antes. El de `instagram:<usuario>` dura 60 días y se renueva solo cada 7; si el equipo pasa más de 60 días sin ejecutar el lote, hay que volver a conectar.
 
 ## Poner en marcha
 
@@ -121,24 +121,28 @@ Si conectaste la cuenta equivocada y ya hubo una lectura, borra sus filas (`acco
 
 ## Límites de Meta
 
-- Página de Facebook: *Page Insights* solo existe con **100 o más «Me gusta»**. Debajo de eso, `reach`, `views` e `interactions` quedan NULL.
+- Página de Facebook: la documentación pide 100 «Me gusta» para *Page Insights*, aunque en la primera lectura llegaron con menos.
 - Instagram: con menos de 100 seguidores faltan métricas (p. ej. `follower_count` y demografía). Aquí `followers` sale del perfil, así que sí se guarda.
 - Los datos pueden tardar hasta 48 h.
 - `META_GRAPH_VERSION=v23.0` está disponible hasta el 8 de octubre de 2027.
 
-## Sin confirmar
+## Comprobado con Meta
 
-Nada se probó contra Meta. La documentación oficial no confirma esto; revísalo tras la primera lectura:
+Primera lectura real el 2026-12-24: cuatro Instagram y cuatro páginas, todas `ok`, con *Standard Access* y páginas de varios portafolios.
+
+- El token de la página basta para leer su Instagram.
+- Los Reels de Facebook traen `views` y `likes` sin `pages_manage_engagement`; `reach` y `shares` quedan NULL.
+- Meta entrega métricas de página incluso con menos de 100 seguidores.
+- `likes` y `comments` de las publicaciones de Facebook quedan NULL: piden `pages_read_user_content`, que no se solicita.
+- Las publicaciones de Instagram anteriores a que la cuenta fuera profesional no tienen `reach` ni `views`.
+
+Sigue sin comprobar:
 
 | Punto | Si falla |
 |---|---|
-| Nombre del rol «Instagram Tester» y ruta para aceptar la invitación | busca el equivalente en el panel de la app |
-| *Standard Access* con cuentas de otro portfolio comercial | Meta pediría App Review |
 | Corte del día: Instagram por medianoche local, Facebook por medianoche del Pacífico | valores desplazados un día |
-| Lectura de `/{página}/video_reels` (la guía la documenta; la referencia dice que no se puede leer) | sin Reels de Facebook (`partial`) |
-| Métricas de Reels de Facebook: Meta pide `pages_manage_engagement`, un permiso de escritura que aquí no se solicita | los Reels de la página se guardan sin métricas |
-| `post_impressions_unique` en Reels (retirada en Page Insights) | `reach` NULL en Reels |
-| Comentarios y reacciones sin `pages_read_user_content` | `likes`/`comments` NULL en publicaciones de Facebook |
+| Rol «Instagram Tester» para un Instagram sin página | busca el equivalente en el panel de la app |
+| Qué responde Meta al vencer los 90 días de acceso a datos | la cuenta no pasa sola a *Reconectar* |
 
 ## Documentación oficial
 

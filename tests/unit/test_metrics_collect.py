@@ -510,15 +510,26 @@ def test_facebook_reduced_fields_when_meta_refuses_the_full_ones(env):
         return None
 
     fake.reject = reject
-    fake.posts = [{"id": "42_1", "message": "hola", "created_time": "2026-12-18T12:00:00+0000"}]
+    fake.posts = [
+        {
+            "id": "42_1",
+            "message": "hola",
+            "created_time": "2026-12-18T12:00:00+0000",
+            "attachments": {"data": [{"media_type": "album"}]},
+            "shares": {"count": 2},
+        }
+    ]
     fake.reels = [{"id": "555", "description": "r", "updated_time": "2026-12-22T12:00:00+0000"}]
     fb_token(settings.secrets_dir)
     with respx.mock(assert_all_called=False) as router:
         mock_facebook(router, fake)
         assert _by_key(collect_all(settings, sf, NOW))["bscode_fb"] == "ok"
     posts = _posts(sf)
-    assert (posts["42_1"].likes, posts["42_1"].comments, posts["42_1"].shares) == (None,) * 3
-    assert posts["42_1"].media_type is None
+    assert (posts["42_1"].likes, posts["42_1"].comments) == (None, None)
+    # Only what other people write needs the extra permission.
+    assert (posts["42_1"].media_type, posts["42_1"].shares) == ("ALBUM", 2)
+    asked = [p["fields"] for k, p in fake.calls if k == "posts"]
+    assert len(asked) == 2 and "attachments" in asked[1] and "comments" not in asked[1]
     reel = posts["555"]
     assert (reel.views, reel.reach, reel.published_at) == (300, None, None)
 
