@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 from bscode_studio.render.html.kind_spec import KindSpec
@@ -129,6 +130,15 @@ def plan_title_card(
     timed = schedule(specs, start, duration, fps, words)
     step_map: dict[str, Timed] = dict(zip(keys, timed, strict=True))
 
+    # The opening card shows its hook from frame 0 and moves it in at once; the glow and the
+    # rule still follow the voice. A later card starts while the previous scene is fading
+    # out, so its text fades in on its own steps.
+    opening = start <= 0
+    hook_key, hook_post = step_map["keyword"], step_map.get("post")
+    if opening:
+        hook_key = replace(hook_key, start=start)
+        hook_post = replace(hook_post, start=start) if hook_post else None
+
     keyword_size = _display_size(keyword, max_px=124, min_px=44)
     if kicker and (post or subline) and ribbon:
         keyword_size = min(keyword_size, 96)
@@ -151,6 +161,11 @@ def plan_title_card(
         "post_size": post_size,
         "subline_size": subline_size,
         "ribbon_size": ribbon_size,
+        "affix_anim": "a-hook-drop" if opening else "rise",
+        "key_anim": "a-hook-pop" if opening else "pop",
+        "post_anim": "a-hook-rise" if opening else "rise",
+        "hook_key": hook_key,
+        "hook_post": hook_post,
         "steps": timed,
         "step_kicker": step_map.get("kicker"),
         "step_keyword": step_map["keyword"],
