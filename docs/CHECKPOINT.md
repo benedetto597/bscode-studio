@@ -4,6 +4,14 @@ Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## Hook readable on frame 0 (branch `feat/gancho-fotograma-0`, 2026-12-24, not merged)
+
+The opening `title_card` used to start empty: its text faded in, and the keyword and the closing line waited for their step (up to 1.4 s). Now the whole hook is opaque and sharp from frame 0 and only its position and size animate. An assumed improvement, not a measured one: every published Short starts the old way.
+
+- Only the card that starts at second 0 changes. The glow and the line under the hook still follow the voice; a later title card keeps fading in, because the previous scene is still leaving.
+- Checked on a copy of six real drafts: 180 frames compared, only the entrance of the opening card differs, and it settles on the same pixels. Test: `tests/integration/test_html_hook_first_frame.py`.
+- Existing previews keep the old opening until `draft rerender`; published videos do not change.
+
 ## Learning from published Shorts (merged to local `main`, 2026-12-24, not pushed)
 
 Spec `docs/superpowers/specs/2026-12-24-aprender-de-shorts-design.md`, user doc `docs/aprendizaje.md`. Gemini implemented the nightly reading (T-0179); its quota ran out, so Claude wrote the rest. Tests first.

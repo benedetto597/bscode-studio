@@ -88,6 +88,13 @@ def test_hook_is_readable_on_the_first_frame(name, tmp_path):
         ink = _ink(first_shot, box, (last_shot, last[cls]))
         assert ink >= MIN_INK, f".{cls} is faint on frame 0: {ink:.0%} of its final ink"
 
+    def gaps(parts: dict[str, Box]) -> list[float]:
+        stack = [parts[cls] for cls in HOOK if cls in parts]
+        return [b.y - (a.y + a.h) for a, b in zip(stack, stack[1:], strict=False)]
+
+    for at_start, settled in zip(gaps(shown), gaps(last), strict=True):
+        assert at_start >= settled - 1, "two lines of the hook run into each other on frame 0"
+
 
 @pytest.mark.parametrize("words", [None, LATE], ids=["no-voice", "keyword-spoken-late"])
 def test_hook_still_moves_in(words):
