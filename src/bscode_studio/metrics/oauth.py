@@ -9,16 +9,21 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlencode
 
 import httpx
 
 from bscode_studio.config import Settings
-from bscode_studio.metrics.accounts import AccountToken
+from bscode_studio.metrics.accounts import Account, AccountToken
 from bscode_studio.publish.base import PublishError
-from bscode_studio.publish.meta_auth import dialog_oauth_url, exchange_user_token, pick_page
+from bscode_studio.publish.meta_auth import (
+    dialog_oauth_url,
+    exchange_user_token,
+    find_page,
+    list_pages,
+)
 from bscode_studio.publish.meta_graph import GraphClient
 from bscode_studio.publish.youtube_auth import AuthMissing
 
@@ -29,23 +34,28 @@ IG_LONG_URL = f"{IG_GRAPH_HOST}/access_token"
 IG_REFRESH_URL = f"{IG_GRAPH_HOST}/refresh_access_token"
 
 IG_SCOPES = "instagram_business_basic,instagram_business_manage_insights"
-FB_SCOPES = "pages_show_list,pages_read_engagement,read_insights,pages_manage_engagement"
+# business_management: without it Meta does not list the pages that belong to a business portfolio.
+FB_SCOPES = (
+    "pages_show_list,pages_read_engagement,read_insights,"
+    "instagram_basic,instagram_manage_insights,business_management"
+)
+FB_PAGE_FIELDS = "id,name,access_token,instagram_business_account{id,username}"
 
 STATE_TTL_SECONDS = 600
 _NETWORK_MESSAGE = "No se pudo contactar con Meta; inténtalo de nuevo."
 
 
-def missing_config(network: str, settings: Settings) -> list[str]:
-    """Return the missing env variable names required to connect an account of ``network``."""
+def missing_config(login: str, settings: Settings) -> list[str]:
+    """Return the missing env variable names required by a login (``Account.login``)."""
     missing: list[str] = []
-    if network == "instagram":
+    if login == "instagram":
         if not settings.ig_app_id:
             missing.append("IG_APP_ID")
         if settings.ig_app_secret is None:
             missing.append("IG_APP_SECRET")
         if not settings.ig_redirect_uri:
             missing.append("IG_REDIRECT_URI")
-    elif network == "facebook":
+    elif login == "facebook":
         if not settings.meta_app_id:
             missing.append("META_APP_ID")
         if settings.meta_app_secret is None:
@@ -55,8 +65,8 @@ def missing_config(network: str, settings: Settings) -> list[str]:
     return missing
 
 
-def _require_config(network: str, settings: Settings) -> None:
-    missing = missing_config(network, settings)
+def _require_config(login: str, settings: Settings) -> None:
+    missing = missing_config(login, settings)
     if missing:
         joined = ", ".join(missing)
         raise AuthMissing(f"Falta configurar en .env: {joined}.")
@@ -230,13 +240,33 @@ def facebook_auth_url(settings: Settings, state: str) -> str:
     )
 
 
+def _page_token(account: Account, page: dict, when: datetime) -> AccountToken | None:
+    """Token of the page itself or of its linked Instagram; both use the page access token."""
+    source = page.get("instagram_business_account") if account.via_page else page
+    if not isinstance(source, dict) or not source.get("id"):
+        return None
+    return AccountToken(
+        network=account.network,
+        account_id=str(source["id"]),
+        username=str(source.get("username" if account.via_page else "name") or ""),
+        access_token=str(page["access_token"]),
+        expires_at=None,
+        refreshed_at=when,
+        via_page=account.via_page,
+    )
+
+
 def facebook_exchange_code(
     settings: Settings,
     code: str,
-    expected: str | None = None,
+    accounts: Sequence[Account],
     http: httpx.Client | None = None,
     now: datetime | None = None,
-) -> AccountToken:
+) -> dict[str, AccountToken]:
+    """Turn one Facebook login into the tokens of ``accounts``, by key.
+
+    Accounts whose page was not authorized, or has no linked Instagram, are left out.
+    """
     _require_config("facebook", settings)
     when = now or datetime.now(UTC)
     own = http is None
@@ -250,17 +280,16 @@ def facebook_exchange_code(
             now=when,
         )
         try:
-            page = pick_page(settings, user_token, client, expected=expected)
+            pages = list_pages(settings, user_token, client, fields=FB_PAGE_FIELDS)
         except PublishError as exc:
             raise AuthMissing(str(exc)) from None
-        return AccountToken(
-            network="facebook",
-            account_id=str(page["id"]),
-            username=str(page.get("name") or ""),
-            access_token=str(page["access_token"]),
-            expires_at=None,
-            refreshed_at=when,
-        )
+        found: dict[str, AccountToken] = {}
+        for account in accounts:
+            page = find_page(settings, pages, account.expected)
+            token = _page_token(account, page, when) if page else None
+            if token is not None:
+                found[account.key] = token
+        return found
     finally:
         if own:
             client.close()

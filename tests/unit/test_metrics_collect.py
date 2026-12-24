@@ -24,6 +24,7 @@ from tests.metrics_support import (
     ig_token,
     mock_facebook,
     mock_instagram,
+    mock_instagram_by_page,
     read_token_file,
 )
 
@@ -117,6 +118,29 @@ def test_instagram_rows_and_posts(env):
     assert image.media_type == "IMAGE" and image.caption_short is None
     assert image.saves == 0  # a real zero stays zero
     assert image.shares is None  # not delivered
+
+
+def test_instagram_through_its_page_gives_the_same_rows(env):
+    settings, sf = env
+    fake = FakeInstagram(token="tok-page")
+    # Page tokens do not expire and cannot be refreshed, however old they are.
+    ig_token(
+        settings.secrets_dir,
+        "bscode",
+        fake.token,
+        fake.user_id,
+        via_page=True,
+        expires_at=None,
+        refreshed_at=NOW - timedelta(days=200),
+    )
+    with respx.mock(assert_all_called=False) as router:
+        mock_instagram_by_page(router, fake)
+        results = collect_all(settings, sf, NOW)
+    assert _by_key(results)["bscode"] == "ok"
+    assert "refresh" not in fake.kinds()
+    row = _metrics(sf, "bscode")[D1]
+    assert (row.network, row.followers, row.reach, row.views) == ("instagram", 42, 10, 25)
+    assert set(_posts(sf)) == {"m1", "m2"}
 
 
 def test_each_day_is_asked_with_local_midnight_bounds(env):

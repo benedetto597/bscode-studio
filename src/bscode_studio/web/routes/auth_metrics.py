@@ -8,6 +8,7 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from bscode_studio.config import Settings
 from bscode_studio.metrics.accounts import (
     Account,
     ConnectRefused,
@@ -50,21 +51,42 @@ def start(request: Request, key: str):
     if account is None:
         raise HTTPException(404)
     settings = svc_of(request).settings
-    missing = missing_config(account.network, settings)
+    missing = missing_config(account.login, settings)
     if missing:
         return _error(f"Falta configurar en .env: {', '.join(missing)}.", 400)
     state = request.app.state.metrics_states.issue(account.key)
     url = (
         instagram_auth_url(settings, state)
-        if account.network == "instagram"
+        if account.login == "instagram"
         else facebook_auth_url(settings, state)
     )
     return RedirectResponse(url, status_code=302)
 
 
+def _connect_pages(settings: Settings, account: Account, code: str) -> None:
+    """One Facebook login connects every account read through a page, ``account`` among them."""
+    accounts = [a for a in registry(settings) if a.login == "facebook"]
+    tokens = facebook_exchange_code(settings, code, accounts)
+    for other in accounts:
+        if other.key in tokens and other.key != account.key:
+            try:
+                connect(settings, other, tokens[other.key])
+            except ConnectRefused as exc:
+                log.warning("metrics connect skipped for %s: %s", other.key, exc)
+    if account.key not in tokens:
+        page = account.expected or settings.meta_page_id or settings.meta_page_name
+        reason = (
+            "no se autorizó o no tiene un Instagram enlazado"
+            if account.via_page
+            else ("no se autorizó")
+        )
+        raise AuthMissing(f"La página «{page}» {reason}. Vuelve a conectar y márcala.")
+    connect(settings, account, tokens[account.key])
+
+
 def _callback(
     request: Request,
-    network: str,
+    login: str,
     code: str | None,
     state: str | None,
     error: str | None,
@@ -80,17 +102,15 @@ def _callback(
     if not key:
         return _error("Solicitud inválida o caducada. Vuelve a conectar desde Estado.", 400)
     account = _find_account(request, key)
-    if account is None or account.network != network:
+    if account is None or account.login != login:
         return _error("La solicitud no corresponde a esta red. Vuelve a intentarlo.", 400)
     if not code:
         return _error("No se recibió un código de autorización.", 400)
     try:
-        token = (
-            instagram_exchange_code(settings, code)
-            if network == "instagram"
-            else facebook_exchange_code(settings, code, expected=account.expected)
-        )
-        connect(settings, account, token)
+        if login == "instagram":
+            connect(settings, account, instagram_exchange_code(settings, code))
+        else:
+            _connect_pages(settings, account, code)
     except (AuthMissing, ConnectRefused, PublishError) as exc:
         log.warning("metrics connect failed for %s: %s", account.key, type(exc).__name__)
         return _error(str(exc), 400)

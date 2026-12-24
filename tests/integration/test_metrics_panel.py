@@ -173,19 +173,75 @@ def test_callback_refuses_an_account_already_connected_elsewhere(make_client):
     assert load_token(svc.settings.secrets_dir, "marca_ia") is None
 
 
-@respx.mock
-def test_facebook_callback_saves_the_page(make_client):
-    svc, client = make_client()
+def _mock_facebook_login(*pages: dict):
     oauth = respx.get("https://graph.facebook.com/v23.0/oauth/access_token")
     oauth.side_effect = [
         httpx.Response(200, json={"access_token": "short-tok"}),
         httpx.Response(200, json={"access_token": "long-tok", "expires_in": 5184000}),
     ]
     respx.get("https://graph.facebook.com/v23.0/me/accounts").mock(
-        return_value=httpx.Response(
-            200, json={"data": [{"id": "42", "name": "BSCode", "access_token": "page-tok"}]}
-        )
+        return_value=httpx.Response(200, json={"data": list(pages)})
     )
+
+
+BSCODE_PAGE = {
+    "id": "42",
+    "name": "BSCode",
+    "access_token": "page-tok",
+    "instagram_business_account": {"id": "17", "username": "bscode.dev"},
+}
+ARTE_PAGE = {
+    "id": "9",
+    "name": "Mi Arte",
+    "access_token": "arte-tok",
+    "instagram_business_account": {"id": "18", "username": "marca.uno"},
+}
+BY_PAGE = {
+    "bscode": "instagram_page",
+    "bscode_fb": "facebook",
+    "marca_uno": "instagram_page:Mi Arte",
+    "suelta": "instagram",
+}
+
+
+@respx.mock
+def test_one_facebook_login_connects_every_account_read_through_a_page(make_client):
+    svc, client = make_client()
+    svc.settings.metrics_accounts = BY_PAGE
+    start = client.get("/auth/metrics/marca_uno/start")
+    loc = urlsplit(start.headers["location"])
+    assert loc.netloc == "www.facebook.com"
+    _mock_facebook_login(BSCODE_PAGE, ARTE_PAGE)
+    r = client.get(
+        "/auth/metrics/facebook/callback",
+        params={"code": "c", "state": parse_qs(loc.query)["state"][0]},
+    )
+    assert r.status_code == 302 and r.headers["location"] == "/status?metrics=marca_uno"
+    secrets = svc.settings.secrets_dir
+    assert load_token(secrets, "bscode").access_token == "page-tok"
+    assert load_token(secrets, "marca_uno").username == "marca.uno"
+    assert load_token(secrets, "bscode_fb").network == "facebook"
+    assert load_token(secrets, "suelta") is None  # it has its own login
+
+
+@respx.mock
+def test_a_page_left_out_of_the_login_is_named_and_the_rest_connects(make_client):
+    svc, client = make_client()
+    svc.settings.metrics_accounts = BY_PAGE
+    _mock_facebook_login(BSCODE_PAGE)
+    r = client.get(
+        "/auth/metrics/facebook/callback",
+        params={"code": "c", "state": _state(client, "marca_uno")},
+    )
+    assert r.status_code == 400 and "Mi Arte" in r.text
+    assert load_token(svc.settings.secrets_dir, "marca_uno") is None
+    assert load_token(svc.settings.secrets_dir, "bscode") is not None
+
+
+@respx.mock
+def test_facebook_callback_saves_the_page(make_client):
+    svc, client = make_client()
+    _mock_facebook_login(BSCODE_PAGE)
     r = client.get(
         "/auth/metrics/facebook/callback",
         params={"code": "c", "state": _state(client, "bscode_fb")},

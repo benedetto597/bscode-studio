@@ -91,7 +91,7 @@ class FakeInstagram:
         path, params = request.url.path, dict(request.url.params)
         if path == "/refresh_access_token":
             kind = "refresh"
-        elif path.endswith("/me"):
+        elif path.endswith("/me") or path == f"/v23.0/{self.user_id}":
             kind = "me"
         elif path == f"/v23.0/{self.user_id}/insights":
             kind = "account_insights"
@@ -139,6 +139,18 @@ def mock_instagram(router: respx.Router, *fakes: FakeInstagram) -> None:
         return fake.handle(request) if fake else graph_error(190, 401, "bad token")
 
     router.route(host="graph.instagram.com").mock(side_effect=dispatch)
+
+
+def mock_instagram_by_page(router: respx.Router, fake: FakeInstagram) -> None:
+    """The same account, read from graph.facebook.com with the token of its page."""
+
+    def dispatch(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == f"Bearer {fake.token}"
+        assert "access_token" not in request.url.params
+        assert not request.url.path.endswith("/me")  # with a page token, "me" is the page
+        return fake.handle(request)
+
+    router.route(host="graph.facebook.com").mock(side_effect=dispatch)
 
 
 def _end(day: date) -> str:

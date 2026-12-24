@@ -406,22 +406,30 @@ def _collect_instagram(
     now: datetime,
     http: httpx.Client,
 ) -> Result:
-    if token.refreshed_at is None or now - token.refreshed_at >= REFRESH_INTERVAL:
+    # Page tokens do not expire, so there is nothing to refresh.
+    if not token.via_page and (
+        token.refreshed_at is None or now - token.refreshed_at >= REFRESH_INTERVAL
+    ):
         try:
             token = instagram_refresh(token, http=http, now=now)
             save_token(settings.secrets_dir, account.key, token)
         except Exception as exc:
             log.warning("metrics %s: token refresh failed (%s)", account.key, type(exc).__name__)
 
-    gc = GraphClient(
-        settings.meta_graph_version,
-        token.access_token,
-        http=http,
-        host=IG_GRAPH_HOST,
-        token_in_query=True,
-    )
+    if token.via_page:
+        gc = GraphClient(settings.meta_graph_version, token.access_token, http=http)
+        profile_path, id_field = token.account_id, "id"  # "me" would be the page
+    else:
+        gc = GraphClient(
+            settings.meta_graph_version,
+            token.access_token,
+            http=http,
+            host=IG_GRAPH_HOST,
+            token_in_query=True,
+        )
+        profile_path, id_field = "me", "user_id"
     try:
-        profile = gc.get("me", fields="user_id,username,followers_count,media_count")
+        profile = gc.get(profile_path, fields=f"{id_field},username,followers_count,media_count")
     except MetaAuthError:
         mark_revoked(settings.secrets_dir, account.key, now)
         return Result(account.key, account.network, "reconnect", "Token revocado; reconecta")
@@ -429,7 +437,7 @@ def _collect_instagram(
         log.warning("metrics %s: profile failed (%s)", account.key, exc)
         return Result(account.key, account.network, "error", str(exc))
 
-    user_id = str(profile.get("user_id") or token.account_id)
+    user_id = str(profile.get(id_field) or token.account_id)
     tz = ZoneInfo(settings.timezone)
     today = now.astimezone(tz).date()
     days = (today - timedelta(days=1), today - timedelta(days=2), today - timedelta(days=3))

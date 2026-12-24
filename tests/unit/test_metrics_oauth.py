@@ -9,7 +9,7 @@ import respx
 from pydantic import SecretStr
 
 from bscode_studio.config import Settings
-from bscode_studio.metrics.accounts import AccountToken
+from bscode_studio.metrics.accounts import Account, AccountToken
 from bscode_studio.metrics.oauth import (
     FB_SCOPES,
     IG_SCOPES,
@@ -46,9 +46,14 @@ def _settings(**kw) -> Settings:
 
 def test_scopes_are_read_oriented():
     assert IG_SCOPES == "instagram_business_basic,instagram_business_manage_insights"
-    assert FB_SCOPES == (
-        "pages_show_list,pages_read_engagement,read_insights,pages_manage_engagement"
-    )
+    assert FB_SCOPES.split(",") == [
+        "pages_show_list",
+        "pages_read_engagement",
+        "read_insights",
+        "instagram_basic",
+        "instagram_manage_insights",
+        "business_management",
+    ]
 
 
 def test_instagram_auth_url():
@@ -149,23 +154,22 @@ def test_facebook_auth_url():
     assert q["client_id"] == ["111"] and q["state"] == ["st4te"]
 
 
-def _mock_facebook_exchange():
+def _mock_facebook_exchange(*pages: dict):
     oauth = respx.get(f"{FB}/oauth/access_token")
     oauth.side_effect = [
         httpx.Response(200, json={"access_token": "short-tok"}),
         httpx.Response(200, json={"access_token": "long-tok", "expires_in": 5184000}),
     ]
-    respx.get(f"{FB}/me/accounts").mock(
-        return_value=httpx.Response(
-            200,
-            json={
-                "data": [
-                    {"id": "9", "name": "Otra", "access_token": "other-tok"},
-                    {"id": "42", "name": "BSCode", "access_token": "page-tok"},
-                ]
-            },
-        )
+    data = pages or (
+        {
+            "id": "9",
+            "name": "Otra",
+            "access_token": "other-tok",
+            "instagram_business_account": {"id": "179", "username": "otra.ig"},
+        },
+        {"id": "42", "name": "BSCode", "access_token": "page-tok"},
     )
+    respx.get(f"{FB}/me/accounts").mock(return_value=httpx.Response(200, json={"data": list(data)}))
     return oauth
 
 
@@ -176,7 +180,8 @@ def _mock_facebook_exchange():
 @respx.mock
 def test_facebook_exchange_picks_the_page(expected, page_id, token):
     oauth = _mock_facebook_exchange()
-    result = facebook_exchange_code(_settings(), "c0de", expected=expected, now=NOW)
+    account = Account("p", "facebook", expected)
+    result = facebook_exchange_code(_settings(), "c0de", [account], now=NOW)["p"]
     assert oauth.calls[0].request.url.params["redirect_uri"] == FB_REDIRECT
     assert result.network == "facebook"
     assert (result.account_id, result.access_token) == (page_id, token)
@@ -184,15 +189,49 @@ def test_facebook_exchange_picks_the_page(expected, page_id, token):
 
 
 @respx.mock
-def test_facebook_exchange_unknown_page_is_refused():
+def test_one_facebook_login_covers_pages_and_their_instagram():
     _mock_facebook_exchange()
-    with pytest.raises(AuthMissing, match="Nadie"):
-        facebook_exchange_code(_settings(), "c0de", expected="Nadie")
+    found = facebook_exchange_code(
+        _settings(),
+        "c0de",
+        [
+            Account("otra", "instagram", "Otra", via_page=True),
+            Account("otra_fb", "facebook", "Otra"),
+            Account("bscode_fb", "facebook"),
+        ],
+        now=NOW,
+    )
+    assert list(found) == ["otra", "otra_fb", "bscode_fb"]
+    ig = found["otra"]
+    assert (ig.network, ig.account_id, ig.username) == ("instagram", "179", "otra.ig")
+    assert (ig.access_token, ig.via_page, ig.expires_at) == ("other-tok", True, None)
+    assert found["otra_fb"].via_page is False
+
+
+@respx.mock
+def test_what_was_not_authorized_is_left_out():
+    _mock_facebook_exchange()
+    found = facebook_exchange_code(
+        _settings(),
+        "c0de",
+        [
+            Account("nadie", "facebook", "Nadie"),
+            Account("sin_ig", "instagram", "BSCode", via_page=True),  # page without Instagram
+            Account("bscode_fb", "facebook"),
+        ],
+    )
+    assert list(found) == ["bscode_fb"]
+
+
+@respx.mock
+def test_a_page_without_token_is_left_out():
+    _mock_facebook_exchange({"id": "42", "name": "BSCode"})
+    assert facebook_exchange_code(_settings(), "c0de", [Account("p", "facebook")]) == {}
 
 
 def test_facebook_missing_redirect_is_named():
     with pytest.raises(AuthMissing, match="META_METRICS_REDIRECT_URI"):
-        facebook_exchange_code(_settings(meta_metrics_redirect_uri=None), "c0de")
+        facebook_exchange_code(_settings(meta_metrics_redirect_uri=None), "c0de", [])
 
 
 def test_state_is_bound_to_the_key_and_single_use():

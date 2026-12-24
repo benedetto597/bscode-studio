@@ -15,13 +15,23 @@ log = logging.getLogger(__name__)
 
 KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 NETWORKS = frozenset({"instagram", "facebook"})
+# An Instagram read with the permissions of the Facebook page it is linked to.
+VIA_PAGE = "instagram_page"
 
 
 @dataclass(frozen=True)
 class Account:
+    """``expected`` is the username, or the page (id or name) when a page gives the access."""
+
     key: str
     network: str
     expected: str | None = None
+    via_page: bool = False
+
+    @property
+    def login(self) -> str:
+        """Where the account is authorized: one Facebook login covers every page."""
+        return "facebook" if self.via_page else self.network
 
 
 @dataclass
@@ -33,6 +43,7 @@ class AccountToken:
     expires_at: datetime | None = None
     refreshed_at: datetime | None = None
     revoked_at: datetime | None = None
+    via_page: bool = False
 
 
 class ConnectRefused(ValueError):
@@ -51,11 +62,14 @@ def registry(settings: Settings) -> list[Account]:
             continue
         network, sep, raw_expected = raw_spec.partition(":")
         network = network.strip()
+        via_page = network == VIA_PAGE
+        if via_page:
+            network = "instagram"
         if network not in NETWORKS:
             log.warning("metrics: skipping account %r with unsupported network %r", key, network)
             continue
         expected = raw_expected.strip() or None if sep else None
-        accounts.append(Account(key=key, network=network, expected=expected))
+        accounts.append(Account(key=key, network=network, expected=expected, via_page=via_page))
     return accounts
 
 
@@ -84,6 +98,7 @@ def save_token(secrets_dir: Path, key: str, token: AccountToken) -> None:
             "expires_at": token.expires_at.isoformat() if token.expires_at else None,
             "refreshed_at": token.refreshed_at.isoformat() if token.refreshed_at else None,
             "revoked_at": token.revoked_at.isoformat() if token.revoked_at else None,
+            "via_page": token.via_page,
         },
     )
 
@@ -115,6 +130,7 @@ def load_token(secrets_dir: Path, key: str) -> AccountToken | None:
             expires_at=_parse_dt(data.get("expires_at")),
             refreshed_at=_parse_dt(data.get("refreshed_at")),
             revoked_at=_parse_dt(data.get("revoked_at")),
+            via_page=data.get("via_page") is True,
         )
     except (KeyError, TypeError, ValueError):
         return None
@@ -139,7 +155,7 @@ def mark_revoked(secrets_dir: Path, key: str, now: datetime | None = None) -> No
 
 def connect(settings: Settings, account: Account, token: AccountToken) -> None:
     """Validate slot ownership and expected username before saving the account token."""
-    if account.network == "instagram" and account.expected:
+    if account.login == "instagram" and account.expected:
         wanted = account.expected.lstrip("@")
         actual = token.username.lstrip("@")
         if wanted.lower() != actual.lower():

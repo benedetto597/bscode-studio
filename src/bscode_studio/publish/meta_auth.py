@@ -114,30 +114,36 @@ def exchange_user_token(
     return str(user_token), expires_at
 
 
-def pick_page(
+def list_pages(
     settings: Settings,
     user_token: str,
     http: httpx.Client,
     *,
-    expected: str | None = None,
-) -> dict:
-    """List ``me/accounts`` and return the requested Facebook Page dict (with its access_token)."""
+    fields: str = "id,name,access_token",
+) -> list[dict]:
+    """Return the Facebook Pages the person authorized, each with its access_token."""
     accounts = GraphClient(settings.meta_graph_version, user_token, http=http).get(
-        "me/accounts", fields="id,name,access_token", limit=ACCOUNTS_LIMIT
+        "me/accounts", fields=fields, limit=ACCOUNTS_LIMIT
     )
-    pages = [p for p in accounts.get("data") or [] if isinstance(p, dict)]
+    return [p for p in accounts.get("data") or [] if isinstance(p, dict)]
+
+
+def find_page(settings: Settings, pages: list[dict], expected: str | None = None) -> dict | None:
+    """Pick a page by id or name (default: the publishing one). None if absent or without token."""
     if expected:
-        page = next(
-            (p for p in pages if p.get("id") == expected or p.get("name") == expected), None
-        )
-        wanted = expected
+        page = next((p for p in pages if expected in (p.get("id"), p.get("name"))), None)
     elif settings.meta_page_id:
         page = next((p for p in pages if p.get("id") == settings.meta_page_id), None)
-        wanted = settings.meta_page_id
     else:
         page = next((p for p in pages if p.get("name") == settings.meta_page_name), None)
-        wanted = settings.meta_page_name
-    if page is None or not page.get("access_token"):
+    return page if page and page.get("access_token") else None
+
+
+def pick_page(settings: Settings, user_token: str, http: httpx.Client) -> dict:
+    """List ``me/accounts`` and return the publishing Facebook Page dict (with its access_token)."""
+    page = find_page(settings, list_pages(settings, user_token, http))
+    if page is None:
+        wanted = settings.meta_page_id or settings.meta_page_name
         raise AuthMissing(
             f"Página '{wanted}' no encontrada entre las primeras {ACCOUNTS_LIMIT} páginas de "
             "tu cuenta de Meta; revisa META_PAGE_NAME "
