@@ -120,7 +120,8 @@ class ShortRow:
 def _numbers(e: Effect) -> str:
     text = f"Se quedan {e.stay_rate * 100:.0f} de cada 100, frente a {e.stay_rate_others * 100:.0f}"
     if e.watched_pct is not None and e.watched_pct_others is not None:
-        text += f"; ven el {e.watched_pct:.0f} % de media, frente al {e.watched_pct_others:.0f} %"
+        mine, others = (f"{pct:.0f}\u00a0%" for pct in (e.watched_pct, e.watched_pct_others))
+        text += f"; ven el {mine} de media, frente al {others}"
     return f"{text}. {e.shorts} {'Short' if e.shorts == 1 else 'Shorts'}."
 
 

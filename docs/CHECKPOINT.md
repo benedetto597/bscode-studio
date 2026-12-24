@@ -1,8 +1,17 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-12-22 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
+
+## Learning from published Shorts (branch `feat/aprender-shorts`, 2026-12-24, not merged)
+
+Spec `docs/superpowers/specs/2026-12-24-aprender-de-shorts-design.md`, user doc `docs/aprendizaje.md`. Gemini implemented the nightly reading (T-0179); its quota ran out, so Claude wrote the rest. Tests first.
+
+- Done: table `short_results` (Alembic 0005), feed views, stayed views, average watched and retention curve per Short; package `learning/` (traits, model, brief, store, plan, explain); roles in the batch, hints in the author prompt, order of «Por grabar», page `/aprendizaje`, card «Por qué este borrador», publishing-hour hint.
+- Checked on a copy of the real data with a real read of YouTube Analytics. The real database is still at 0004: the panel and the batch apply 0005 when they start with this code.
+- After merging: restart the panel and run `bscode-studio metrics collect` once. The batch reads YouTube after writing the drafts, so without that the first night still learns nothing.
+- Follow-ups: the radar sends ideas without a real theme («avec the watch», «cartoon»); a manual idea scores 20 and radar ideas about 80, so it waits behind them.
 
 ## Daily social metrics (branch `bene/feat-metricas-redes-8b498b`, 2026-12-22)
 

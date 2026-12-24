@@ -50,7 +50,7 @@ _CONFIDENCE_EN = {HIGH: "high", MEDIUM: "medium", LOW: "low"}
 def next_role(recent: Sequence[str], share: float) -> str:
     """Role of the next draft so that at least ``share`` of them try something new."""
     decided = [r for r in recent if r != ASKED]
-    due = math.floor((len(decided) + 1) * share + 1e-9)
+    due = math.floor((len(decided) + 1) * share + 0.05)  # so that 0.33 means one in three
     return EXPLORE if decided.count(EXPLORE) < due else EXPLOIT
 
 

@@ -98,7 +98,7 @@
     {% for s in shorts %}
     <li class="learn-item">
       <h3 class="video-title"><a href="/drafts/{{ s.draft_id }}">{{ s.title }}</a></h3>
-      <p class="learn-nums"><span><strong>{{ s.stayed }}</strong> de cada 100 se quedan</span>{% if s.watched is not none %} <span>ven el <strong>{{ s.watched }} %</strong></span>{% endif %}</p>
+      <p class="learn-nums"><span><strong>{{ s.stayed }}</strong> de cada 100 se quedan</span>{% if s.watched is not none %} <span>ven el <strong>{{ s.watched }}&nbsp;%</strong></span>{% endif %}</p>
       <p class="meta">{{ s.shown }} vistas en el feed · {{ s.when }}</p>
     </li>
     {% endfor %}

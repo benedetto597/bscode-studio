@@ -38,7 +38,7 @@ Only the feed counts, because viewers coming from search or from the channel pag
 | `retention` | JSON list of floats, NULL (`audienceWatchRatio`, evenly spaced from start to end) |
 | `fetched_at` | UTC datetime |
 
-Requests: one report `dimensions=video,insightTrafficSourceType` for up to 60 Shorts of the last 365 days, plus one retention report per Short. Read-only, same authorization as the current metrics.
+Requests: one report `dimensions=video,insightTrafficSourceType` for the Shorts of the last 365 days that are among the latest `METRICS_POSTS_LIMIT` posts (60 at most), plus one retention report per Short. Read-only, same authorization as the current metrics.
 
 ## Traits
 
@@ -68,9 +68,9 @@ A Short counts once it is 48 h old and has at least 20 feed views. Under 5 Short
 
 ## How it influences
 
-1. **Idea choice.** The theme's lift adds at most ±12 points to the radar score (40 points per unit of lift).
+1. **Idea choice.** The theme's lift adds at most ±12 points to the radar score (40 points per unit of lift). The theme comes from the title: radar keywords are loose tags. Among equal scores, ideas with a known theme go first.
 2. **Script.** The author receives the usable hints as hints, with their confidence, and the common leak in the second scene. The schema rules win.
-3. **Trying new things.** At least one of every three batch drafts is `explorar`: it takes the theme with least evidence and one writing trait that was tried least. The rest are `explotar`. A draft Edgar asks for is `pedido`: hints only.
+3. **Trying new things.** At least one of every three batch drafts is `explorar`: it takes the known theme with the fewest scripts so far, at most 20 radar points behind the best idea, and one writing trait that was tried least. The rest are `explotar`. A draft Edgar asks for is `pedido`: hints only.
 4. **Order of "Por grabar".** Best forecast first, and every third place goes to a draft that tries something never published. Without enough data the order does not change.
 5. **Publishing time.** Shown as a hint next to the YouTube time. The proposed time does not change.
 

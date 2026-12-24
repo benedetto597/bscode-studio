@@ -62,6 +62,7 @@ def test_the_share_can_be_turned_off_or_raised():
     assert next_role([EXPLOIT] * 9, 0.0) == EXPLOIT
     assert next_role([EXPLORE] * 9, 1.0) == EXPLORE
     assert next_role([], 1.0) == EXPLORE
+    assert next_role([EXPLOIT, EXPLOIT], 0.33) == EXPLORE  # as people write a third
 
 
 def test_drafts_edgar_asked_for_do_not_count():
