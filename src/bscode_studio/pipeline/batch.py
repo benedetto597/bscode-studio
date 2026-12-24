@@ -386,6 +386,7 @@ def regenerate(svc: Services, draft_id: str, note: str) -> None:
             DraftState.failed,
         ):
             raise InvalidTransition(f"regenerate: draft is {DraftState(draft.state).value}")
+        had_failed = DraftState(draft.state) is DraftState.failed
         # rejected/failed/manual packages describe the old video; a guarded DELETE never
         # removes one that was claimed (publishing) since we read it
         gone = session.execute(
@@ -411,6 +412,8 @@ def regenerate(svc: Services, draft_id: str, note: str) -> None:
         assert draft is not None
         draft.alignment_json = None
         record_event(session, draft_id, "regenerate", {"note": note[:500]})
+        if had_failed:  # the failure sent the idea back to the queue
+            set_idea_status(svc, session, draft, "selected")
         session.commit()
     if footage_sb is not None:
         _regenerate_footage(svc, draft_id, footage_sb)
