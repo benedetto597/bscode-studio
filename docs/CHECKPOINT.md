@@ -10,7 +10,7 @@ Spec `docs/superpowers/specs/2026-12-22-metricas-redes-design.md`, user doc and 
 
 - Done: `metrics/` package, tables `social_metrics` and `social_posts` (Alembic 0003), `bscode-studio metrics collect`, hook at the end of `batch`, per-account authorization in Estado. Full suite without `slow` and ruff passed on `gemini/T-0172`.
 - 2026-12-24, branch `bene/metricas-por-pagina` (on top of T-0172): one Facebook login connects every page and its Instagram (`instagram_page`).
-- Pending: back up `studio.db`, merge to `main`, redirect URI and permissions in the Meta app, `.env`, authorize once, first real read to settle the "Sin confirmar" table.
+- Merged to local `main` and connected on 2026-12-24: first real read of 8 accounts, all `ok`. Not pushed. Reauthorize before 2027-03-24 (90 days of data access).
 
 ## Panel sections and legible video (merged to `main`, 2026-12-22)
 

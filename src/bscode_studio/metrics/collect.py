@@ -50,7 +50,8 @@ FB_POST_FIELDS = (
     "id,message,permalink_url,created_time,attachments{media_type},shares,"
     "comments.limit(0).summary(true),reactions.limit(0).summary(true)"
 )
-FB_POST_FIELDS_FALLBACK = "id,message,permalink_url,created_time"
+# Comments and reactions need pages_read_user_content, which is not requested.
+FB_POST_FIELDS_FALLBACK = "id,message,permalink_url,created_time,attachments{media_type},shares"
 FB_POST_METRICS = "post_total_media_view_unique,post_media_view"
 FB_REEL_FIELDS = "id,description,permalink_url,created_time,updated_time"
 FB_REEL_FIELDS_FALLBACK = "id,description,updated_time"
