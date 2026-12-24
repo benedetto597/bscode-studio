@@ -43,17 +43,23 @@ class MetaToken:
     revoked_at: datetime | None = None  # set when Meta answered 190 (token invalid/revoked)
 
 
-def auth_url(settings: Settings, state: str) -> str:
+def dialog_oauth_url(settings: Settings, state: str, *, redirect_uri: str, scopes: str) -> str:
     query = urlencode(
         {
             "client_id": settings.meta_app_id or "",
-            "redirect_uri": settings.meta_redirect_uri or "",
+            "redirect_uri": redirect_uri,
             "state": state,
-            "scope": SCOPES,
+            "scope": scopes,
             "response_type": "code",
         }
     )
     return f"https://www.facebook.com/{settings.meta_graph_version}/dialog/oauth?{query}"
+
+
+def auth_url(settings: Settings, state: str) -> str:
+    return dialog_oauth_url(
+        settings, state, redirect_uri=settings.meta_redirect_uri or "", scopes=SCOPES
+    )
 
 
 def _token_request(settings: Settings, http: httpx.Client, **params: str) -> dict:
@@ -81,47 +87,83 @@ def _token_request(settings: Settings, http: httpx.Client, **params: str) -> dic
     return body
 
 
+def exchange_user_token(
+    settings: Settings,
+    code: str,
+    redirect_uri: str,
+    http: httpx.Client,
+    *,
+    now: datetime | None = None,
+) -> tuple[str, datetime | None]:
+    """Exchange an authorization code for a long-lived Facebook user token."""
+    short = _token_request(settings, http, redirect_uri=redirect_uri, code=code)
+    long = _token_request(
+        settings,
+        http,
+        grant_type="fb_exchange_token",
+        fb_exchange_token=short["access_token"],
+    )
+    user_token = long["access_token"]
+    expires_in = long.get("expires_in")
+    when = now or datetime.now(UTC)
+    expires_at = (
+        when + timedelta(seconds=int(expires_in))
+        if isinstance(expires_in, int | float) and expires_in > 0
+        else None
+    )
+    return str(user_token), expires_at
+
+
+def list_pages(
+    settings: Settings,
+    user_token: str,
+    http: httpx.Client,
+    *,
+    fields: str = "id,name,access_token",
+) -> list[dict]:
+    """Return the Facebook Pages the person authorized, each with its access_token."""
+    accounts = GraphClient(settings.meta_graph_version, user_token, http=http).get(
+        "me/accounts", fields=fields, limit=ACCOUNTS_LIMIT
+    )
+    return [p for p in accounts.get("data") or [] if isinstance(p, dict)]
+
+
+def find_page(settings: Settings, pages: list[dict], expected: str | None = None) -> dict | None:
+    """Pick a page by id or name (default: the publishing one). None if absent or without token."""
+    if expected:
+        page = next((p for p in pages if expected in (p.get("id"), p.get("name"))), None)
+    elif settings.meta_page_id:
+        page = next((p for p in pages if p.get("id") == settings.meta_page_id), None)
+    else:
+        page = next((p for p in pages if p.get("name") == settings.meta_page_name), None)
+    return page if page and page.get("access_token") else None
+
+
+def pick_page(settings: Settings, user_token: str, http: httpx.Client) -> dict:
+    """List ``me/accounts`` and return the publishing Facebook Page dict (with its access_token)."""
+    page = find_page(settings, list_pages(settings, user_token, http))
+    if page is None:
+        wanted = settings.meta_page_id or settings.meta_page_name
+        raise AuthMissing(
+            f"Página '{wanted}' no encontrada entre las primeras {ACCOUNTS_LIMIT} páginas de "
+            "tu cuenta de Meta; revisa META_PAGE_NAME "
+            "o META_PAGE_ID y que concediste acceso a esa página"
+        )
+    return page
+
+
 def exchange_code(settings: Settings, code: str, http: httpx.Client | None = None) -> MetaToken:
     if not settings.meta_app_id or settings.meta_app_secret is None:
         raise AuthMissing("Falta META_APP_ID o META_APP_SECRET en .env")
     own = http is None
     client = http or httpx.Client(timeout=30)
     try:
-        short = _token_request(
-            settings, client, redirect_uri=settings.meta_redirect_uri or "", code=code
+        user_token, expires_at = exchange_user_token(
+            settings, code, settings.meta_redirect_uri or "", client
         )
-        long = _token_request(
-            settings,
-            client,
-            grant_type="fb_exchange_token",
-            fb_exchange_token=short["access_token"],
-        )
-        user_token = long["access_token"]
-        expires_in = long.get("expires_in")
-        expires_at = (
-            datetime.now(UTC) + timedelta(seconds=int(expires_in))
-            if isinstance(expires_in, int | float) and expires_in > 0
-            else None
-        )
-        version = settings.meta_graph_version
-        accounts = GraphClient(version, user_token, http=client).get(
-            "me/accounts", fields="id,name,access_token", limit=ACCOUNTS_LIMIT
-        )
-        pages = [p for p in accounts.get("data") or [] if isinstance(p, dict)]
-        if settings.meta_page_id:
-            page = next((p for p in pages if p.get("id") == settings.meta_page_id), None)
-            wanted = settings.meta_page_id
-        else:
-            page = next((p for p in pages if p.get("name") == settings.meta_page_name), None)
-            wanted = settings.meta_page_name
-        if page is None or not page.get("access_token"):
-            raise AuthMissing(
-                f"Página '{wanted}' no encontrada entre las primeras {ACCOUNTS_LIMIT} páginas de "
-                "tu cuenta de Meta; revisa META_PAGE_NAME "
-                "o META_PAGE_ID y que concediste acceso a esa página"
-            )
+        page = pick_page(settings, user_token, client)
         page_token = page["access_token"]
-        info = GraphClient(version, page_token, http=client).get(
+        info = GraphClient(settings.meta_graph_version, page_token, http=client).get(
             str(page["id"]), fields="instagram_business_account{id,username}"
         )
         ig = info.get("instagram_business_account") or {}

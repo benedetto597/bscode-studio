@@ -1,7 +1,9 @@
-"""Thin Graph API client for Instagram/Facebook publishing with error mapping.
+"""Thin Graph API client for Instagram/Facebook APIs with error mapping.
 
-The token travels only in the ``Authorization`` header; error messages never carry it
-or URLs with query strings.
+By default the token travels in the ``Authorization`` header; with ``token_in_query=True``
+(used by ``graph.instagram.com``) it is sent as the ``access_token`` query parameter and no
+``Authorization`` header is added. Error messages never carry the token or URLs with query
+strings.
 """
 
 from __future__ import annotations
@@ -52,10 +54,14 @@ class GraphClient:
         token: str,
         http: httpx.Client | None = None,
         timeout: float = 60,
+        *,
+        host: str = GRAPH_HOST,
+        token_in_query: bool = False,
     ) -> None:
         self.version = version
-        self._base = f"{GRAPH_HOST}/{version}"
+        self._base = f"{host.rstrip('/')}/{version}"
         self._token = token
+        self._token_in_query = token_in_query
         self._owns_http = http is None
         self._http = http or httpx.Client(timeout=timeout)
         self._timeout = timeout
@@ -95,7 +101,13 @@ class GraphClient:
         return self._request("POST", url, headers=headers, content=_read_from(file, offset))
 
     def _request(self, method: str, url: str, **kwargs: object) -> dict:
-        headers = kwargs.pop("headers", None) or {"Authorization": f"Bearer {self._token}"}
+        headers = kwargs.pop("headers", None)
+        if self._token_in_query:
+            params = dict(kwargs.pop("params", None) or {})
+            params["access_token"] = self._token
+            kwargs["params"] = params
+        elif not headers:
+            headers = {"Authorization": f"Bearer {self._token}"}
         try:
             resp = self._http.request(method, url, headers=headers, timeout=self._timeout, **kwargs)
         except httpx.TransportError as exc:
@@ -104,6 +116,9 @@ class GraphClient:
                 f"Error de red hablando con Meta ({type(exc).__name__})", retryable=True
             ) from None
         return self._parse(resp)
+
+    def _sanitize(self, text: str) -> str:
+        return text.replace(self._token, "***") if self._token else text
 
     def _parse(self, resp: httpx.Response) -> dict:
         try:
@@ -116,9 +131,8 @@ class GraphClient:
         # rupload reports failures as {"debug_info": {"message", "retriable", ...}}.
         debug = body.get("debug_info") if isinstance(body, dict) else None
         if isinstance(debug, dict) and resp.status_code >= 400:
-            message = (
-                f"Meta respondió HTTP {resp.status_code}: {str(debug.get('message', ''))[:300]}"
-            )
+            raw_msg = self._sanitize(str(debug.get("message", "")))[:300]
+            message = f"Meta respondió HTTP {resp.status_code}: {raw_msg}"
             if debug.get("type") == PROCESSING_FAILED:
                 raise UploadProcessingFailed(message, http_status=resp.status_code)
             raise PublishError(
@@ -144,7 +158,7 @@ class GraphClient:
         code = error.get("code")
         if code == AUTH_CODE:
             return MetaAuthError(http_status=status)
-        message = str(error.get("message") or "error desconocido").replace(self._token, "***")
+        message = self._sanitize(str(error.get("message") or "error desconocido"))
         retryable = (
             code in RETRYABLE_CODES
             or bool(error.get("is_transient"))

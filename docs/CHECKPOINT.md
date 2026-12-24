@@ -4,6 +4,14 @@ Updated: 2026-12-22 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## Daily social metrics (branch `bene/feat-metricas-redes-8b498b`, 2026-12-22)
+
+Spec `docs/superpowers/specs/2026-12-22-metricas-redes-design.md`, user doc and table contract `docs/metricas-redes.md`. Gemini implemented T-0172; Claude wrote the acceptance tests and reviewed. All tests use fake Meta answers: nothing has been run against Meta.
+
+- Done: `metrics/` package, tables `social_metrics` and `social_posts` (Alembic 0003), `bscode-studio metrics collect`, hook at the end of `batch`, per-account authorization in Estado. Full suite without `slow` and ruff passed on `gemini/T-0172`.
+- 2026-12-24, branch `bene/metricas-por-pagina` (on top of T-0172): one Facebook login connects every page and its Instagram (`instagram_page`).
+- Pending: back up `studio.db`, merge to `main`, redirect URI and permissions in the Meta app, `.env`, authorize once, first real read to settle the "Sin confirmar" table.
+
 ## Panel sections and legible video (merged to `main`, 2026-12-22)
 
 Specs `docs/superpowers/specs/2026-12-22-panel-sections-design.md` and `2026-12-22-video-legible-design.md`, plan `docs/superpowers/plans/2026-12-22-panel-sections.md`. Gemini implemented T-0167 to T-0170; Claude wrote the acceptance tests and reviewed on a copy of the real data.

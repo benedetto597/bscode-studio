@@ -1,0 +1,155 @@
+# Métricas diarias de Instagram y Facebook
+
+BSCode Studio lee una vez al día las métricas de las cuentas autorizadas y las guarda en `studio.db`. El dashboard solo lee esas dos tablas. No publica nada, no usa IA y solo hace peticiones de lectura.
+
+Diseño técnico: [superpowers/specs/2026-12-22-metricas-redes-design.md](superpowers/specs/2026-12-22-metricas-redes-design.md).
+
+## Cuentas
+
+Se eligen solo por configuración (`.env`). `METRICS_ACCOUNTS` **reemplaza** la lista completa:
+
+```
+METRICS_ACCOUNTS={"marca":"instagram_page:Mi Página","marca_fb":"facebook:Mi Página","otra":"instagram:usuario_ig"}
+```
+
+| Valor | Qué lee | Cómo se autoriza |
+|---|---|---|
+| `instagram_page:<página>` | el Instagram enlazado a esa página | una vez, con el Facebook que administra las páginas |
+| `facebook:<página>` | la página | la misma autorización |
+| `instagram:<usuario>` | un Instagram sin página | entrando con esa cuenta |
+
+- `<página>` es el nombre o el identificador. Sin ella se usa `META_PAGE_ID` o `META_PAGE_NAME`.
+- Usa `instagram_page` siempre que puedas: no necesita claves de Instagram ni roles de prueba, no caduca a los 60 días y sigue funcionando si cambias el nombre de usuario.
+
+## Contrato de las tablas
+
+Ubicación: `<BSCODE_DATA_DIR>/studio.db`. Ábrela en solo lectura (`file:/ruta/studio.db?mode=ro`, sin `immutable=1`, porque la base usa WAL).
+
+Lo que Meta no entrega queda `NULL`, nunca `0`. Un `0` es un cero real.
+
+Formato en SQLite: fechas `YYYY-MM-DD`; fecha y hora `YYYY-MM-DD HH:MM:SS.ffffff` en **UTC sin zona**.
+
+### `social_metrics`
+
+Clave primaria: `account_key`, `network`, `metric_date`.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `account_key` | texto | clave de la tabla de cuentas |
+| `network` | texto | `instagram` o `facebook` |
+| `metric_date` | fecha | día que describen los valores (hora de `TIMEZONE`) |
+| `followers` | entero, NULL | primera lectura hecha al día siguiente; no se sobrescribe |
+| `media_count` | entero, NULL | igual que `followers`; en Facebook siempre NULL |
+| `reach` | entero, NULL | IG `reach`; FB `page_total_media_view_unique` |
+| `views` | entero, NULL | IG `views`; FB `page_media_view` |
+| `interactions` | entero, NULL | IG `total_interactions`; FB `page_post_engagements` |
+| `fetched_at` | fecha y hora | última escritura de la fila |
+
+Cada ejecución vuelve a pedir los últimos 3 días, porque Meta puede entregar datos con hasta 48 h de retraso. Las filas de hace 2 y 3 días pueden tener `followers` NULL si ese día no hubo lectura.
+
+### `social_posts`
+
+Clave primaria: `network`, `external_id`. Los valores son **acumulados** a la fecha de `fetched_at`, no diarios. Se actualizan las últimas `METRICS_POSTS_LIMIT` publicaciones (30 por defecto); las más antiguas conservan su último valor.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `account_key`, `network`, `external_id` | texto | |
+| `permalink` | texto, NULL | |
+| `caption_short` | texto, NULL | primeros 140 caracteres, en una línea |
+| `media_type` | texto, NULL | IG: `REELS`, `VIDEO`, `IMAGE`, `CAROUSEL_ALBUM`. FB: `REELS`, `PHOTO`, `VIDEO`, `ALBUM`, `LINK`… según Meta |
+| `published_at` | fecha y hora, NULL | |
+| `reach`, `views` | entero, NULL | |
+| `likes`, `comments` | entero, NULL | en publicaciones de Facebook, `likes` son todas las reacciones |
+| `saves` | entero, NULL | solo Instagram |
+| `shares` | entero, NULL | |
+| `fetched_at` | fecha y hora | |
+
+## Uso
+
+Corre solo dentro del lote nocturno (tarea «BSCode Studio Batch», 02:00). A mano, desde la raíz del repo (para que lea `.env`):
+
+```powershell
+.\.venv\Scripts\bscode-studio.exe metrics collect
+```
+
+```powershell
+.\.venv\Scripts\bscode-studio.exe metrics collect --account marca_uno
+```
+
+Estados: `ok`, `partial` (faltó una parte), `not_connected`, `reconnect` (volver a autorizar), `error`. Código de salida 1 si hay `partial`, `reconnect` o `error`. Repetirlo no duplica filas. Una cuenta que falla no detiene a las demás ni al lote.
+
+Los tokens quedan en `<BSCODE_DATA_DIR>/secrets/metrics_<clave>.json`, nunca en la base, los registros ni el repo. El de una página no caduca por fecha. El de `instagram:<usuario>` dura 60 días y se renueva solo cada 7; si el equipo pasa más de 60 días sin ejecutar el lote, hay que volver a conectar.
+
+## Poner en marcha
+
+**1. Código y base:** copia `studio.db` a `bscode-data\backups\` y fusiona la rama a `main`. El siguiente lote o reinicio del panel aplica la migración `0003`, que solo crea las dos tablas.
+
+**2. Cuentas:** cada Instagram debe ser profesional (Creador o Empresa) y estar enlazado a su página. Quien autoriza debe administrar todas las páginas.
+
+**3. App de Meta** ([developers.facebook.com/apps](https://developers.facebook.com/apps))
+1. En *Facebook Login → Valid OAuth Redirect URIs* añade `https://<equipo>.<tailnet>.ts.net/auth/metrics/facebook/callback`.
+2. Habilita `pages_show_list`, `pages_read_engagement`, `read_insights`, `instagram_basic`, `instagram_manage_insights` y `business_management`.
+
+**4. `.env`** (raíz del repo principal): `METRICS_ACCOUNTS` y
+
+```
+META_METRICS_REDIRECT_URI=https://<equipo>.<tailnet>.ts.net/auth/metrics/facebook/callback
+```
+
+**5. Reinicia el panel**
+
+```powershell
+.\scripts\restart-panel.ps1
+```
+
+**6. Autoriza:** abre el panel por su dirección `https://…ts.net` y pulsa *Estado → Métricas → Conectar* en cualquier fila. Deja marcadas **todas** las páginas y sus Instagram: una autorización conecta todas las filas, y quitar la página de publicar puede cortar la publicación.
+
+**7. Primera lectura**
+
+```powershell
+.\.venv\Scripts\bscode-studio.exe metrics collect
+```
+
+### Un Instagram sin página (`instagram:<usuario>`)
+
+1. La cuenta debe ser profesional y **pública**.
+2. En la app añade *Instagram → API setup with Instagram login*, copia su **Instagram app ID** y su **Instagram app secret** a `IG_APP_ID` e `IG_APP_SECRET`, y registra `https://<equipo>.<tailnet>.ts.net/auth/metrics/instagram/callback` (también en `IG_REDIRECT_URI`).
+3. En *App roles* añade la cuenta como **Instagram Tester** y acepta la invitación desde Instagram web → *Configuración → Apps y sitios web*.
+4. Pulsa *Conectar* en su fila y entra con esa cuenta.
+
+Si conectaste la cuenta equivocada y ya hubo una lectura, borra sus filas (`account_key`) antes de seguir.
+
+## Límites de Meta
+
+- Página de Facebook: *Page Insights* solo existe con **100 o más «Me gusta»**. Debajo de eso, `reach`, `views` e `interactions` quedan NULL.
+- Instagram: con menos de 100 seguidores faltan métricas (p. ej. `follower_count` y demografía). Aquí `followers` sale del perfil, así que sí se guarda.
+- Los datos pueden tardar hasta 48 h.
+- `META_GRAPH_VERSION=v23.0` está disponible hasta el 8 de octubre de 2027.
+
+## Sin confirmar
+
+Nada se probó contra Meta. La documentación oficial no confirma esto; revísalo tras la primera lectura:
+
+| Punto | Si falla |
+|---|---|
+| Nombre del rol «Instagram Tester» y ruta para aceptar la invitación | busca el equivalente en el panel de la app |
+| *Standard Access* con cuentas de otro portfolio comercial | Meta pediría App Review |
+| Corte del día: Instagram por medianoche local, Facebook por medianoche del Pacífico | valores desplazados un día |
+| Lectura de `/{página}/video_reels` (la guía la documenta; la referencia dice que no se puede leer) | sin Reels de Facebook (`partial`) |
+| Métricas de Reels de Facebook: Meta pide `pages_manage_engagement`, un permiso de escritura que aquí no se solicita | los Reels de la página se guardan sin métricas |
+| `post_impressions_unique` en Reels (retirada en Page Insights) | `reach` NULL en Reels |
+| Comentarios y reacciones sin `pages_read_user_content` | `likes`/`comments` NULL en publicaciones de Facebook |
+
+## Documentación oficial
+
+- [Instagram API with Instagram Login](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login)
+- [Business Login for Instagram](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/business-login)
+- [Crear la app de Instagram](https://developers.facebook.com/docs/instagram-platform/create-an-instagram-app)
+- [Visión general (niveles de acceso)](https://developers.facebook.com/docs/instagram-platform/overview)
+- [Insights de usuario](https://developers.facebook.com/docs/instagram-platform/api-reference/instagram-user/insights)
+- [Insights de publicaciones](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights)
+- [Page Insights](https://developers.facebook.com/docs/graph-api/reference/insights) y [métricas retiradas](https://developers.facebook.com/docs/platforminsights/page/deprecated-metrics)
+- [Publicaciones de página](https://developers.facebook.com/docs/graph-api/reference/page/published_posts)
+- [Reels de página](https://developers.facebook.com/docs/video-api/guides/reels-publishing) e [insights de video](https://developers.facebook.com/docs/graph-api/reference/video/video_insights)
+- [Roles de la app](https://developers.facebook.com/docs/development/build-and-test/app-roles)
+- [Versiones](https://developers.facebook.com/docs/graph-api/changelog)

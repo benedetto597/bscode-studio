@@ -8,10 +8,11 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 
-from bscode_studio.db.models import Event, Job
+from bscode_studio.db.models import Event, Job, SocialMetric
 from bscode_studio.domain.enums import JobStatus, Platform
+from bscode_studio.metrics.accounts import load_token, registry
 from bscode_studio.pipeline.platforms import paused_platforms, set_paused
 from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.tiktok_auth import load_tiktok_token
@@ -23,6 +24,7 @@ from bscode_studio.web.common import (
     has_processing,
     render,
     svc_of,
+    tz_of,
 )
 
 router = APIRouter()
@@ -47,6 +49,16 @@ class NetworkRow:
     mode: str
     connection: str
     paused: bool
+
+
+@dataclass(frozen=True)
+class MetricsRow:
+    key: str
+    network: str
+    network_label: str
+    state: str
+    username: str | None
+    last_reading: str | None
 
 
 def friendly_error(raw: str | None) -> str:
@@ -227,6 +239,43 @@ def status_checks(request: Request):
     return render(request, "partials/status_checks.html", **_status_checks_ctx(request))
 
 
+def _metrics_rows(svc) -> list[MetricsRow]:
+    tz = tz_of(svc)
+    now = svc.clock()
+    with svc.session_factory() as session:
+        latest = dict(
+            session.execute(
+                select(SocialMetric.account_key, func.max(SocialMetric.fetched_at)).group_by(
+                    SocialMetric.account_key
+                )
+            ).all()
+        )
+    rows: list[MetricsRow] = []
+    for acc in registry(svc.settings):
+        token = load_token(svc.settings.secrets_dir, acc.key)
+        if token is None:
+            state = "not_connected"
+        elif token.revoked_at is not None or (
+            token.expires_at is not None and token.expires_at <= now
+        ):
+            state = "reconnect"
+        else:
+            state = "connected"
+        fetched = latest.get(acc.key)
+        last_reading = fetched.astimezone(tz).date().isoformat() if fetched is not None else None
+        rows.append(
+            MetricsRow(
+                key=acc.key,
+                network=acc.network,
+                network_label="Instagram" if acc.network == "instagram" else "Facebook",
+                state=state,
+                username=token.username if token is not None else None,
+                last_reading=last_reading,
+            )
+        )
+    return rows
+
+
 @router.get("/status")
 def status_page(request: Request):
     from bscode_studio.web.routes.today import IDEA_LOW, usable_ideas
@@ -235,12 +284,21 @@ def status_page(request: Request):
     checks_ctx = _status_checks_ctx(request)
     usable = usable_ideas(svc)
     meta, tiktok = _tokens(svc)
+    metrics_rows = _metrics_rows(svc)
+    connected_key = request.query_params.get("metrics")
+    metrics_flash = (
+        f"Cuenta {connected_key} conectada."
+        if connected_key and any(r.key == connected_key for r in metrics_rows)
+        else None
+    )
     tiktok_flash = "TikTok conectado." if request.query_params.get("tiktok") == "ok" else None
     return render(
         request,
         "status.html",
         nav="status",
         networks=_network_rows(svc, meta, tiktok),
+        metrics=metrics_rows,
+        metrics_flash=metrics_flash,
         meta_connected=meta is not None and meta.revoked_at is None,
         meta_revoked=meta is not None and meta.revoked_at is not None,
         meta_page=meta.page_name if meta else None,
