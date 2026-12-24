@@ -103,8 +103,11 @@ def test_analytics_adds_daily_views_and_the_monetization_figures(env):
     assert days[date(2026, 12, 21)].interactions == 0
     assert days[date(2026, 12, 21)].followers is None and days[D1].followers == 43
     [p] = _all(sf, YouTubeProgress)
-    # The Shorts feed does not count towards watch hours.
+    # Only the Shorts feed is left out of watch hours: a Short opened from search does count.
     assert (p.shorts_views_90d, p.watch_minutes_365d) == (1200, 120)
+    by = {c["metrics"]: c["dimensions"] for _, c in fake.calls if "ids" in c}
+    assert by["engagedViews"] == "creatorContentType"
+    assert by["estimatedMinutesWatched"] == "insightTrafficSourceType"
     asked = {k: (c["startDate"], c["endDate"], c["ids"]) for k, c in fake.calls if "ids" in c}
     assert asked["engagedViews"] == ("2026-09-24", "2026-12-22", "channel==UC1")
     assert asked["estimatedMinutesWatched"] == ("2025-12-23", "2026-12-22", "channel==UC1")

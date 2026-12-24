@@ -72,7 +72,7 @@ Clave primaria: `account_key`, `metric_date`. Lo que mira el Programa de socios 
 |---|---|---|
 | `uploads_90d` | entero, NULL | videos públicos y completos de los últimos 90 días |
 | `shorts_views_90d` | entero, NULL | `engagedViews` de Shorts en 90 días; NULL sin YouTube Analytics |
-| `watch_minutes_365d` | entero, NULL | minutos vistos en 365 días, sin Shorts; NULL sin YouTube Analytics |
+| `watch_minutes_365d` | entero, NULL | minutos vistos en 365 días, sin los del feed de Shorts; NULL sin YouTube Analytics |
 | `fetched_at` | fecha y hora | |
 
 ### `social_posts`

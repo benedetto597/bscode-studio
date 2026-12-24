@@ -326,7 +326,7 @@ class FakeYouTube:
         ]
         self.days: list[list] = [["2026-12-20", 30, 2, 1, 1], ["2026-12-21", 12, 0, 0, 0]]
         self.engaged: list[list] = [["shorts", 1200], ["videoOnDemand", 40]]
-        self.minutes: list[list] = [["shorts", 500], ["videoOnDemand", 90], ["liveStream", 30]]
+        self.minutes: list[list] = [["SHORTS", 500], ["YT_SEARCH", 90], ["EXT_URL", 30]]
         self.reject = lambda kind, params: None
         self.calls: list[tuple[str, dict]] = []
 
