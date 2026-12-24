@@ -1,6 +1,6 @@
-# Métricas diarias de Instagram y Facebook
+# Métricas diarias de Instagram, Facebook y YouTube
 
-BSCode Studio lee una vez al día las métricas de las cuentas autorizadas y las guarda en `studio.db`. El dashboard solo lee esas dos tablas. No publica nada, no usa IA y solo hace peticiones de lectura.
+BSCode Studio lee una vez al día las métricas de las cuentas autorizadas y las guarda en `studio.db`. El dashboard solo lee esas tablas. No publica nada, no usa IA y solo hace peticiones de lectura.
 
 Diseño técnico: [superpowers/specs/2026-12-22-metricas-redes-design.md](superpowers/specs/2026-12-22-metricas-redes-design.md).
 
@@ -21,11 +21,26 @@ METRICS_ACCOUNTS={"marca":"instagram_page:Mi Página","marca_fb":"facebook:Mi P�
 - `<página>` es el nombre o el identificador. Sin ella se usa `META_PAGE_ID` o `META_PAGE_NAME`.
 - Usa `instagram_page` siempre que puedas: no necesita claves de Instagram ni roles de prueba, no caduca a los 60 días y sigue funcionando si cambias el nombre de usuario.
 
+### YouTube
+
+El canal al que ya publicas se lee solo con `ENABLE_YOUTUBE=true` (clave `bscode_yt`). No va en `METRICS_ACCOUNTS` y usa el permiso de publicar, que ya existe.
+
+Las horas de reproducción, las vistas válidas de Shorts y las vistas por día salen de YouTube Analytics, que pide un permiso aparte y de solo lectura. Es opcional y se da una vez:
+
+1. En el proyecto de Google Cloud del canal, activa *YouTube Analytics API* (gratis).
+2. Ejecuta esto y elige el canal, no la cuenta personal:
+
+```powershell
+.\.venv\Scripts\bscode-studio.exe auth youtube-metrics
+```
+
+El permiso queda en `secrets/youtube_metrics_token.json`, separado del de publicar para que un fallo aquí no detenga las subidas.
+
 ## Contrato de las tablas
 
 Ubicación: `<BSCODE_DATA_DIR>/studio.db`. Ábrela en solo lectura (`file:/ruta/studio.db?mode=ro`, sin `immutable=1`, porque la base usa WAL).
 
-Lo que Meta no entrega queda `NULL`, nunca `0`. Un `0` es un cero real.
+Lo que la red no entrega queda `NULL`, nunca `0`. Un `0` es un cero real.
 
 Formato en SQLite: fechas `YYYY-MM-DD`; fecha y hora `YYYY-MM-DD HH:MM:SS.ffffff` en **UTC sin zona**.
 
@@ -36,7 +51,7 @@ Clave primaria: `account_key`, `network`, `metric_date`.
 | Columna | Tipo | Notas |
 |---|---|---|
 | `account_key` | texto | clave de la tabla de cuentas |
-| `network` | texto | `instagram` o `facebook` |
+| `network` | texto | `instagram`, `facebook` o `youtube` |
 | `metric_date` | fecha | día que describen los valores (hora de `TIMEZONE`) |
 | `followers` | entero, NULL | primera lectura hecha al día siguiente; no se sobrescribe |
 | `media_count` | entero, NULL | igual que `followers`; en Facebook siempre NULL |
@@ -47,6 +62,19 @@ Clave primaria: `account_key`, `network`, `metric_date`.
 
 Cada ejecución vuelve a pedir los últimos 3 días, porque Meta puede entregar datos con hasta 48 h de retraso. Las filas de hace 2 y 3 días pueden tener `followers` NULL si ese día no hubo lectura.
 
+En YouTube, `reach` queda NULL, y `views` e `interactions` se rellenan para 28 días solo con YouTube Analytics.
+
+### `youtube_progress`
+
+Clave primaria: `account_key`, `metric_date`. Lo que mira el Programa de socios de YouTube, contado hasta ese día. La cifra oficial es la de YouTube Studio → Ingresos.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `uploads_90d` | entero, NULL | videos públicos y completos de los últimos 90 días |
+| `shorts_views_90d` | entero, NULL | `engagedViews` de Shorts en 90 días; NULL sin YouTube Analytics |
+| `watch_minutes_365d` | entero, NULL | minutos vistos en 365 días, sin Shorts; NULL sin YouTube Analytics |
+| `fetched_at` | fecha y hora | |
+
 ### `social_posts`
 
 Clave primaria: `network`, `external_id`. Los valores son **acumulados** a la fecha de `fetched_at`, no diarios. Se actualizan las últimas `METRICS_POSTS_LIMIT` publicaciones (30 por defecto); las más antiguas conservan su último valor.
@@ -56,7 +84,7 @@ Clave primaria: `network`, `external_id`. Los valores son **acumulados** a la fe
 | `account_key`, `network`, `external_id` | texto | |
 | `permalink` | texto, NULL | |
 | `caption_short` | texto, NULL | primeros 140 caracteres, en una línea |
-| `media_type` | texto, NULL | IG: `REELS`, `VIDEO`, `IMAGE`, `CAROUSEL_ALBUM`. FB: `REELS`, `PHOTO`, `VIDEO`, `ALBUM`, `LINK`… según Meta |
+| `media_type` | texto, NULL | IG: `REELS`, `VIDEO`, `IMAGE`, `CAROUSEL_ALBUM`. FB: `REELS`, `PHOTO`, `VIDEO`, `ALBUM`, `LINK`… según Meta. YouTube: `SHORT` (hasta 3 minutos) o `VIDEO` |
 | `published_at` | fecha y hora, NULL | |
 | `reach`, `views` | entero, NULL | |
 | `likes`, `comments` | entero, NULL | en publicaciones de Facebook, `likes` son todas las reacciones |

@@ -17,6 +17,8 @@ KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 NETWORKS = frozenset({"instagram", "facebook"})
 # An Instagram read with the permissions of the Facebook page it is linked to.
 VIA_PAGE = "instagram_page"
+# The channel BSCode Studio publishes to. It needs no entry in METRICS_ACCOUNTS.
+YOUTUBE_KEY = "bscode_yt"
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,14 @@ def registry(settings: Settings) -> list[Account]:
             continue
         expected = raw_expected.strip() or None if sep else None
         accounts.append(Account(key=key, network=network, expected=expected, via_page=via_page))
+    return accounts
+
+
+def readable(settings: Settings) -> list[Account]:
+    """Every account the daily reading covers: the configured ones and the YouTube channel."""
+    accounts = registry(settings)
+    if settings.enable_youtube:
+        accounts.append(Account(key=YOUTUBE_KEY, network="youtube"))
     return accounts
 
 

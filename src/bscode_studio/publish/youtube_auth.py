@@ -21,6 +21,12 @@ SCOPES = [
 ]
 CLIENT_FILE = "youtube_client_secret.json"
 TOKEN_FILE = "youtube_token.json"
+# Metrics use their own token: asking for more scopes on the publishing one could break uploads.
+METRICS_SCOPES = [
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+    "https://www.googleapis.com/auth/youtube.readonly",
+]
+METRICS_TOKEN_FILE = "youtube_metrics_token.json"
 
 
 class AuthMissing(Exception):
@@ -32,7 +38,7 @@ def _save_token(path: Path, payload: str) -> None:
     save_json_atomic(path, json.loads(payload))
 
 
-def run_youtube_auth(secrets_dir: Path) -> None:
+def run_youtube_auth(secrets_dir: Path, *, metrics: bool = False) -> None:
     client = secrets_dir / CLIENT_FILE
     if not client.exists():
         raise AuthMissing(
@@ -40,7 +46,9 @@ def run_youtube_auth(secrets_dir: Path) -> None:
             "(type: Desktop app) in Google Cloud Console, enable the YouTube Data API v3, "
             f"download the JSON and save it there as {CLIENT_FILE}."
         )
-    flow = InstalledAppFlow.from_client_secrets_file(str(client), SCOPES)
+    flow = InstalledAppFlow.from_client_secrets_file(
+        str(client), METRICS_SCOPES if metrics else SCOPES
+    )
     creds = flow.run_local_server(
         port=0, open_browser=True, prompt="consent", access_type="offline"
     )
@@ -50,21 +58,24 @@ def run_youtube_auth(secrets_dir: Path) -> None:
             "Remove this app at https://myaccount.google.com/permissions and run the YouTube "
             "auth command again (consent must be granted again to get a refresh token)."
         )
-    _save_token(secrets_dir / TOKEN_FILE, creds.to_json())
+    _save_token(secrets_dir / (METRICS_TOKEN_FILE if metrics else TOKEN_FILE), creds.to_json())
 
 
-def load_youtube_service(secrets_dir: Path) -> Resource:
-    token = secrets_dir / TOKEN_FILE
+def load_credentials(
+    secrets_dir: Path, token_file: str = TOKEN_FILE, scopes: list[str] = SCOPES
+) -> Credentials:
+    """Return usable credentials, refreshing and saving them when they expired."""
+    token = secrets_dir / token_file
     if not token.exists():
         raise AuthMissing(
-            f"Missing {TOKEN_FILE}. Put {CLIENT_FILE} in the secrets directory and run the "
+            f"Missing {token_file}. Put {CLIENT_FILE} in the secrets directory and run the "
             "YouTube auth command once to authorize the channel."
         )
     try:
-        creds = Credentials.from_authorized_user_file(str(token), SCOPES)
+        creds = Credentials.from_authorized_user_file(str(token), scopes)
     except (ValueError, KeyError, OSError) as exc:
         raise AuthMissing(
-            f"{TOKEN_FILE} is unreadable or corrupt; delete it and rerun the YouTube auth command."
+            f"{token_file} is unreadable or corrupt; delete it and rerun the YouTube auth command."
         ) from exc
     if not creds.valid:
         if creds.expired and creds.refresh_token:
@@ -77,4 +88,8 @@ def load_youtube_service(secrets_dir: Path) -> Resource:
             _save_token(token, creds.to_json())
         else:
             raise AuthMissing("The YouTube token is invalid; run the YouTube auth command again.")
-    return build("youtube", "v3", credentials=creds, cache_discovery=False)
+    return creds
+
+
+def load_youtube_service(secrets_dir: Path) -> Resource:
+    return build("youtube", "v3", credentials=load_credentials(secrets_dir), cache_discovery=False)

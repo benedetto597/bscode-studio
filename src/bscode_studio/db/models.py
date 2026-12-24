@@ -210,6 +210,19 @@ class SocialMetric(Base):
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
 
 
+class YouTubeProgress(Base):
+    """What the YouTube Partner Program asks for, day by day (read-only contract)."""
+
+    __tablename__ = "youtube_progress"
+
+    account_key: Mapped[str] = mapped_column(String(32), primary_key=True)
+    metric_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    uploads_90d: Mapped[int | None] = mapped_column(Integer)
+    shorts_views_90d: Mapped[int | None] = mapped_column(Integer)
+    watch_minutes_365d: Mapped[int | None] = mapped_column(Integer)
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
 class SocialPost(Base):
     """Recent posts/reels metrics (read-only contract for the dashboard)."""
 

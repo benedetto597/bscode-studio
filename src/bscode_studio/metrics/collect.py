@@ -1,4 +1,4 @@
-"""Daily read-only collection of Instagram and Facebook growth metrics."""
+"""Daily read-only collection of Instagram, Facebook and YouTube growth metrics."""
 
 from __future__ import annotations
 
@@ -13,18 +13,21 @@ import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
 from bscode_studio.config import Settings
-from bscode_studio.db.models import SocialMetric, SocialPost
+from bscode_studio.db.models import SocialMetric, SocialPost, YouTubeProgress
 from bscode_studio.metrics.accounts import (
     Account,
     AccountToken,
     load_token,
     mark_revoked,
-    registry,
+    readable,
     save_token,
 )
 from bscode_studio.metrics.oauth import IG_GRAPH_HOST, instagram_refresh
+from bscode_studio.metrics.youtube import ChannelRead, YouTubeReadError, read_channel
 from bscode_studio.publish.base import PublishError
 from bscode_studio.publish.meta_graph import GraphClient, MetaAuthError
+from bscode_studio.publish.youtube_auth import TOKEN_FILE as YOUTUBE_TOKEN_FILE
+from bscode_studio.publish.youtube_auth import AuthMissing
 
 log = logging.getLogger(__name__)
 
@@ -724,6 +727,60 @@ def _collect_facebook(
     return Result(account.key, account.network, "ok")
 
 
+# --- YouTube ---------------------------------------------------------------------------------
+
+
+def _save_progress(session: Session, account: Account, read: ChannelRead, now: datetime) -> None:
+    row = session.get(YouTubeProgress, (account.key, read.last_day))
+    if row is None:
+        row = YouTubeProgress(account_key=account.key, metric_date=read.last_day)
+        session.add(row)
+    row.uploads_90d = read.uploads_90d
+    if read.shorts_views_90d is not None:
+        row.shorts_views_90d = read.shorts_views_90d
+    if read.watch_minutes_365d is not None:
+        row.watch_minutes_365d = read.watch_minutes_365d
+    row.fetched_at = now
+
+
+def _collect_youtube(
+    settings: Settings,
+    session_factory: sessionmaker[Session],
+    account: Account,
+    now: datetime,
+    http: httpx.Client,
+) -> Result:
+    if not (settings.secrets_dir / YOUTUBE_TOKEN_FILE).exists():
+        return Result(account.key, account.network, "not_connected", "Sin conexión")
+    try:
+        read = read_channel(settings, now, http)
+    except AuthMissing:
+        return Result(account.key, account.network, "reconnect", "Vuelve a autorizar YouTube")
+    except YouTubeReadError as exc:
+        return Result(account.key, account.network, "error", str(exc))
+    with session_factory() as session:
+        for day in sorted({read.last_day, *read.days}):
+            last = day == read.last_day
+            values = read.days.get(day, {})
+            _upsert_metric(
+                session,
+                account_key=account.key,
+                network=account.network,
+                metric_date=day,
+                followers=read.followers if last else None,
+                media_count=read.media_count if last else None,
+                reach=None,
+                views=values.get("views"),
+                interactions=values.get("interactions"),
+                fetched_at=now,
+            )
+        _save_progress(session, account, read, now)
+        session.commit()
+    _save_posts(session_factory, account, read.posts, now)
+    status = "partial" if read.failed else "ok"
+    return Result(account.key, account.network, status, read.detail)
+
+
 # --- entry point -----------------------------------------------------------------------------
 
 
@@ -734,6 +791,8 @@ def _collect_account(
     now: datetime,
     http: httpx.Client,
 ) -> Result:
+    if account.network == "youtube":
+        return _collect_youtube(settings, session_factory, account, now, http)
     token = load_token(settings.secrets_dir, account.key)
     if token is None:
         return Result(account.key, account.network, "not_connected", "Sin conexión")
@@ -754,7 +813,7 @@ def collect_all(
     only: set[str] | None = None,
 ) -> list[Result]:
     """Collect metrics for all configured accounts (or ``only``). Never raises for one account."""
-    accounts = [a for a in registry(settings) if only is None or a.key in only]
+    accounts = [a for a in readable(settings) if only is None or a.key in only]
     results: list[Result] = []
     own = http is None
     client = http or httpx.Client(timeout=30)

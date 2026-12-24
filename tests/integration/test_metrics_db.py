@@ -1,4 +1,4 @@
-"""The two tables are a contract with the dashboard, which reads studio.db with SQL."""
+"""The metrics tables are a contract with the dashboard, which reads studio.db with SQL."""
 
 from __future__ import annotations
 
@@ -41,6 +41,15 @@ POSTS = [
     "fetched_at",
 ]
 
+PROGRESS = [
+    "account_key",
+    "metric_date",
+    "uploads_90d",
+    "shorts_views_90d",
+    "watch_minutes_365d",
+    "fetched_at",
+]
+
 
 def _columns(path, table: str) -> dict[str, tuple[int, int]]:
     """name -> (notnull, position in the primary key)"""
@@ -69,6 +78,9 @@ def test_columns_are_exactly_the_contract(db):
     metrics, posts = _columns(path, "social_metrics"), _columns(path, "social_posts")
     assert list(metrics) == METRICS
     assert list(posts) == POSTS
+    progress = _columns(path, "youtube_progress")
+    assert list(progress) == PROGRESS
+    assert {c for c, (_, pk) in progress.items() if pk} == {"account_key", "metric_date"}
     assert {c for c, (_, pk) in metrics.items() if pk} == {"account_key", "network", "metric_date"}
     assert {c for c, (_, pk) in posts.items() if pk} == {"network", "external_id"}
     required = {c for c, (notnull, _) in metrics.items() if notnull}
@@ -117,7 +129,7 @@ def test_models_match_the_migrations(db):
     migrate(engine)
     with engine.connect() as conn:
         diffs = compare_metadata(MigrationContext.configure(conn), Base.metadata)
-    assert [d for d in diffs if "social_" in repr(d)] == []
+    assert [d for d in diffs if "social_" in repr(d) or "youtube_" in repr(d)] == []
 
 
 def test_downgrade_removes_only_the_new_tables(db):
@@ -126,5 +138,5 @@ def test_downgrade_removes_only_the_new_tables(db):
     _upgrade(engine, "0002", down=True)
     with sqlite3.connect(path) as conn:
         names = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    assert not {"social_metrics", "social_posts"} & names
+    assert not {"social_metrics", "social_posts", "youtube_progress"} & names
     assert {"drafts", "publications", "local_ideas"} <= names
