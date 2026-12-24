@@ -148,14 +148,15 @@ def test_radar_siblings_are_one_subject_even_without_their_videos():
 
 def test_two_requests_from_edgar_with_common_loose_words_are_two_subjects():
     # real ideas: he tags loosely, so only a clear overlap makes them the same subject
+    shared = ["claude code", "ia", "codex", "gemini"]
     got = select_ideas(
         [
-            idea("skill", 0, ["agente", "ia", "skill", "claude code", "gemini", "codex"], "manual"),
-            idea("rag", 0, ["Rag", "data", "analysis", "claude code", "ia", "codex", "gemini"], "manual"),
+            idea("skill", 0, ["agente", "skill", *shared], "manual"),
+            idea("rag", 0, ["Rag", "data", "analysis", *shared], "manual"),
         ],
         [],
         2,
-    )  # fmt: skip
+    )
     assert ids(got) == ["skill", "rag"]
 
 
