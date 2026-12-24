@@ -4,13 +4,13 @@ Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Learning from published Shorts (branch `feat/aprender-shorts`, 2026-12-24, not merged)
+## Learning from published Shorts (merged to local `main`, 2026-12-24, not pushed)
 
 Spec `docs/superpowers/specs/2026-12-24-aprender-de-shorts-design.md`, user doc `docs/aprendizaje.md`. Gemini implemented the nightly reading (T-0179); its quota ran out, so Claude wrote the rest. Tests first.
 
 - Done: table `short_results` (Alembic 0005), feed views, stayed views, average watched and retention curve per Short; package `learning/` (traits, model, brief, store, plan, explain); roles in the batch, hints in the author prompt, order of «Por grabar», page `/aprendizaje`, card «Por qué este borrador», publishing-hour hint.
-- Checked on a copy of the real data with a real read of YouTube Analytics. The real database is still at 0004: the panel and the batch apply 0005 when they start with this code.
-- After merging: restart the panel and run `bscode-studio metrics collect` once. The batch reads YouTube after writing the drafts, so without that the first night still learns nothing.
+- Checked on a copy of the real data with a real read of YouTube Analytics. `studio.db` was backed up (`bscode-data/backups/studio-pre-aprender-shorts-*.db`) before the panel applied 0005 on restart.
+- The batch reads YouTube after writing the drafts, so each night learns from the previous reading; `bscode-studio metrics collect` brings it up to date by hand.
 - Follow-ups: the radar sends ideas without a real theme («avec the watch», «cartoon»); a manual idea scores 20 and radar ideas about 80, so it waits behind them; the example validator runs `python -I`, so an example with a second module of its own always fails; frame 0 of every Short is nearly black.
 - Three sample drafts were written in that copy (two that follow what was learned, one trial): their second scene takes 3 to 4.5 s, against about 7 s in the published ones.
 
