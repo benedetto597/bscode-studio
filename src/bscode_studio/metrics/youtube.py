@@ -180,8 +180,9 @@ def _read_analytics(http: httpx.Client, token: str, channel: str, read: ChannelR
         }
     rows = report(90, "engagedViews", "creatorContentType")
     read.shorts_views_90d = sum(_int(n) or 0 for kind, n in rows if is_short(kind))
-    # YouTube leaves the Shorts feed out of the watch hours it asks for.
-    rows = report(365, "estimatedMinutesWatched", "creatorContentType")
+    # YouTube leaves only the Shorts feed out of the watch hours it asks for: a Short opened
+    # from search or from the channel page counts, so this goes by where the view came from.
+    rows = report(365, "estimatedMinutesWatched", "insightTrafficSourceType")
     read.watch_minutes_365d = sum(_int(n) or 0 for kind, n in rows if not is_short(kind))
 
 
