@@ -222,6 +222,7 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio draft import --video PATH --title TEXT --script FILE [--content-line] [--language] [--repo-url]` | Import an external video + script as a draft awaiting voice |
 | `bscode-studio draft terminal <file\|link> [--subject] [--from m:ss] [--sound reference\|none\|FILE\|LINK] [--sound-from m:ss]` | Create a terminal-art loop from a visual reference, left in review |
 | `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
+| `bscode-studio auth youtube-metrics` | Authorize read-only YouTube Analytics (watch hours, Shorts views) with a separate token |
 | `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
 
 ### Import your own footage

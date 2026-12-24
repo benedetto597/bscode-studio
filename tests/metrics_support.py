@@ -257,3 +257,109 @@ def mock_facebook(router: respx.Router, fake: FakeFacebook) -> None:
 
 def read_token_file(secrets_dir, key: str) -> dict:
     return json.loads((secrets_dir / f"metrics_{key}.json").read_text(encoding="utf-8"))
+
+
+# --- YouTube ---------------------------------------------------------------------------------
+
+YT_DATA = "https://www.googleapis.com/youtube/v3"
+YT_ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
+
+
+def google_error(status: int, reason: str) -> httpx.Response:
+    body = {"error": {"code": status, "message": "secret detail", "errors": [{"reason": reason}]}}
+    return httpx.Response(status, json=body)
+
+
+def yt_token(secrets_dir, name: str = "youtube_token.json", token: str = "tok-yt") -> None:
+    """A Google token that stays valid, so no test refreshes it."""
+    secrets_dir.mkdir(parents=True, exist_ok=True)
+    data = {
+        "token": token,
+        "refresh_token": "r",
+        "token_uri": "https://oauth2.googleapis.com/token",
+        "client_id": "c",
+        "client_secret": "s",
+        "expiry": "2099-01-01T00:00:00Z",
+    }
+    (secrets_dir / name).write_text(json.dumps(data), encoding="utf-8")
+
+
+def yt_video(vid: str, title: str, published: str, duration: str, views: int, **kw) -> dict:
+    return {
+        "id": vid,
+        "snippet": {"title": title, "publishedAt": published},
+        "status": {
+            "privacyStatus": kw.get("privacy", "public"),
+            "uploadStatus": kw.get("upload", "processed"),
+        },
+        "contentDetails": {"duration": duration},
+        "statistics": {
+            "viewCount": str(views),
+            "likeCount": str(kw.get("likes", 0)),
+            "commentCount": str(kw.get("comments", 0)),
+        },
+    }
+
+
+class FakeYouTube:
+    """The channel behind the publishing token, and its Analytics behind the metrics token."""
+
+    def __init__(self) -> None:
+        self.statistics: dict = {
+            "subscriberCount": "43",
+            "videoCount": "4",
+            "hiddenSubscriberCount": False,
+        }
+        self.videos: list[dict] = [
+            yt_video(
+                "v1",
+                "Bubble sort #Shorts",
+                "2026-12-10T17:45:00Z",
+                "PT58S",
+                200,
+                likes=5,
+                comments=2,
+            ),
+            yt_video("v2", "Programado", "2026-12-09T17:45:00Z", "PT50S", 0, privacy="private"),
+            yt_video("v3", "Bogosort #Shorts #python", "2026-11-30T07:10:00Z", "PT1M", 103),
+            yt_video("v4", "Clase de listas", "2021-05-01T12:00:00Z", "PT14M3S", 900),
+        ]
+        self.days: list[list] = [["2026-12-20", 30, 2, 1, 1], ["2026-12-21", 12, 0, 0, 0]]
+        self.engaged: list[list] = [["shorts", 1200], ["videoOnDemand", 40]]
+        self.minutes: list[list] = [["shorts", 500], ["videoOnDemand", 90], ["liveStream", 30]]
+        self.reject = lambda kind, params: None
+        self.calls: list[tuple[str, dict]] = []
+
+    def handle(self, request: httpx.Request) -> httpx.Response:
+        params = dict(request.url.params)
+        analytics = str(request.url).startswith(YT_ANALYTICS)
+        kind = params["metrics"] if analytics else request.url.path.rsplit("/", 1)[-1]
+        self.calls.append((kind, params))
+        wanted = "Bearer tok-metrics" if analytics else "Bearer tok-yt"
+        if request.headers.get("authorization") != wanted:
+            return google_error(401, "authError")
+        rejected = self.reject(kind, params)
+        if rejected is not None:
+            return rejected
+        if kind == "channels":
+            details = {"relatedPlaylists": {"uploads": "UU1"}}
+            item = {"id": "UC1", "statistics": self.statistics, "contentDetails": details}
+            return httpx.Response(200, json={"items": [item]})
+        if kind == "playlistItems":
+            start = int(params.get("pageToken", 0))
+            size = int(params["maxResults"])
+            page = self.videos[start : start + size]
+            data: dict = {"items": [{"contentDetails": {"videoId": v["id"]}} for v in page]}
+            if start + size < len(self.videos):
+                data["nextPageToken"] = str(start + size)
+            return httpx.Response(200, json=data)
+        if kind == "videos":
+            ids = params["id"].split(",")
+            return httpx.Response(200, json={"items": [v for v in self.videos if v["id"] in ids]})
+        rows = {"engagedViews": self.engaged, "estimatedMinutesWatched": self.minutes}
+        return httpx.Response(200, json={"rows": rows.get(kind, self.days)})
+
+
+def mock_youtube(router: respx.Router, fake: FakeYouTube) -> None:
+    router.get(url__startswith=YT_DATA).mock(side_effect=fake.handle)
+    router.get(url__startswith=YT_ANALYTICS).mock(side_effect=fake.handle)

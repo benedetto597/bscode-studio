@@ -560,6 +560,16 @@ def auth_youtube() -> None:
     typer.echo("YouTube authorized.")
 
 
+@auth_app.command("youtube-metrics")
+def auth_youtube_metrics() -> None:
+    """Authorize read-only YouTube Analytics for the channel (opens a browser once)."""
+    try:
+        run_youtube_auth(get_settings().secrets_dir, metrics=True)
+    except AuthMissing as exc:
+        raise _fail(str(exc)) from exc
+    typer.echo("YouTube Analytics authorized (read-only).")
+
+
 @examples_app.command("sync")
 def examples_sync() -> None:
     """Sync repo metadata and the index README of the examples repo."""
@@ -584,14 +594,14 @@ def metrics_collect_cmd(
         typer.Option("--account", help="Limit collection to specific account key(s)."),
     ] = None,
 ) -> None:
-    """Collect daily Instagram and Facebook metrics into studio.db."""
+    """Collect daily Instagram, Facebook and YouTube metrics into studio.db."""
     from bscode_studio.metrics import collect as metrics_collect
-    from bscode_studio.metrics.accounts import registry
+    from bscode_studio.metrics.accounts import readable
 
     settings = get_settings()
     only: set[str] | None = None
     if account:
-        known = {a.key for a in registry(settings)}
+        known = {a.key for a in readable(settings)}
         unknown = [k for k in account if k not in known]
         if unknown:
             raise _fail(f"unknown account: {', '.join(unknown)}", code=2)

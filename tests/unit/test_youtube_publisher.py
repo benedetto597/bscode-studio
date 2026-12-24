@@ -373,3 +373,25 @@ def test_check_reports_upload_status_failures(state):
         publisher(svc).check("v1")
     assert not e.value.retryable and "duplicate" in str(e.value)
     assert svc.videos.return_value.list.call_args.kwargs["part"] == "status"
+
+
+def test_the_metrics_token_is_separate_and_read_only(tmp_path, monkeypatch):
+    from bscode_studio.publish import youtube_auth as ya
+
+    asked = {}
+
+    class Flow:
+        def run_local_server(self, **kw):
+            return type("C", (), {"refresh_token": "r", "to_json": lambda self: '{"token": "m"}'})()
+
+    def from_file(path, scopes):
+        asked["scopes"] = scopes
+        return Flow()
+
+    (tmp_path / ya.CLIENT_FILE).write_text("{}", encoding="utf-8")
+    (tmp_path / ya.TOKEN_FILE).write_text('{"token": "publish"}', encoding="utf-8")
+    monkeypatch.setattr(ya.InstalledAppFlow, "from_client_secrets_file", from_file)
+    ya.run_youtube_auth(tmp_path, metrics=True)
+    assert all(s.endswith(".readonly") for s in asked["scopes"])
+    assert "publish" in (tmp_path / ya.TOKEN_FILE).read_text(encoding="utf-8")
+    assert '"m"' in (tmp_path / ya.METRICS_TOKEN_FILE).read_text(encoding="utf-8")
