@@ -102,6 +102,28 @@ def test_title_card_post_never_starts_with_punctuation(
     assert (ctx["step_post"] is None) == (post == "")
 
 
+@pytest.mark.parametrize(
+    ("text", "emphasis", "pre", "keyword"),
+    [
+        ("¿IA gigante en tu escritorio?", "IA gigante", "", "¿IA gigante"),
+        ("¡Python vuela!", "Python", "", "¡Python"),
+        ("Un truco: ¿SQL o pandas?", "SQL", "Un truco:", "¿SQL"),
+        ("Ordenar (rápido) en vivo", "rápido", "Ordenar", "(rápido)"),
+        ("¿Cómo ordena una GPU?", "ordena", "¿Cómo", "ordena"),
+    ],
+)
+def test_title_card_opening_mark_stays_with_the_keyword(
+    text: str, emphasis: str, pre: str, keyword: str
+) -> None:
+    """The line above the keyword is never a bare '¿' nor ends in one."""
+    beat = _title_beat({"text": text, "emphasis": [emphasis]}, on_screen_text=text)
+    ctx = plan_title_card(beat, start=0.0, duration=3.0, fps=30)
+    assert ctx["pre"] == pre
+    assert ctx["keyword"] == keyword
+    # The mark takes room too: the line still fits the zone.
+    assert ctx["keyword_size"] * 0.62 * display_width(keyword) <= 468
+
+
 def test_title_card_subline_only_without_post() -> None:
     beat = _title_beat(
         {

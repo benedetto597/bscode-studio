@@ -28,6 +28,7 @@ from bscode_studio.voice.transcribe import Word
 _SAFE_ID_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 _KNOWN_ICONS = frozenset(ICONS)
 _CLOSING_PUNCT_RE = re.compile(r"[,.;:!?…)\]»”\"']+\s*")
+_OPENING_PUNCT_RE = re.compile(r"[¿¡(\[«“]+$")
 
 # Content zone inner dimensions in design space (matches .zone in base.css).
 _ZONE_W = 468
@@ -102,6 +103,11 @@ def plan_title_card(
     if lead:
         keyword += lead.group().strip()
         post = post[lead.end() :].strip()
+    # So does an opening mark right before it: the line above must never be a bare "¿".
+    mark = _OPENING_PUNCT_RE.search(pre)
+    if mark:
+        keyword = mark.group() + keyword
+        pre = pre[: mark.start()].strip()
 
     on_screen = beat.on_screen_text.strip()
     subline = (
