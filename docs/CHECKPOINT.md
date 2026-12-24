@@ -4,7 +4,7 @@ Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Better ideas for the nightly batch (merged to local `main`, 2026-12-24, not pushed)
+## Better ideas for the nightly batch (merged to `main`, 2026-12-24)
 
 Goes with the branch `feat/temas-con-varios-canales` of `bscode-trend-radar`. Gemini had no quota, so Claude wrote both. Tests first.
 
@@ -15,7 +15,7 @@ Goes with the branch `feat/temas-con-varios-canales` of `bscode-trend-radar`. Ge
 - Checked on copies of both databases (four simulated nights). In the real `bscode.db` the nine leftover Arduino ideas were discarded with Edgar's approval (backup `bscode-data/backups/bscode-pre-descarte-arduino-*.db`).
 - Known limit: the night rule compares ideas, not the finished scripts, so different ideas about sorting can still end in similar Shorts on different nights.
 
-## Hook readable on frame 0 (merged to local `main`, 2026-12-24, not pushed)
+## Hook readable on frame 0 (merged to `main`, 2026-12-24)
 
 The opening `title_card` used to start empty: its text faded in, and the keyword and the closing line waited for their step (up to 1.4 s). Now the whole hook is opaque and sharp from frame 0 and only its position and size animate. An assumed improvement, not a measured one: every published Short starts the old way.
 
@@ -23,14 +23,15 @@ The opening `title_card` used to start empty: its text faded in, and the keyword
 - Checked on a copy of six real drafts: 180 frames compared, only the entrance of the opening card differs, and it settles on the same pixels. Test: `tests/integration/test_html_hook_first_frame.py`.
 - Existing previews keep the old opening until `draft rerender`; published videos do not change.
 
-## Learning from published Shorts (merged to local `main`, 2026-12-24, not pushed)
+## Learning from published Shorts (merged to `main`, 2026-12-24)
 
 Spec `docs/superpowers/specs/2026-12-24-aprender-de-shorts-design.md`, user doc `docs/aprendizaje.md`. Gemini implemented the nightly reading (T-0179); its quota ran out, so Claude wrote the rest. Tests first.
 
 - Done: table `short_results` (Alembic 0005), feed views, stayed views, average watched and retention curve per Short; package `learning/` (traits, model, brief, store, plan, explain); roles in the batch, hints in the author prompt, order of «Por grabar», page `/aprendizaje`, card «Por qué este borrador», publishing-hour hint.
 - Checked on a copy of the real data with a real read of YouTube Analytics. `studio.db` was backed up (`bscode-data/backups/studio-pre-aprender-shorts-*.db`) before the panel applied 0005 on restart.
 - The batch reads YouTube after writing the drafts, so each night learns from the previous reading; `bscode-studio metrics collect` brings it up to date by hand.
-- Follow-ups: the example validator runs `python -I`, so an example with a second module of its own always fails; frame 0 of every Short is nearly black.
+- An example may import its own modules: the validator runs `python -E -s`, which is `-I` without the part that hides the script's folder.
+- Account names in code, tests and docs are generic (`marca_uno`, `marca_ia`). The real ones live only in `.env`; start new work from `main`, because local branches made before 2026-12-24 still carry them.
 - Three sample drafts were written in that copy (two that follow what was learned, one trial): their second scene takes 3 to 4.5 s, against about 7 s in the published ones.
 
 ## Daily social metrics (branch `bene/feat-metricas-redes-8b498b`, 2026-12-22)
@@ -39,7 +40,7 @@ Spec `docs/superpowers/specs/2026-12-22-metricas-redes-design.md`, user doc and 
 
 - Done: `metrics/` package, tables `social_metrics` and `social_posts` (Alembic 0003), `bscode-studio metrics collect`, hook at the end of `batch`, per-account authorization in Estado. Full suite without `slow` and ruff passed on `gemini/T-0172`.
 - 2026-12-24, branch `bene/metricas-por-pagina` (on top of T-0172): one Facebook login connects every page and its Instagram (`instagram_page`).
-- Merged to local `main` and connected on 2026-12-24: first real read of 8 accounts, all `ok`. Not pushed. Reauthorize before 2027-03-24 (90 days of data access).
+- Merged to `main` and connected on 2026-12-24: first real read of 8 accounts, all `ok`. Reauthorize before 2027-03-24 (90 days of data access).
 
 ## Panel sections and legible video (merged to `main`, 2026-12-22)
 

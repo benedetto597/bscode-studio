@@ -29,6 +29,23 @@ def test_python_passes():
     assert "ok" in log
 
 
+def test_python_example_may_import_its_own_modules():
+    ex = _ex("from blink import LED\nprint('pin', LED)")
+    ex.files.append(ExampleFile(path="blink.py", content="LED = 13\n"))
+    ex.files.append(ExampleFile(path="blink/blink.ino", content="const int LED = 13;\n"))
+    status, log = validate_example(ex)
+    assert (status, log.strip()) == (V.passed, "pin 13")
+
+
+def test_python_runs_away_from_the_user_environment(monkeypatch, tmp_path):
+    (tmp_path / "leaked.py").write_text("", encoding="utf-8")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    flags = "import site, sys\nprint(site.ENABLE_USER_SITE, sys.flags.ignore_environment)\n"
+    status, log = validate_example(_ex(flags + "import leaked"))
+    assert status == V.failed and "False 1" in log
+    assert "No module named 'leaked'" in log
+
+
 def test_python_failure_has_stderr():
     status, log = validate_example(_ex("import sys\nsys.stderr.write('boom')\nraise SystemExit(1)"))
     assert status == V.failed

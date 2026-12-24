@@ -60,7 +60,8 @@ def _validate_python(ex: ExampleBlock) -> tuple[ExampleValidation, str]:
             return ExampleValidation.failed, f"entry file not in example files: {entry}"
         try:
             proc = subprocess.run(
-                [sys.executable, "-I", entry_norm],
+                # -I without its -P: the example may import the modules that come with it
+                [sys.executable, "-E", "-s", entry_norm],
                 cwd=tmp,
                 env=_scrubbed_env(),
                 capture_output=True,

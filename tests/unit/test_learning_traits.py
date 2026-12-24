@@ -38,6 +38,10 @@ IDEA = Idea("i", "", "youtube", "educacion", "es", "t", [], [], 0.0, "new", "man
         ("¿Cómo funciona bitcoin sin un banco?", "seguridad"),
         ("Un índice de SQL en 40 segundos", "datos"),
         ("¿Cómo decide un programa qué hacer primero?", "fundamentos"),
+        ("How insertion vs quick works, explained in 60 seconds", "algoritmos"),
+        ("How heap vs works, explained in 60 seconds", "algoritmos"),
+        ("How computer vision works, explained in 60 seconds", "ia"),
+        ("¿Cómo funciona la visión por computadora?", "ia"),
         ("¿Cómo funciona dessin anime?", "otros"),
         ("Memoria de un dia en la via", "otros"),  # «ia» inside another word is not a match
     ],
