@@ -461,7 +461,10 @@ def _why(session, draft: Draft, learned: Learned | None) -> Why | None:
     label, glyph, tone = ROLE_CHIPS.get(event.payload.get("role", ""), ("", "", ""))
     if not event.payload.get("shorts") and event.payload.get("role") != ASKED:
         label = ""  # nothing was learned yet, so it followed nothing
-    return Why(label, glyph, tone, list(event.payload.get("reasons", [])), compared)
+    reasons = list(event.payload.get("reasons", []))
+    said = {r.partition(": ")[2] for r in reasons}  # «Se pidió: X» already says «A favor: X»
+    compared = [line for line in compared if line.partition(": ")[2] not in said]
+    return Why(label, glyph, tone, reasons, compared)
 
 
 def _draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict:

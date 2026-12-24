@@ -220,6 +220,9 @@ def test_a_new_draft_says_why_it_was_written_like_that(taught):
     for reason in payload["reasons"]:
         assert reason in _text(why)
     assert "Sigue lo aprendido" in _text(why) and 'href="/aprendizaje"' in why
+    lines = [_text(li).partition(": ")[2] for li in re.findall(r"<li>(.*?)</li>", why, re.S)]
+    said = [line for line in lines if line]
+    assert len(said) == len(set(said))  # nothing is told twice
 
 
 def test_a_trial_says_so(taught):
