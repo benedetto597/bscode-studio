@@ -78,7 +78,7 @@ def _connect_pages(settings: Settings, account: Account, code: str) -> None:
         reason = (
             "no se autorizó o no tiene un Instagram enlazado"
             if account.via_page
-            else ("no se autorizó")
+            else "no se autorizó"
         )
         raise AuthMissing(f"La página «{page}» {reason}. Vuelve a conectar y márcala.")
     connect(settings, account, tokens[account.key])
