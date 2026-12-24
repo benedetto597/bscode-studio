@@ -9,7 +9,8 @@ Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sd
 Spec `docs/superpowers/specs/2026-12-22-metricas-redes-design.md`, user doc and table contract `docs/metricas-redes.md`. Gemini implemented T-0172; Claude wrote the acceptance tests and reviewed. All tests use fake Meta answers: nothing has been run against Meta.
 
 - Done: `metrics/` package, tables `social_metrics` and `social_posts` (Alembic 0003), `bscode-studio metrics collect`, hook at the end of `batch`, per-account authorization in Estado. Full suite without `slow` and ruff passed on `gemini/T-0172`.
-- Waiting on Edgar: merge of T-0172 into the session branch, merge to `main` (0003 then applies on the next batch or panel restart: back up `studio.db` first), the manual Meta steps in `docs/metricas-redes.md`, first real read to settle its "Sin confirmar" table.
+- 2026-12-24, branch `bene/metricas-por-pagina` (on top of T-0172): one Facebook login connects every page and its Instagram (`instagram_page`).
+- Pending: back up `studio.db`, merge to `main`, redirect URI and permissions in the Meta app, `.env`, authorize once, first real read to settle the "Sin confirmar" table.
 
 ## Panel sections and legible video (merged to `main`, 2026-12-22)
 

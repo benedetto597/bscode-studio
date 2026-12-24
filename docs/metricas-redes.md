@@ -6,19 +6,20 @@ Diseño técnico: [superpowers/specs/2026-12-22-metricas-redes-design.md](superp
 
 ## Cuentas
 
-| Clave | Red |
-|---|---|
-| `bscode`, `marca_uno`, `marca_ia`, `personal` | Instagram |
-| `bscode_fb` | Página de Facebook |
-
-Se cambian solo por configuración (`.env`). `METRICS_ACCOUNTS` **reemplaza** la lista completa:
+Se eligen solo por configuración (`.env`). `METRICS_ACCOUNTS` **reemplaza** la lista completa:
 
 ```
-METRICS_ACCOUNTS={"bscode":"instagram:usuario_ig","marca_uno":"instagram","marca_ia":"instagram","personal":"instagram","bscode_fb":"facebook","otra_fb":"facebook:ID_O_NOMBRE_DE_PAGINA"}
+METRICS_ACCOUNTS={"marca":"instagram_page:Mi Página","marca_fb":"facebook:Mi Página","otra":"instagram:usuario_ig"}
 ```
 
-- `instagram:usuario` exige que la cuenta autorizada sea ese usuario. Recomendado: evita conectar una cuenta equivocada.
-- `facebook` usa `META_PAGE_ID` o `META_PAGE_NAME`.
+| Valor | Qué lee | Cómo se autoriza |
+|---|---|---|
+| `instagram_page:<página>` | el Instagram enlazado a esa página | una vez, con el Facebook que administra las páginas |
+| `facebook:<página>` | la página | la misma autorización |
+| `instagram:<usuario>` | un Instagram sin página | entrando con esa cuenta |
+
+- `<página>` es el nombre o el identificador. Sin ella se usa `META_PAGE_ID` o `META_PAGE_NAME`.
+- Usa `instagram_page` siempre que puedas: no necesita claves de Instagram ni roles de prueba, no caduca a los 60 días y sigue funcionando si cambias el nombre de usuario.
 
 ## Contrato de las tablas
 
@@ -77,54 +78,44 @@ Corre solo dentro del lote nocturno (tarea «BSCode Studio Batch», 02:00). A ma
 
 Estados: `ok`, `partial` (faltó una parte), `not_connected`, `reconnect` (volver a autorizar), `error`. Código de salida 1 si hay `partial`, `reconnect` o `error`. Repetirlo no duplica filas. Una cuenta que falla no detiene a las demás ni al lote.
 
-Los tokens quedan en `<BSCODE_DATA_DIR>/secrets/metrics_<clave>.json`, nunca en la base, los registros ni el repo. El de Instagram dura 60 días y se renueva solo cada 7; si el equipo pasa más de 60 días sin ejecutar el lote, hay que volver a conectar.
+Los tokens quedan en `<BSCODE_DATA_DIR>/secrets/metrics_<clave>.json`, nunca en la base, los registros ni el repo. El de una página no caduca por fecha. El de `instagram:<usuario>` dura 60 días y se renueva solo cada 7; si el equipo pasa más de 60 días sin ejecutar el lote, hay que volver a conectar.
 
-## Pasos manuales, en orden
+## Poner en marcha
 
-**0. Antes de conectar nada:** quita de Meta el perfil de la otra persona. Después revisa en *Estado* que la conexión de publicación siga bien.
+**1. Código y base:** copia `studio.db` a `bscode-data\backups\` y fusiona la rama a `main`. El siguiente lote o reinicio del panel aplica la migración `0003`, que solo crea las dos tablas.
 
-**1. Código y base**
-1. Copia de seguridad de `studio.db` en `bscode-data\backups\`.
-2. Fusiona la rama a `main`. Desde ese momento, el siguiente lote o reinicio del panel aplica la migración `0003` (solo crea las dos tablas).
+**2. Cuentas:** cada Instagram debe ser profesional (Creador o Empresa) y estar enlazado a su página. Quien autoriza debe administrar todas las páginas.
 
-**2. Cuentas de Instagram** (las 4)
-1. En la app: *Configuración → Tipo de cuenta y herramientas → Cambiar a cuenta profesional* (Creador o Empresa). No hace falta página de Facebook.
-2. Déjalas **públicas** (la guía de creación de la app lo exige para añadirlas).
+**3. App de Meta** ([developers.facebook.com/apps](https://developers.facebook.com/apps))
+1. En *Facebook Login → Valid OAuth Redirect URIs* añade `https://<equipo>.<tailnet>.ts.net/auth/metrics/facebook/callback`.
+2. Habilita `pages_show_list`, `pages_read_engagement`, `read_insights`, `instagram_basic`, `instagram_manage_insights` y `business_management`.
 
-**3. App de Meta** ([developers.facebook.com/apps](https://developers.facebook.com/apps), tu app actual)
-1. Añade el producto *Instagram → API setup with Instagram login* (la app debe ser de tipo *Business*).
-2. Copia el **Instagram app ID** y el **Instagram app secret**: son distintos de los de Meta.
-3. En *Business login settings → OAuth redirect URIs* añade `https://<equipo>.<tailnet>.ts.net/auth/metrics/instagram/callback`.
-4. Para Facebook: en *Facebook Login → Valid OAuth Redirect URIs* añade `https://<equipo>.<tailnet>.ts.net/auth/metrics/facebook/callback`, y habilita en la app los permisos `pages_show_list`, `pages_read_engagement`, `read_insights` y `pages_manage_engagement`.
-
-**4. Rol de cada cuenta en la app**
-1. *App roles → Roles → Add people*: añade cada cuenta de Instagram como **Instagram Tester**.
-2. Acepta la invitación entrando con **esa** cuenta: Instagram web → *Configuración → Apps y sitios web → Invitaciones de prueba*.
-
-Las cuentas de arte, que están en otro Meta, se añaden igual en esta app. Según la documentación, *Standard Access* (sin App Review) basta para cuentas propias o que administras y que están añadidas a la app.
-
-**5. `.env`** (en la raíz del repo principal)
+**4. `.env`** (raíz del repo principal): `METRICS_ACCOUNTS` y
 
 ```
-IG_APP_ID=
-IG_APP_SECRET=
-IG_REDIRECT_URI=https://<equipo>.<tailnet>.ts.net/auth/metrics/instagram/callback
 META_METRICS_REDIRECT_URI=https://<equipo>.<tailnet>.ts.net/auth/metrics/facebook/callback
 ```
 
-**6. Reinicia el panel**
+**5. Reinicia el panel**
 
 ```powershell
 .\scripts\restart-panel.ps1
 ```
 
-**7. Autoriza cada cuenta**, abriendo el panel por su dirección `https://…ts.net`: *Estado → Métricas → Conectar*, una por una (`bscode`, `marca_uno`, `marca_ia`, `personal`, `bscode_fb`). Instagram pide las credenciales cada vez: entra con la cuenta de esa fila y comprueba el usuario que queda mostrado. Si te equivocas, *Desconectar* y repite. En Facebook, deja marcada la misma página que ya usas para publicar.
+**6. Autoriza:** abre el panel por su dirección `https://…ts.net` y pulsa *Estado → Métricas → Conectar* en cualquier fila. Deja marcadas **todas** las páginas y sus Instagram: una autorización conecta todas las filas, y quitar la página de publicar puede cortar la publicación.
 
-**8. Primera lectura**
+**7. Primera lectura**
 
 ```powershell
 .\.venv\Scripts\bscode-studio.exe metrics collect
 ```
+
+### Un Instagram sin página (`instagram:<usuario>`)
+
+1. La cuenta debe ser profesional y **pública**.
+2. En la app añade *Instagram → API setup with Instagram login*, copia su **Instagram app ID** y su **Instagram app secret** a `IG_APP_ID` e `IG_APP_SECRET`, y registra `https://<equipo>.<tailnet>.ts.net/auth/metrics/instagram/callback` (también en `IG_REDIRECT_URI`).
+3. En *App roles* añade la cuenta como **Instagram Tester** y acepta la invitación desde Instagram web → *Configuración → Apps y sitios web*.
+4. Pulsa *Conectar* en su fila y entra con esa cuenta.
 
 Si conectaste la cuenta equivocada y ya hubo una lectura, borra sus filas (`account_key`) antes de seguir.
 
@@ -144,10 +135,9 @@ Nada se probó contra Meta. La documentación oficial no confirma esto; revísal
 | Nombre del rol «Instagram Tester» y ruta para aceptar la invitación | busca el equivalente en el panel de la app |
 | *Standard Access* con cuentas de otro portfolio comercial | Meta pediría App Review |
 | Corte del día: Instagram por medianoche local, Facebook por medianoche del Pacífico | valores desplazados un día |
-| `caption` y `media_product_type` figuran como «solo Facebook Login» | `caption_short` NULL y los Reels salen como `VIDEO` |
 | Lectura de `/{página}/video_reels` (la guía la documenta; la referencia dice que no se puede leer) | sin Reels de Facebook (`partial`) |
+| Métricas de Reels de Facebook: Meta pide `pages_manage_engagement`, un permiso de escritura que aquí no se solicita | los Reels de la página se guardan sin métricas |
 | `post_impressions_unique` en Reels (retirada en Page Insights) | `reach` NULL en Reels |
-| `pages_manage_engagement` (permiso de escritura que Meta exige para insights de Reels; aquí solo se lee) | si no quieres concederlo, quítalo de `FB_SCOPES`: los Reels quedan sin métricas |
 | Comentarios y reacciones sin `pages_read_user_content` | `likes`/`comments` NULL en publicaciones de Facebook |
 
 ## Documentación oficial

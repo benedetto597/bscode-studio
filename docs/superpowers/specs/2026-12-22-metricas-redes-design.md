@@ -13,6 +13,16 @@ Read, once a day, the growth metrics of Edgar's Instagram accounts and Facebook 
 - An account that is not connected or that fails never stops the other accounts or the nightly batch.
 - Tokens live only in `secrets_dir` (`token_store.save_json_atomic`). Never in the database, logs, error messages or the repo.
 
+## Amendment 2026-12-24: Instagram through its page
+
+Every brand Instagram is now linked to a page that one Facebook account manages, so one Facebook login reads them all. This replaces what the sections below say about the Facebook login.
+
+- Registry value `instagram_page[:<page id or name>]` → `Account(network="instagram", via_page=True)`. `Account.login` is `facebook` for pages and for these accounts, `instagram` otherwise; it decides the dialog, the callback and the required settings. Tables keep `network="instagram"`.
+- `FB_SCOPES` adds `instagram_basic,instagram_manage_insights,business_management` and drops `pages_manage_engagement` (write permission, only for Reel insights).
+- `facebook_exchange_code(settings, code, accounts) -> dict[key, AccountToken]`: one `me/accounts` request with `instagram_business_account{id,username}`; accounts whose page is missing are left out.
+- The Facebook callback connects every `login == "facebook"` account. If the requested one is missing it answers 400 naming its page; the others stay connected.
+- `AccountToken.via_page`: read from `graph.facebook.com` with the page token in the header, profile at `{ig_id}` instead of `me`, never refreshed.
+
 ## Settings (`config.py`)
 
 | Field | Env | Default |
