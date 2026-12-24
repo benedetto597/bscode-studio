@@ -4,7 +4,7 @@ Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Better ideas for the nightly batch (branch `feat/mejores-ideas`, 2026-12-24, not merged)
+## Better ideas for the nightly batch (merged to local `main`, 2026-12-24, not pushed)
 
 Goes with the branch `feat/temas-con-varios-canales` of `bscode-trend-radar`. Gemini had no quota, so Claude wrote both. Tests first.
 
@@ -14,6 +14,14 @@ Goes with the branch `feat/temas-con-varios-canales` of `bscode-trend-radar`. Ge
 - Radar: a topic needs two channels, and topics backed by the same videos become one idea. The noise of 2026-12-20 was two videos of one channel with the same 27 tags: 34 topics with one score.
 - Checked on copies of both databases (four simulated nights). In the real `bscode.db` the nine leftover Arduino ideas were discarded with Edgar's approval (backup `bscode-data/backups/bscode-pre-descarte-arduino-*.db`).
 - Known limit: the night rule compares ideas, not the finished scripts, so different ideas about sorting can still end in similar Shorts on different nights.
+
+## Hook readable on frame 0 (merged to local `main`, 2026-12-24, not pushed)
+
+The opening `title_card` used to start empty: its text faded in, and the keyword and the closing line waited for their step (up to 1.4 s). Now the whole hook is opaque and sharp from frame 0 and only its position and size animate. An assumed improvement, not a measured one: every published Short starts the old way.
+
+- Only the card that starts at second 0 changes. The glow and the line under the hook still follow the voice; a later title card keeps fading in, because the previous scene is still leaving.
+- Checked on a copy of six real drafts: 180 frames compared, only the entrance of the opening card differs, and it settles on the same pixels. Test: `tests/integration/test_html_hook_first_frame.py`.
+- Existing previews keep the old opening until `draft rerender`; published videos do not change.
 
 ## Learning from published Shorts (merged to local `main`, 2026-12-24, not pushed)
 

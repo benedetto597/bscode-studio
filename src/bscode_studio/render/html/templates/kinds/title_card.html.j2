@@ -5,11 +5,11 @@
   {%- endif %}
   <div class="tc-headline">
     {%- if ctx.pre %}
-    <div class="tc-affix" style="font-size: {{ ctx.affix_size }}px; animation: rise {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.pre }}</div>
+    <div class="tc-affix" style="font-size: {{ ctx.affix_size }}px; animation: {{ ctx.affix_anim }} {{ '%.4f'|format(ctx.hook_key.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_key.start) }}s both;">{{ ctx.pre }}</div>
     {%- endif %}
-    <div class="tc-key" style="font-size: {{ ctx.keyword_size }}px; animation: pop {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;">{{ ctx.keyword }}</div>
+    <div class="tc-key" style="font-size: {{ ctx.keyword_size }}px; animation: {{ ctx.key_anim }} {{ '%.4f'|format(ctx.hook_key.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_key.start) }}s both;">{{ ctx.keyword }}</div>
     {%- if ctx.post %}
-    <div class="tc-post" style="font-size: {{ ctx.post_size }}px; animation: rise {{ '%.4f'|format(ctx.step_post.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_post.start) }}s both;">{{ ctx.post }}</div>
+    <div class="tc-post" style="font-size: {{ ctx.post_size }}px; animation: {{ ctx.post_anim }} {{ '%.4f'|format(ctx.hook_post.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_post.start) }}s both;">{{ ctx.post }}</div>
     {%- endif %}
   </div>
   <div class="tc-rule" aria-hidden="true" style="animation: fill {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;"></div>
