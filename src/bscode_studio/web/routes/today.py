@@ -8,11 +8,15 @@ from dataclasses import dataclass
 
 from fastapi import APIRouter, Request
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from bscode_studio.db.models import Draft, Example, Publication
 from bscode_studio.domain.enums import DraftState, Platform, PubStatus
 from bscode_studio.ideas.local import fetch_local_new
 from bscode_studio.ideas.select import count_usable
+from bscode_studio.learning import explain
+from bscode_studio.learning.store import scripted_storyboard
+from bscode_studio.learning.traits import traits_of
 from bscode_studio.pipeline import discard
 from bscode_studio.pipeline.batch import _recent_keywords
 from bscode_studio.pipeline.board import Bucket, Placement, place
@@ -30,6 +34,7 @@ from bscode_studio.web.common import (
     render,
     svc_of,
 )
+from bscode_studio.web.learned import read_learned
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -102,6 +107,15 @@ def _clean_tipo(raw: str | None) -> str:
     return val if val in VALID_KINDS else ""
 
 
+def _suggested_order(svc: Services, session: Session, waiting: list[Draft]) -> dict[str, str]:
+    """{draft id: tip} in the order to record them; empty keeps the newest first."""
+    scripts = [(d.id, sb) for d in waiting if (sb := scripted_storyboard(d)) is not None]
+    learned = read_learned(svc, session) if scripts else None
+    if learned is None or not learned.model.ready:
+        return {}
+    return {p.id: p.tip for p in explain.queue(learned, [(i, traits_of(sb)) for i, sb in scripts])}
+
+
 def _today_list_ctx(svc: Services, raw_tipo: str | None = None) -> dict:
     tipo = _clean_tipo(raw_tipo)
     active = active_platforms(svc)
@@ -157,6 +171,9 @@ def _today_list_ctx(svc: Services, raw_tipo: str | None = None) -> dict:
         ]
         titles = idea_titles_map(session, no_sb)
         poll = has_processing(session)
+        suggested = _suggested_order(
+            svc, session, [d for d, _, pl in shown_rows if pl.bucket is Bucket.voice]
+        )
 
     by_bucket: dict[Bucket, list[tuple[DraftCard, Placement]]] = defaultdict(list)
     for d, pubs, placement in shown_rows:
@@ -212,6 +229,12 @@ def _today_list_ctx(svc: Services, raw_tipo: str | None = None) -> dict:
             )
         else:
             cards = [card for card, _ in entries]
+            if bucket is Bucket.voice and suggested:
+                rank = {draft_id: i for i, draft_id in enumerate(suggested)}
+                cards.sort(key=lambda c: rank.get(c.id, len(rank)))
+                for card in cards:
+                    card.tip = suggested.get(card.id, "")
+                sub = "esperan tu voz, en el orden de lo aprendido"
             groups.append(
                 TodayGroup(
                     key=bucket.value,

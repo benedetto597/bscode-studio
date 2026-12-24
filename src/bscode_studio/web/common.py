@@ -566,6 +566,7 @@ class DraftCard:
     action: str
     href: str = ""
     note: str = ""
+    tip: str = ""  # what the learning says about recording it now
     networks: list[NetState] = field(default_factory=list)
     can_discard: bool = False
     can_delete: bool = False

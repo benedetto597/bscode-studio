@@ -89,6 +89,7 @@ flowchart LR
 
 | Component | Responsibility |
 |---|---|
+| **Learning** (`learning/`) | Reads how published Shorts did in the YouTube feed (`short_results`), fits a small Bayesian model over script traits, and feeds hints with a confidence level to idea selection, the script author, the recording queue and `/aprendizaje`. See [docs/aprendizaje.md](docs/aprendizaje.md) (Spanish). |
 | **Idea selection** (`ideas/`) | Merges trend-radar rows (`bscode.db`) with manual ideas (`studio.db`), applies `MANUAL_IDEA_BOOST`, filters by `ENABLED_LINES`, and avoids recent keyword overlap. |
 | **Authoring & guard** (`authoring/`, `storyboard/`) | Runs `ChainAuthor` (`ClaudeCodeAuthor` → `GeminiAuthor`) to emit a validated `Storyboard`; sanitizes `custom` HTML fragments and probes them in Chromium before accepting them. |
 | **Render & media** (`render/`, `voice/`, `captions/`, `thumbnail/`) | Captures the HTML scene document in headless Chromium from a scrubbed-env subprocess worker, cleans audio with `ffmpeg`, aligns words with `faster-whisper`, burns ASS karaoke captions, and renders Playwright thumbnails. |
@@ -195,6 +196,7 @@ All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.e
 | `BIND_HOST`, `PORT`, `ALLOW_ALL_INTERFACES` | `127.0.0.1`, `8765`, `false` | Panel bind settings; refuses `0.0.0.0` / `::` unless `ALLOW_ALL_INTERFACES=true` |
 | `ALLOWED_HOSTS` | `[]` | JSON list of extra `Host` headers accepted beyond `127.0.0.1`, `localhost`, and `*.ts.net` |
 | `DRAFTS_PER_BATCH`, `ENABLED_LINES` | `2`, `["educacion"]` | Nightly draft count and active content lines |
+| `EXPLORE_SHARE` | `0.33` | Share of nightly drafts that try a less used theme and trait (0 to 1) |
 | `MANUAL_IDEA_BOOST`, `MIN_FREE_DISK_GB` | `20.0`, `5` | Priority boost for manual ideas and minimum free disk space before skipping preview renders |
 | `AUTHOR_ORDER`, `CLAUDE_BIN` | `["claude","gemini"]`, `claude` | Ordered LLM author chain and Claude Code CLI binary |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset | Fallback Gemini API credentials (leave unset to disable Gemini) |

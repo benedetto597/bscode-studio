@@ -223,6 +223,23 @@ class YouTubeProgress(Base):
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
 
 
+class ShortResult(Base):
+    """Cumulative per-Short retention and feed performance (read-only contract)."""
+
+    __tablename__ = "short_results"
+
+    external_id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    account_key: Mapped[str] = mapped_column(String(32), nullable=False)
+    feed_views: Mapped[int | None] = mapped_column(Integer)
+    feed_engaged_views: Mapped[int | None] = mapped_column(Integer)
+    feed_watched_pct: Mapped[float | None] = mapped_column(Float)
+    views: Mapped[int | None] = mapped_column(Integer)
+    engaged_views: Mapped[int | None] = mapped_column(Integer)
+    watched_pct: Mapped[float | None] = mapped_column(Float)
+    retention: Mapped[list[float] | None] = mapped_column(JSON(none_as_null=True))
+    fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
 class SocialPost(Base):
     """Recent posts/reels metrics (read-only contract for the dashboard)."""
 

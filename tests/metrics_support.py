@@ -327,6 +327,17 @@ class FakeYouTube:
         self.days: list[list] = [["2026-12-20", 30, 2, 1, 1], ["2026-12-21", 12, 0, 0, 0]]
         self.engaged: list[list] = [["shorts", 1200], ["videoOnDemand", 40]]
         self.minutes: list[list] = [["SHORTS", 500], ["YT_SEARCH", 90], ["EXT_URL", 30]]
+        # video, source, views, views that stayed, average percentage watched
+        self.sources: list[list] = [
+            ["v1", "SHORTS", 65, 21, 56.63],
+            ["v1", "YT_SEARCH", 12, 2, 179.73],
+            ["v1", "YT_CHANNEL", 6, 2, 85.26],
+            ["v3", "SHORTS", 94, 9, 32.24],
+        ]
+        self.curves: dict[str, list[list]] = {
+            "v1": [[0.25, 1.2], [0.5, 0.8], [0.75, 0.5], [1.0, 0.3]],
+            "v3": [[0.5, 1.0], [1.0, 0.4]],
+        }
         self.reject = lambda kind, params: None
         self.calls: list[tuple[str, dict]] = []
 
@@ -356,6 +367,12 @@ class FakeYouTube:
         if kind == "videos":
             ids = params["id"].split(",")
             return httpx.Response(200, json={"items": [v for v in self.videos if v["id"] in ids]})
+        if kind == "views,engagedViews,averageViewPercentage":
+            asked = params["filters"].removeprefix("video==").split(",")
+            return httpx.Response(200, json={"rows": [r for r in self.sources if r[0] in asked]})
+        if kind == "audienceWatchRatio":
+            curve = self.curves.get(params["filters"].removeprefix("video=="), [])
+            return httpx.Response(200, json={"rows": curve})
         rows = {"engagedViews": self.engaged, "estimatedMinutesWatched": self.minutes}
         return httpx.Response(200, json={"rows": rows.get(kind, self.days)})
 

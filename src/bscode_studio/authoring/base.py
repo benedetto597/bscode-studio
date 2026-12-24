@@ -55,6 +55,7 @@ def render_prompt(template: str, **fields: Any) -> str:
             idea_keywords=", ".join(str(k) for k in idea.keywords),
             idea_content_line=idea.content_line or "",
             idea_language=idea.language or "es",
+            idea_guidance=idea.guidance,
         )
     beat = fields.pop("beat", None)
     if beat is not None:

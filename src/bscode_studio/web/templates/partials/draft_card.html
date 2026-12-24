@@ -25,6 +25,7 @@
         {% if c.duration %}<span class="meta">{{ c.duration }}</span>{% endif %}
       </span>
       {% endif %}
+      {% if c.tip %}<span class="meta">{{ c.tip }}</span>{% endif %}
       {% if c.note %}<span class="note"><span aria-hidden="true">⚠</span> {{ c.note }}</span>{% endif %}
       <span class="next">{{ c.action }} <span aria-hidden="true">→</span></span>
     </span>

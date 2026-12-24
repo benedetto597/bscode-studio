@@ -46,6 +46,7 @@
       <input type="datetime-local" name="hora_{{ pk }}" value="{{ p.slot }}">
     </label>
     <p class="hint net-how">{{ p.how }}</p>
+    {% if pk == 'youtube' and hour_hint %}<p class="hint net-how">{{ hour_hint }}</p>{% endif %}
     {% if p.tiktok %}{% with tt = p.tiktok, tt_disabled = not p.ticked %}{% include "partials/tiktok_post.html" %}{% endwith %}{% endif %}
   </div>
   {% if not p.ruled_out %}

@@ -13,6 +13,10 @@ Voice: Spanish, clear, senior-engineer tone, no hype, no clickbait, no emojis. T
 
 $note
 
+# What worked in the channel so far (optional hints; Edgar's note and the rules below win)
+
+$idea_guidance
+
 # Previous attempt error (optional, fix every problem listed)
 
 $error

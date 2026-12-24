@@ -162,6 +162,10 @@
   {% endif %}
   {% endif %}
 
+  {% if why %}
+  {% include "partials/why.html" %}
+  {% endif %}
+
   {% if not can_review or step == 'grabar' %}
   {{ draft_actions_card() }}
   {% endif %}

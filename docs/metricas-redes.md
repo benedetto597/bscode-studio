@@ -75,6 +75,20 @@ Clave primaria: `account_key`, `metric_date`. Lo que mira el Programa de socios 
 | `watch_minutes_365d` | entero, NULL | minutos vistos en 365 días, sin los del feed de Shorts; NULL sin YouTube Analytics |
 | `fetched_at` | fecha y hora | |
 
+### `short_results`
+
+Clave primaria: `external_id` (id del video en YouTube). Una fila por Short, con valores **acumulados** a la fecha de `fetched_at`. Se leen los Shorts de los últimos 365 días que estén entre las últimas `METRICS_POSTS_LIMIT` publicaciones; los demás conservan su último valor, y un dato que falta nunca borra uno bueno. La usa el aprendizaje del estudio: [aprendizaje.md](aprendizaje.md). Solo se rellena con YouTube Analytics.
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `account_key`, `external_id` | texto | |
+| `feed_views` | entero, NULL | veces que salió en el feed de Shorts; NULL si nunca salió |
+| `feed_engaged_views` | entero, NULL | de esas, las que se quedaron (`engagedViews`) |
+| `feed_watched_pct` | decimal, NULL | porcentaje medio visto por quien se quedó; pasa de 100 si se repite; NULL si nadie se quedó |
+| `views`, `engaged_views`, `watched_pct` | entero, entero, decimal, NULL | lo mismo sumando todos los orígenes (feed, búsqueda, canal…) |
+| `retention` | JSON, NULL | curva de retención: lista de decimales repartidos por igual del principio al final (`audienceWatchRatio`) |
+| `fetched_at` | fecha y hora | |
+
 ### `social_posts`
 
 Clave primaria: `network`, `external_id`. Los valores son **acumulados** a la fecha de `fetched_at`, no diarios. Se actualizan las últimas `METRICS_POSTS_LIMIT` publicaciones (30 por defecto); las más antiguas conservan su último valor.

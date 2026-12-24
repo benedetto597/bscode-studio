@@ -13,7 +13,7 @@ import httpx
 from sqlalchemy.orm import Session, sessionmaker
 
 from bscode_studio.config import Settings
-from bscode_studio.db.models import SocialMetric, SocialPost, YouTubeProgress
+from bscode_studio.db.models import ShortResult, SocialMetric, SocialPost, YouTubeProgress
 from bscode_studio.metrics.accounts import (
     Account,
     AccountToken,
@@ -23,7 +23,7 @@ from bscode_studio.metrics.accounts import (
     save_token,
 )
 from bscode_studio.metrics.oauth import IG_GRAPH_HOST, instagram_refresh
-from bscode_studio.metrics.youtube import ChannelRead, YouTubeReadError, read_channel
+from bscode_studio.metrics.youtube import ChannelRead, ShortRead, YouTubeReadError, read_channel
 from bscode_studio.publish.base import PublishError
 from bscode_studio.publish.meta_graph import GraphClient, MetaAuthError
 from bscode_studio.publish.youtube_auth import TOKEN_FILE as YOUTUBE_TOKEN_FILE
@@ -730,6 +730,52 @@ def _collect_facebook(
 # --- YouTube ---------------------------------------------------------------------------------
 
 
+_SHORT_RESULT_FIELDS = (
+    "feed_views",
+    "feed_engaged_views",
+    "feed_watched_pct",
+    "views",
+    "engaged_views",
+    "watched_pct",
+    "retention",
+)
+
+
+def _save_shorts(
+    session: Session,
+    account: Account,
+    shorts: Sequence[ShortRead],
+    now: datetime,
+) -> None:
+    for item in shorts:
+        row = session.get(ShortResult, item.external_id)
+        if row is None:
+            session.add(
+                ShortResult(
+                    external_id=item.external_id,
+                    account_key=account.key,
+                    feed_views=item.feed_views,
+                    feed_engaged_views=item.feed_engaged_views,
+                    feed_watched_pct=item.feed_watched_pct,
+                    views=item.views,
+                    engaged_views=item.engaged_views,
+                    watched_pct=item.watched_pct,
+                    retention=item.retention,
+                    fetched_at=now,
+                )
+            )
+            continue
+        updated = False
+        for col in _SHORT_RESULT_FIELDS:
+            val = getattr(item, col)
+            if val is not None:
+                setattr(row, col, val)
+                updated = True
+        if updated:
+            row.account_key = account.key
+            row.fetched_at = now
+
+
 def _save_progress(session: Session, account: Account, read: ChannelRead, now: datetime) -> None:
     row = session.get(YouTubeProgress, (account.key, read.last_day))
     if row is None:
@@ -775,6 +821,7 @@ def _collect_youtube(
                 fetched_at=now,
             )
         _save_progress(session, account, read, now)
+        _save_shorts(session, account, read.shorts, now)
         session.commit()
     _save_posts(session_factory, account, read.posts, now)
     status = "partial" if read.failed else "ok"

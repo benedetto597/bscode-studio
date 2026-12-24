@@ -18,7 +18,8 @@ from bscode_studio.domain.states import InvalidTransition, can_regenerate
 from bscode_studio.examples.validate import validate_example
 from bscode_studio.ideas.local import fetch_local_new, set_local_status
 from bscode_studio.ideas.models import Idea
-from bscode_studio.ideas.select import select_ideas
+from bscode_studio.learning.brief import ASKED
+from bscode_studio.learning.plan import guide, pick_ideas
 from bscode_studio.pipeline.custom_scenes import _fallback_beat, resolve_custom_scenes
 from bscode_studio.pipeline.services import (
     CUSTOM_CODE,
@@ -92,15 +93,13 @@ def run_batch(svc: Services, now: datetime) -> list[str]:
         )
         known = {(d.idea_id, d.idea_source) for d in session.scalars(select(Draft))}
         candidates = [c for c in candidates if (c.id, c.source) not in known]
-        picked = select_ideas(
-            candidates, _recent_keywords(session, now), s.drafts_per_batch, s.manual_idea_boost
-        )
+        picked = pick_ideas(session, s, candidates, _recent_keywords(session, now), now)
     ids: list[str] = []
-    for idea in picked:
+    for pick in picked:
         try:
-            ids.append(_create_draft(svc, idea))
+            ids.append(_create_draft(svc, pick.idea, pick.role))
         except Exception:  # one bad idea must not stop the batch
-            log.exception("batch: draft for idea %s failed", idea.id)
+            log.exception("batch: draft for idea %s failed", pick.idea.id)
     try:
         cleanup_media(svc, now)
     except Exception:
@@ -108,7 +107,7 @@ def run_batch(svc: Services, now: datetime) -> list[str]:
     return ids
 
 
-def _create_draft(svc: Services, idea: Idea) -> str:
+def _create_draft(svc: Services, idea: Idea, role: str) -> str:
     with svc.session_factory() as session:
         draft = Draft(
             idea_id=idea.id,
@@ -127,7 +126,7 @@ def _create_draft(svc: Services, idea: Idea) -> str:
         set_idea_status(svc, session, draft, "selected")
         session.commit()
         draft_id = draft.id
-    _author_draft(svc, draft_id, idea, note=None)
+    _author_draft(svc, draft_id, idea, note=None, role=role)
     return draft_id
 
 
@@ -240,7 +239,10 @@ def stored_scenes(
     return sb.model_copy(update={"beats": beats}), codes
 
 
-def _author_draft(svc: Services, draft_id: str, idea: Idea, note: str | None) -> None:
+def _author_draft(
+    svc: Services, draft_id: str, idea: Idea, note: str | None, role: str = ASKED
+) -> None:
+    idea = guide(svc.session_factory, svc.settings, draft_id, idea, svc.clock(), role)
     try:
         sb = svc.author.write_storyboard(idea, note=note)
     except Exception as exc:
