@@ -20,7 +20,7 @@ from bscode_studio.config import Settings
 from bscode_studio.db.models import Draft, Event
 from bscode_studio.db.session import record_event
 from bscode_studio.ideas.models import Idea
-from bscode_studio.ideas.select import rank_ideas, select_ideas
+from bscode_studio.ideas.select import idea_topic, rank_ideas, select_ideas
 from bscode_studio.learning.brief import (
     ASKED,
     EXPLOIT,
@@ -32,7 +32,7 @@ from bscode_studio.learning.brief import (
 )
 from bscode_studio.learning.model import Key
 from bscode_studio.learning.store import Learned, load_learned
-from bscode_studio.learning.traits import OTHER, topic_of
+from bscode_studio.learning.traits import OTHER
 
 log = logging.getLogger(__name__)
 
@@ -47,11 +47,6 @@ class Pick:
     role: str
 
 
-def idea_topic(idea: Idea) -> str:
-    """The title decides: radar keywords are loose tags and would dress noise up as a theme."""
-    return topic_of(idea.title_hint) if idea.title_hint else topic_of("", idea.keywords)
-
-
 def _recent_roles(session: Session) -> list[str]:
     """First role of every draft, oldest first; regenerating a draft does not count twice."""
     roles: dict[str | None, str] = {}
@@ -60,9 +55,13 @@ def _recent_roles(session: Session) -> list[str]:
     return [r for r in roles.values() if r != ASKED][-ROLE_WINDOW:]
 
 
+def _themed(ideas: list[Idea]) -> list[Idea]:
+    return [i for i in ideas if i.source == "radar" and idea_topic(i) != OTHER]
+
+
 def _unexplored(ranked: list[Idea], best_score: float, evidence: Counter[str]) -> Idea:
     """Idea about the known theme with the least evidence, if it is not far behind the best."""
-    near = [i for i in ranked if i.source == "radar" and best_score - i.score <= EXPLORE_MARGIN]
+    near = [i for i in _themed(ranked) if best_score - i.score <= EXPLORE_MARGIN]
     return min(
         near or ranked, key=lambda i: (idea_topic(i) == OTHER, evidence[idea_topic(i)])
     )  # min keeps the ranking when several themes tie
@@ -75,14 +74,12 @@ def _pick(
     candidates: list[Idea],
     recent_keywords: list[set[str]],
 ) -> list[Pick]:
-    # many radar scores tie at the top: among equals, the ideas with a known theme go first
     ranked = rank_ideas(
-        sorted(candidates, key=lambda idea: idea_topic(idea) == OTHER),
+        candidates,
         recent_keywords,
-        settings.manual_idea_boost,
         bonus=lambda idea: topic_bonus(learned.model, idea_topic(idea)),
     )
-    best_score = max((i.score for i in ranked if i.source == "radar"), default=0.0)
+    best_score = max((i.score for i in _themed(ranked)), default=0.0)
     evidence = Counter({t: n for (trait, t), n in learned.tried.items() if trait == "tema"})
     roles = _recent_roles(session)
     picks: list[Pick] = []
@@ -113,9 +110,7 @@ def pick_ideas(
             return _pick(session, settings, learned, candidates, recent_keywords)
     except Exception:
         log.exception("learning: picking ideas by score only")
-    chosen = select_ideas(
-        candidates, recent_keywords, settings.drafts_per_batch, settings.manual_idea_boost
-    )
+    chosen = select_ideas(candidates, recent_keywords, settings.drafts_per_batch)
     return [Pick(i, ASKED if i.source == "manual" else EXPLOIT) for i in chosen]
 
 

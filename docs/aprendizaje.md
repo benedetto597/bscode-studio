@@ -29,7 +29,7 @@ Por debajo de «baja» no se dice ni se usa nada.
 
 ## En qué influye
 
-1. **Idea.** Un tema que retuvo mejor suma hasta 12 puntos a la nota del radar, y uno que retuvo peor los resta. A igual nota, van antes las ideas con un tema reconocible.
+1. **Idea.** Un tema que retuvo mejor suma hasta 12 puntos a la nota del radar, y uno que retuvo peor los resta. Las que no tienen un tema reconocible van al final, tengan la nota que tengan, y en una noche no se repite asunto. Tus ideas entran siempre primero, de la más antigua a la más nueva.
 2. **Guion.** Quien lo escribe recibe las pistas con su confianza. Tu nota y las reglas del guion siempre ganan.
 3. **Probar cosas nuevas.** Al menos uno de cada tres borradores del lote es una prueba: toma el tema con menos guiones hechos y un rasgo poco usado (por ejemplo, abrir con código). Se cambia con `EXPLORE_SHARE` (de 0 a 1).
 4. **Por grabar.** Primero lo que más se parece a lo que retuvo mejor; cada tercer lugar es para algo que nunca se ha publicado.

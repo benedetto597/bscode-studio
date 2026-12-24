@@ -4,6 +4,17 @@ Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## Better ideas for the nightly batch (merged to local `main`, 2026-12-24, not pushed)
+
+Goes with the branch `feat/temas-con-varios-canales` of `bscode-trend-radar`. Gemini had no quota, so Claude wrote both. Tests first.
+
+- Order: Edgar's ideas first, oldest first, never treated as repeats of a recent draft; then radar ideas with a known theme by score; themeless ones last, also when the batch explores. `MANUAL_IDEA_BOOST` is gone (an old `.env` that still has it keeps working).
+- One subject per night: ideas that share a source video or nearly the same keywords (`same_subject` in `ideas/select.py`).
+- Regenerating a failed draft marks its idea `selected` again. Before, it stayed `new`: that is why «estructuras de datos» looked stuck although its draft has been waiting for a voice since 2026-12-08.
+- Radar: a topic needs two channels, and topics backed by the same videos become one idea. The noise of 2026-12-20 was two videos of one channel with the same 27 tags: 34 topics with one score.
+- Checked on copies of both databases (four simulated nights). In the real `bscode.db` the nine leftover Arduino ideas were discarded with Edgar's approval (backup `bscode-data/backups/bscode-pre-descarte-arduino-*.db`).
+- Known limit: the night rule compares ideas, not the finished scripts, so different ideas about sorting can still end in similar Shorts on different nights.
+
 ## Hook readable on frame 0 (merged to local `main`, 2026-12-24, not pushed)
 
 The opening `title_card` used to start empty: its text faded in, and the keyword and the closing line waited for their step (up to 1.4 s). Now the whole hook is opaque and sharp from frame 0 and only its position and size animate. An assumed improvement, not a measured one: every published Short starts the old way.
@@ -19,7 +30,7 @@ Spec `docs/superpowers/specs/2026-12-24-aprender-de-shorts-design.md`, user doc 
 - Done: table `short_results` (Alembic 0005), feed views, stayed views, average watched and retention curve per Short; package `learning/` (traits, model, brief, store, plan, explain); roles in the batch, hints in the author prompt, order of «Por grabar», page `/aprendizaje`, card «Por qué este borrador», publishing-hour hint.
 - Checked on a copy of the real data with a real read of YouTube Analytics. `studio.db` was backed up (`bscode-data/backups/studio-pre-aprender-shorts-*.db`) before the panel applied 0005 on restart.
 - The batch reads YouTube after writing the drafts, so each night learns from the previous reading; `bscode-studio metrics collect` brings it up to date by hand.
-- Follow-ups: the radar sends ideas without a real theme («avec the watch», «cartoon»); a manual idea scores 20 and radar ideas about 80, so it waits behind them; the example validator runs `python -I`, so an example with a second module of its own always fails; frame 0 of every Short is nearly black.
+- Follow-ups: the example validator runs `python -I`, so an example with a second module of its own always fails; frame 0 of every Short is nearly black.
 - Three sample drafts were written in that copy (two that follow what was learned, one trial): their second scene takes 3 to 4.5 s, against about 7 s in the published ones.
 
 ## Daily social metrics (branch `bene/feat-metricas-redes-8b498b`, 2026-12-22)

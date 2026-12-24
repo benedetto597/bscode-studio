@@ -40,7 +40,7 @@ Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authorin
 
 ## Features
 
-- **Dual idea ingestion & ranking:** Reads ideas from a shared trend-radar SQLite database (`bscode.db`, WAL mode) and manual ideas added via CLI or panel (`studio.db`), applying a priority boost to manual entries and avoiding keyword repeats from the last 30 days.
+- **Dual idea ingestion & ranking:** Reads ideas from a shared trend-radar SQLite database (`bscode.db`, WAL mode) and manual ideas added via CLI or panel (`studio.db`), putting manual entries first and ideas without a recognizable theme last, with one subject per night and no keyword repeats from the last 30 days.
 - **Hybrid LLM authoring chain:** Generates Pydantic-validated bilingual storyboards via Claude Code CLI (`claude` subprocess with structured JSON output) and falls back automatically to the Google GenAI SDK (`GeminiAuthor`).
 - **HTML scene engine (motion style):** Every video is one HTML document per draft, animated with CSS on an absolute timeline and captured frame by frame in headless Chromium into ffmpeg (deterministic, checked by per-frame MD5). Ten built-in kinds (`title_card`, `keyword`, `concept_flow`, `code_reveal`, `terminal`, `array_steps`, `stat`, `compare`, `list`, `cta`) in the BSCode palette with bundled OFL fonts (`Inter`, `Inter Bold`, `JetBrains Mono NL`, `Noto Serif`); steps start on the spoken word when a voice alignment exists. LLM-authored `custom` scenes are HTML/SVG fragments passed through a strict allowlist sanitizer and a content-zone probe, with a `keyword` fallback.
 - **Terminal art loops:** Upload an image, GIF or video, or paste a YouTube, Reel or TikTok link, and the studio converts it frame by frame into brand-colored characters while the standalone Python program (Pillow only) that plays it in a real terminal is typed below. The loop has no intro or ending: the last frame flows into the first, the script scrolls as a ring, and the bright characters spell `bscode.dev`. Sound can come from the reference, a song link, an uploaded file, or be added when publishing. Rendered with numpy and Pillow, always left in review.
@@ -68,7 +68,7 @@ Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authorin
 flowchart LR
     radar[("Trend radar<br/>bscode.db (SQLite WAL)")] -->|"fetch new ideas,<br/>update status"| sel
     manual["Manual ideas<br/>(CLI / panel)"] --> studiodb[("studio.db<br/>(SQLite + Alembic)")]
-    studiodb --> sel["Idea selection<br/>(30-day dedup + boost)"]
+    studiodb --> sel["Idea selection<br/>(manual first, no repeats)"]
     sched["Windows Task Scheduler<br/>(02:00 nightly batch)"] --> sel
     sel --> auth["LLM Authors<br/>(Claude Code, Gemini fallback)"]
     auth --> val["Storyboard validation<br/>(Pydantic + HTML sanitizer + example check)"]
@@ -90,7 +90,7 @@ flowchart LR
 | Component | Responsibility |
 |---|---|
 | **Learning** (`learning/`) | Reads how published Shorts did in the YouTube feed (`short_results`), fits a small Bayesian model over script traits, and feeds hints with a confidence level to idea selection, the script author, the recording queue and `/aprendizaje`. See [docs/aprendizaje.md](docs/aprendizaje.md) (Spanish). |
-| **Idea selection** (`ideas/`) | Merges trend-radar rows (`bscode.db`) with manual ideas (`studio.db`), applies `MANUAL_IDEA_BOOST`, filters by `ENABLED_LINES`, and avoids recent keyword overlap. |
+| **Idea selection** (`ideas/`) | Merges trend-radar rows (`bscode.db`) with manual ideas (`studio.db`), filters by `ENABLED_LINES`, puts manual ideas first and themeless ones last, and never repeats a subject in one night or a recent radar idea. |
 | **Authoring & guard** (`authoring/`, `storyboard/`) | Runs `ChainAuthor` (`ClaudeCodeAuthor` → `GeminiAuthor`) to emit a validated `Storyboard`; sanitizes `custom` HTML fragments and probes them in Chromium before accepting them. |
 | **Render & media** (`render/`, `voice/`, `captions/`, `thumbnail/`) | Captures the HTML scene document in headless Chromium from a scrubbed-env subprocess worker, cleans audio with `ffmpeg`, aligns words with `faster-whisper`, burns ASS karaoke captions, and renders Playwright thumbnails. |
 | **Web panel & queues** (`web/`, `jobs/`) | FastAPI + HTMX UI backed by two SQLite-persisted `JobQueue` workers: a serial CPU queue for voice/render/regenerate jobs and a light `io_queue` so network uploads never block behind renders. |
@@ -197,7 +197,7 @@ All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.e
 | `ALLOWED_HOSTS` | `[]` | JSON list of extra `Host` headers accepted beyond `127.0.0.1`, `localhost`, and `*.ts.net` |
 | `DRAFTS_PER_BATCH`, `ENABLED_LINES` | `2`, `["educacion"]` | Nightly draft count and active content lines |
 | `EXPLORE_SHARE` | `0.33` | Share of nightly drafts that try a less used theme and trait (0 to 1) |
-| `MANUAL_IDEA_BOOST`, `MIN_FREE_DISK_GB` | `20.0`, `5` | Priority boost for manual ideas and minimum free disk space before skipping preview renders |
+| `MIN_FREE_DISK_GB` | `5` | Minimum free disk space before skipping preview renders |
 | `AUTHOR_ORDER`, `CLAUDE_BIN` | `["claude","gemini"]`, `claude` | Ordered LLM author chain and Claude Code CLI binary |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset | Fallback Gemini API credentials (leave unset to disable Gemini) |
 | `HANDLE`, `DEFAULT_REPO_URL`, `EXAMPLES_REPO` | `@bscodedev`, `https://github.com/benedetto597`, `benedetto597/bscode-examples` | Brand handle override (`HANDLE` wins over `brand/brand.toml`) and companion code examples repository |
@@ -219,7 +219,7 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio batch` | Run the nightly batch: select ideas, author storyboards, validate examples, render previews |
 | `bscode-studio serve [--host] [--port]` | Start the FastAPI + HTMX review panel, serial CPU job queue, IO queue, and 60 s publisher loop |
 | `bscode-studio doctor` | Run environment and credential diagnostics |
-| `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea to `studio.db` (receives `MANUAL_IDEA_BOOST`) |
+| `bscode-studio idea add --title ... [--keywords] [--line] [--lang]` | Add a manual idea to `studio.db` (enters the next batch, before the radar's) |
 | `bscode-studio draft render <draft_id> [--preset preview\|final]` | Render a draft's storyboard silently using `est_seconds` for local inspection |
 | `bscode-studio draft import --video PATH --title TEXT --script FILE [--content-line] [--language] [--repo-url]` | Import an external video + script as a draft awaiting voice |
 | `bscode-studio draft terminal <file\|link> [--subject] [--from m:ss] [--sound reference\|none\|FILE\|LINK] [--sound-from m:ss]` | Create a terminal-art loop from a visual reference, left in review |
