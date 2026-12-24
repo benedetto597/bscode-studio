@@ -23,10 +23,12 @@ TOPICS: dict[str, tuple[str, ...]] = {
         "agente", "agentes", "agent", "agents", "agentic", "rag", "graphrag", "token", "tokens",
         "transformer", "transformers", "modelo de lenguaje", "modelos de lenguaje",
         "machine learning", "deep learning", "red neuronal", "redes neuronales", "skill", "skills",
-        "prompt", "prompts", "embedding", "embeddings", "mcp",
+        "prompt", "prompts", "embedding", "embeddings", "mcp", "computer vision",
+        "vision por computadora", "vision por computador", "vision artificial",
     ),
     "algoritmos": (
         "algoritmo", "algoritmos", "algorithm", "algorithms", "*sort", "*sorting", "sorted",
+        "insertion", "heap",
         "ordenar", "ordena", "ordenamiento", "busqueda", "busqueda binaria", "grafo", "grafos",
         "arbol", "arboles", "lista enlazada", "listas enlazadas", "pila", "recursion",
         "recursividad", "estructura de datos", "estructuras de datos", "big o", "two pointers",
