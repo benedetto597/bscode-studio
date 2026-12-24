@@ -116,6 +116,7 @@ class Settings(BaseSettings):
     ig_redirect_uri: str | None = None
     meta_metrics_redirect_uri: str | None = None
     manual_idea_boost: float = 20.0
+    explore_share: float = Field(default=1 / 3, ge=0, le=1)  # batch drafts that try something new
     min_free_disk_gb: int = 5
 
     @field_validator("data_dir", mode="before")

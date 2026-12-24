@@ -226,11 +226,11 @@ def test_exploring_can_be_turned_off(taught):
     assert {_events(taught, d)[0]["role"] for d in run_batch(taught, NOW)} == {EXPLOIT}
 
 
-def test_an_idea_from_edgar_keeps_its_place(taught):
+def test_an_idea_from_edgar_is_a_request_not_a_trial(taught):
     with taught.session_factory() as s:
         add_local_idea(s, "Un índice de SQL", ["btree"], "educacion", "es")
         s.commit()
-    _radar(taught, ("llm", "Cómo piensa un LLM", 15.0))
+    _radar(taught, ("llm", "Cómo piensa un LLM", 5.0))
     first, _ = run_batch(taught, NOW)
     with taught.session_factory() as s:
         assert s.get(Draft, first).idea_source == "manual"

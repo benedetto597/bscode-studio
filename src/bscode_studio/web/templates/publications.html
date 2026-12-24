@@ -13,6 +13,9 @@
   <p class="pill"><span class="pill-badge" aria-hidden="true">03</span><span>Publicaciones</span></p>
   {% endif %}
   <h1>Publicaciones</h1>
+  {% if not falta_platform %}
+  <p><a id="open-learning" class="btn btn-quiet" href="/aprendizaje">Qué funciona en tus Shorts</a></p>
+  {% endif %}
 </div>
 
 {% macro video_card(v, idx) %}

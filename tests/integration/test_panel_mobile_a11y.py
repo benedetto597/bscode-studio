@@ -109,7 +109,15 @@ def _paths(drafts: list[str]) -> list[str]:
     created = ["/create", "/create/art", "/create/lyrics", "/create/idea"]
     steps = [f"/drafts/{drafts[1]}?paso={step}" for step in ("grabar", "revisar", "publicar")]
     drafted = [f"/drafts/{drafts[0]}", *steps]
-    return ["/", *created, *drafted, "/publications", "/publications?falta=tiktok", "/status"]
+    return [
+        "/",
+        *created,
+        *drafted,
+        "/publications",
+        "/publications?falta=tiktok",
+        "/status",
+        "/aprendizaje",
+    ]
 
 
 def _phone(browser, width: int = 360):

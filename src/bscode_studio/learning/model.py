@@ -38,6 +38,7 @@ class Observation:
     watched_pct: float | None
     retention: Sequence[float] | None = None
     scenes: Sequence[tuple[float, float]] = ()  # start and end second of every beat
+    draft_id: str = ""
 
 
 @dataclass(frozen=True)

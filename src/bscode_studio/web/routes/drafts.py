@@ -20,6 +20,10 @@ from bscode_studio.db.models import Draft, Event, Example, Job, PlatformText, Pu
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState, ExampleValidation, JobStatus, Platform, PubStatus
 from bscode_studio.domain.states import InvalidTransition
+from bscode_studio.learning import explain
+from bscode_studio.learning.brief import ASKED, EXPLOIT, EXPLORE
+from bscode_studio.learning.store import Learned, scripted_storyboard
+from bscode_studio.learning.traits import traits_of
 from bscode_studio.lyrics.fragment import clock
 from bscode_studio.metadata.build import validate_field
 from bscode_studio.metadata.limits import LIMITS
@@ -76,6 +80,7 @@ from bscode_studio.web.common import (
     tz_of,
     video_frozen,
 )
+from bscode_studio.web.learned import read_learned
 from bscode_studio.web.routes.status import job_response
 
 router = APIRouter()
@@ -421,6 +426,44 @@ def _terminal_opts(svc, draft_id: str) -> terminal.TerminalRequest:
         return terminal.TerminalRequest()
 
 
+@dataclass(frozen=True)
+class Why:
+    """Why the draft was written like this, and how it looks next to the published Shorts."""
+
+    role: str
+    glyph: str
+    tone: str
+    reasons: list[str]
+    compared: list[str]
+
+
+ROLE_CHIPS = {
+    EXPLOIT: ("Sigue lo aprendido", "✓", "ok"),
+    EXPLORE: ("Prueba algo nuevo", "◆", "accent"),
+    ASKED: ("Lo pediste tú", "●", "muted"),
+}
+
+
+def _why(session, draft: Draft, learned: Learned | None) -> Why | None:
+    sb = scripted_storyboard(draft)
+    if sb is None or learned is None:
+        return None
+    event = session.scalars(
+        select(Event)
+        .where(Event.draft_id == draft.id, Event.type == "learning")
+        .order_by(Event.id.desc())
+    ).first()
+    compared = explain.compare(learned, traits_of(sb))
+    if event is None and not compared:
+        return None
+    if event is None:
+        return Why("", "", "", [], compared)
+    label, glyph, tone = ROLE_CHIPS.get(event.payload.get("role", ""), ("", "", ""))
+    if not event.payload.get("shorts") and event.payload.get("role") != ASKED:
+        label = ""  # nothing was learned yet, so it followed nothing
+    return Why(label, glyph, tone, list(event.payload.get("reasons", [])), compared)
+
+
 def _draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict:
     svc = svc_of(request)
     paused = paused_platforms(svc)
@@ -484,6 +527,7 @@ def _draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict
         has_publish_form, publish_btn_label, publish_btn_disabled, publish_show_done_link = (
             _publish_button_state(platforms, publishing_active=publishing_active)
         )
+        learned = read_learned(svc, session) if scripted_storyboard(draft) is not None else None
         default_tab = next(
             (p.platform.value for p in platforms if not p.text_locked),
             platforms[0].platform.value,
@@ -548,6 +592,8 @@ def _draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict
             "can_regenerate": scripted
             and state in (DraftState.awaiting_voice, DraftState.ready_for_review, DraftState.failed)
             and not regenerate_blocked(pubs),
+            "why": _why(session, draft, learned),
+            "hour_hint": explain.hour_hint(learned.model) if learned else "",
             "can_reject_draft": discard.discard_blocker(state, pubs) is None,
             "can_delete_draft": discard.delete_blocker(state, pubs, example) is None,
             **_beats_ctx(svc, session, draft),

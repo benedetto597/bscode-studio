@@ -20,6 +20,7 @@ class Idea:
     score: float
     status: str
     source: Literal["radar", "manual"]
+    guidance: str = ""  # hints for the script author, learned from published Shorts
 
 
 def parse_json_list(raw: str | None) -> list[Any]:

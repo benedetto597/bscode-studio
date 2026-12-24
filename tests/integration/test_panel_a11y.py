@@ -94,6 +94,7 @@ def _pages(base: str, drafts: list[str]) -> list[str]:
         f"{base}/drafts/{drafts[0]}",  # awaiting voice
         *(f"{base}/drafts/{drafts[1]}?paso={s}" for s in ("grabar", "revisar", "publicar")),
         f"{base}/publications",
+        f"{base}/aprendizaje",
         f"{base}/status",
     ]
 
