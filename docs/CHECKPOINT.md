@@ -11,7 +11,8 @@ Spec `docs/superpowers/specs/2026-12-24-aprender-de-shorts-design.md`, user doc 
 - Done: table `short_results` (Alembic 0005), feed views, stayed views, average watched and retention curve per Short; package `learning/` (traits, model, brief, store, plan, explain); roles in the batch, hints in the author prompt, order of «Por grabar», page `/aprendizaje`, card «Por qué este borrador», publishing-hour hint.
 - Checked on a copy of the real data with a real read of YouTube Analytics. The real database is still at 0004: the panel and the batch apply 0005 when they start with this code.
 - After merging: restart the panel and run `bscode-studio metrics collect` once. The batch reads YouTube after writing the drafts, so without that the first night still learns nothing.
-- Follow-ups: the radar sends ideas without a real theme («avec the watch», «cartoon»); a manual idea scores 20 and radar ideas about 80, so it waits behind them.
+- Follow-ups: the radar sends ideas without a real theme («avec the watch», «cartoon»); a manual idea scores 20 and radar ideas about 80, so it waits behind them; the example validator runs `python -I`, so an example with a second module of its own always fails; frame 0 of every Short is nearly black.
+- Three sample drafts were written in that copy (two that follow what was learned, one trial): their second scene takes 3 to 4.5 s, against about 7 s in the published ones.
 
 ## Daily social metrics (branch `bene/feat-metricas-redes-8b498b`, 2026-12-22)
 
