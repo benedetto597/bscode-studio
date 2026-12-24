@@ -197,8 +197,9 @@ def _reasons(
             f"Es una prueba: {describe(*test)}. Se ha usado poco, y sin probar no se aprende."
         )
     for e in hints:
-        asked, kept = ("Se le pidió", "mejor") if e.lift > 0 else ("Se evitó", "peor")
-        out.append(f"{asked} {describe(e.trait, e.value)}: retuvo {kept} (confianza {e.level}).")
+        asked, kept = ("Se pidió", "mejor") if e.lift > 0 else ("Se evitó", "peor")
+        phrase = describe(e.trait, e.value)
+        out.append(f"{asked}: {phrase}, que retuvo {kept} (confianza {e.level}).")
     if leak:
         out.append(
             f"De cada 100 personas que se quedaban, {leak.lost * 100:.0f} se fueron en la segunda"

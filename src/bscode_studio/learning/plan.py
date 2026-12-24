@@ -48,7 +48,8 @@ class Pick:
 
 
 def idea_topic(idea: Idea) -> str:
-    return topic_of(idea.title_hint or "", idea.keywords)
+    """The title decides: radar keywords are loose tags and would dress noise up as a theme."""
+    return topic_of(idea.title_hint) if idea.title_hint else topic_of("", idea.keywords)
 
 
 def _recent_roles(session: Session) -> list[str]:
@@ -74,8 +75,9 @@ def _pick(
     candidates: list[Idea],
     recent_keywords: list[set[str]],
 ) -> list[Pick]:
+    # many radar scores tie at the top: among equals, the ideas with a known theme go first
     ranked = rank_ideas(
-        candidates,
+        sorted(candidates, key=lambda idea: idea_topic(idea) == OTHER),
         recent_keywords,
         settings.manual_idea_boost,
         bonus=lambda idea: topic_bonus(learned.model, idea_topic(idea)),

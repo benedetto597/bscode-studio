@@ -88,12 +88,12 @@ def hour_hint(model: Model) -> str:
     slots = [e for (trait, _), e in model.effects.items() if trait == "franja" and e.level]
     if not slots:
         return ""
-    best = max(slots, key=lambda e: (e.lift > 0, e.probability))
-    kept = "mejor" if best.lift > 0 else "peor"
-    when = describe("franja", best.value).replace("publicado", "publicados", 1)
+    clearest = max(slots, key=lambda e: (round(e.probability, 3), e.lift > 0))
+    kept = "mejor" if clearest.lift > 0 else "peor"
+    when = describe("franja", clearest.value).replace("publicado", "publicados", 1)
     return (
-        f"Pista: los {best.shorts} Shorts {when} retuvieron {kept} que el resto"
-        f" (confianza {best.level})."
+        f"Pista: los {clearest.shorts} Shorts {when} retuvieron {kept} que el resto"
+        f" (confianza {clearest.level})."
     )
 
 

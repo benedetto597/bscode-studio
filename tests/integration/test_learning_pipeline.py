@@ -207,6 +207,19 @@ def test_one_in_three_explores_a_theme_with_less_evidence(taught):
     assert (trait, value) != ("segunda_escena", "concept_flow")
 
 
+def test_among_equal_scores_a_known_theme_goes_first(taught):
+    import sqlite3
+
+    _radar(taught, ("a", "Cómo funciona avec the watch", 80.0), ("b", "Qué hace una GPU", 80.0))
+    conn = sqlite3.connect(taught.settings.radar_db_path)
+    conn.execute("""UPDATE ideas SET keywords = '["nvidia", "watch"]' WHERE id = 'a'""")
+    conn.commit()  # a loose tag does not turn noise into a theme
+    conn.close()
+    taught.settings.drafts_per_batch = 1
+    (draft_id,) = run_batch(taught, NOW)
+    assert _idea_id(taught, draft_id) == "b"
+
+
 def test_the_share_is_kept_between_batches(taught):
     titles = ["Cómo piensa un LLM", "Un índice de SQL", "Qué hace una GPU", "Qué es un bucle"]
     _radar(taught, *((f"i{n}", titles[n % 4], 80.0 - n / 10) for n in range(30)))
