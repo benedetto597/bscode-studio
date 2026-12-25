@@ -122,6 +122,10 @@ Estados: `ok`, `partial` (faltó una parte), `not_connected`, `reconnect` (volve
 
 Los tokens quedan en `<BSCODE_DATA_DIR>/secrets/metrics_<clave>.json`, nunca en la base, los registros ni el repo. El de una página no caduca, pero Meta corta el acceso a los datos 90 días después de la última autorización: vuelve a pulsar *Conectar* antes. El de `instagram:<usuario>` dura 60 días y se renueva solo cada 7; si el equipo pasa más de 60 días sin ejecutar el lote, hay que volver a conectar.
 
+Cada lectura guarda el último estado por cuenta (`at`, `status` y `detail`, recortado a 300 caracteres) en `<BSCODE_DATA_DIR>/metrics_status.json`, conservando el resto de cuentas cuando solo se lee una. Si una cuenta terminó en `error` o `partial`, *Estado → Métricas* muestra ese fallo hasta la siguiente lectura correcta; en YouTube, un resultado `reconnect` marca la fila para volver a autorizarlo desde el PC (`bscode-studio auth youtube`).
+
+En *Estado → Métricas*, cada cuenta conectada de Meta muestra la fecha límite de renovación (90 días desde la conexión para páginas, o la expiración actual en cuentas con acceso propio de Instagram). Cuando faltan 14 días o menos para que venza cualquier acceso de Meta (publicación o métricas), el panel avisa tanto en *Estado* como en la parte superior de *Hoy* con la fecha más próxima.
+
 ## Poner en marcha
 
 **1. Código y base:** copia `studio.db` a `bscode-data\backups\` y fusiona la rama a `main`. El siguiente lote o reinicio del panel aplica la migración `0003`, que solo crea las dos tablas.

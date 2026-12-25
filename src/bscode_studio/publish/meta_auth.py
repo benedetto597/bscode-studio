@@ -42,6 +42,7 @@ class MetaToken:
     ig_username: str | None
     user_token_expires_at: datetime | None
     revoked_at: datetime | None = None  # set when Meta answered 190 (token invalid/revoked)
+    connected_at: datetime | None = None
 
 
 def dialog_oauth_url(settings: Settings, state: str, *, redirect_uri: str, scopes: str) -> str:
@@ -158,9 +159,10 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
         raise AuthMissing("Falta META_APP_ID o META_APP_SECRET en .env")
     own = http is None
     client = http or httpx.Client(timeout=30)
+    now = datetime.now(UTC)
     try:
         user_token, expires_at = exchange_user_token(
-            settings, code, settings.meta_redirect_uri or "", client
+            settings, code, settings.meta_redirect_uri or "", client, now=now
         )
         page = pick_page(settings, user_token, client)
         page_token = page["access_token"]
@@ -175,6 +177,7 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
             ig_user_id=str(ig["id"]) if ig.get("id") else None,
             ig_username=ig.get("username") or None,
             user_token_expires_at=expires_at,
+            connected_at=now,
         )
     finally:
         if own:
@@ -184,6 +187,7 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
 def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
     secrets_dir.mkdir(parents=True, exist_ok=True)
     expires = token.user_token_expires_at
+    connected = token.connected_at
     data = {
         "page_id": token.page_id,
         "page_name": token.page_name,
@@ -191,6 +195,7 @@ def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
         "ig_user_id": token.ig_user_id,
         "ig_username": token.ig_username,
         "user_token_expires_at": expires.isoformat() if expires else None,
+        "connected_at": connected.isoformat() if connected else None,
     }
     with _TOKEN_LOCK:
         save_json_atomic(secrets_dir / TOKEN_FILE, data)
@@ -235,6 +240,7 @@ def load_meta_token(secrets_dir: Path) -> MetaToken:
         ig_username=data.get("ig_username"),
         user_token_expires_at=expires,
         revoked_at=_parse_dt(data.get("revoked_at")),
+        connected_at=_parse_dt(data.get("connected_at")),
     )
 
 

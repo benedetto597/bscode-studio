@@ -21,8 +21,12 @@ from bscode_studio.domain.enums import DraftState, JobStatus, Platform, PubStatu
 from bscode_studio.domain.states import can_regenerate
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.metadata.build import build_caption, build_youtube
+from bscode_studio.metrics.accounts import AccountToken, load_token, registry
+from bscode_studio.metrics.renewal import renew_by, renewal_due
 from bscode_studio.pipeline.board import Bucket, Placement
 from bscode_studio.pipeline.services import FINAL, PREVIEW, THUMB, Services, load_storyboard
+from bscode_studio.publish.meta_auth import MetaToken, load_meta_token
+from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.storyboard.schema import PlatformTextDraft, Storyboard
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -711,4 +715,61 @@ def build_draft_card(
         networks=network_states(pubs, paused),
         can_discard=can_discard,
         can_delete=can_delete,
+    )
+
+
+# --- Meta renewal --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MetaRenewal:
+    date: str  # ISO local date (YYYY-MM-DD)
+    due: bool
+    past: bool
+
+
+def _active_deadline(token: MetaToken | AccountToken | None) -> datetime | None:
+    if token is None or token.revoked_at is not None:
+        return None
+    return renew_by(token)
+
+
+def token_renewal(
+    token: MetaToken | AccountToken | None, now: datetime, tz: ZoneInfo
+) -> MetaRenewal | None:
+    """Renewal date and warning state for one non-revoked Meta token."""
+    deadline = _active_deadline(token)
+    if deadline is None:
+        return None
+    return MetaRenewal(
+        date=deadline.astimezone(tz).date().isoformat(),
+        due=renewal_due(deadline, now),
+        past=now >= deadline,
+    )
+
+
+def meta_renewal_notice(svc: Services) -> MetaRenewal | None:
+    """Earliest non-revoked Meta token (publishing or metrics) due for renewal.
+
+    Reads each token once; missing or damaged files are ignored and never raise.
+    """
+    try:
+        publishing: MetaToken | None = load_meta_token(svc.settings.secrets_dir)
+    except AuthMissing:
+        publishing = None
+    tokens: list[MetaToken | AccountToken | None] = [
+        publishing,
+        *(load_token(svc.settings.secrets_dir, acc.key) for acc in registry(svc.settings)),
+    ]
+    deadlines = [dl for tok in tokens if (dl := _active_deadline(tok)) is not None]
+    if not deadlines:
+        return None
+    now = svc.clock()
+    earliest = min(deadlines)
+    if not renewal_due(earliest, now):
+        return None
+    return MetaRenewal(
+        date=earliest.astimezone(tz_of(svc)).date().isoformat(),
+        due=True,
+        past=now >= earliest,
     )

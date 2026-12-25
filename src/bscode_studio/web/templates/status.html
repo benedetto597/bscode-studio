@@ -35,6 +35,9 @@
     <h2 class="sec-head"><span class="sec-ico {{ 'tone-green' if meta_connected else ('tone-orange' if meta_revoked else 'tone-blue') }}" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg></span><span class="sec-text"><span>Meta</span><small class="sec-sub">Instagram y Facebook</small></span></h2>
     {% if meta_connected %}
     <p id="meta-status" class="connect-status"><span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>Conectado</span></span><span>Meta: conectado ({{ meta_page }}{% if meta_ig %} · @{{ meta_ig }}{% endif %})</span></p>
+    {% if meta_renewal %}
+    <p class="connect-status">{% if meta_renewal.due %}<span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Renovar antes del {{ meta_renewal.date }}</span></span>{% else %}<span class="meta">Renovar antes del {{ meta_renewal.date }}</span>{% endif %}</p>
+    {% endif %}
     {% elif meta_revoked %}
     <p id="meta-status" class="connect-status"><span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Reconectar</span></span><span>Meta: desconectado — reconecta</span></p>
     {% else %}
