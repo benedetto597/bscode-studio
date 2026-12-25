@@ -4,20 +4,20 @@ Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Audit of 2026-12-24 (branch `bene/auditoria-ensayo`, waiting for approval)
+## Audit of 2026-12-24 (merged to `main`, 2026-12-24)
 
-Everything the audit found in this repo, on top of `cd64fcc`. Worktree `bscode-studio-auditoria`. Own commits are also on `bene/auditoria-2026-12`; the trial branch adds Gemini's T-0191, T-0192, T-0193, T-0194 and T-0198, reviewed and approved but not merged anywhere else.
+Everything the audit found in this repo, on top of `cd64fcc`. Gemini implemented T-0191, T-0192, T-0193, T-0194 and T-0198; Claude wrote the rest, the acceptance tests and the reviews.
 
 - **Backup** (`backup/`, task «BSCode Studio Backup», 03:30): databases through SQLite's backup API, hard links for what did not change, 7 days / 4 weeks / 6 months, `doctor` warns after 3 days. First real copy restored in full and compared with the live data: 8166 files, both databases with the same rows. Second copy, started by the task: 1.7 MB new in 4 minutes. **The secrets and `.env` stay out until there is a phrase** (`python -m bscode_studio.backup key`).
-- **Stable copy** (`scripts/update-stable.ps1`): `bscode-studio-estable`, a detached worktree with its own venv. Only the backup task uses it so far; the batch and the panel still run the development folder until `register-tasks.ps1 -ConfigDir` is run from there.
+- **Stable copy** (`scripts/update-stable.ps1`): `bscode-studio-estable`, a detached worktree with its own venv. The three scheduled tasks run it, with the development folder as working directory because the `.env` is there. **A merge to `main` changes nothing in the running studio until `scripts\update-stable.ps1 -Ref main -Restart`.**
 - **Panel PIN and CSP** (T-0191): optional, `bscode-studio pin set`. Without one nothing changes, except a notice in Estado. The policy allows no inline scripts and no `eval`; `test_panel_csp_browser.py` opens every page and expects no violation.
 - **Metrics** (T-0192): YouTube has its row, a failed or partial reading stays visible until the next good one, and Hoy and Estado warn 14 days before the 90 days of Meta run out. Before this there was no warning at all, because page tokens carry no expiry date.
 - **R7**: a rejection that arrives late no longer marks a freshly reconnected Meta or TikTok token as revoked (compare by token digest).
-- **Memory**: numpy reserved about 30 MB per CPU thread; with one OpenBLAS thread a test panel reserves 112 MB instead of 336.
+- **Memory**: numpy reserved about 30 MB per CPU thread; with one OpenBLAS thread a test panel reserves 112 MB instead of 336, and the real one 152 instead of 373.
 - **Log**: a browser that closes the connection (`ConnectionResetError 10054`) no longer writes a traceback.
 - **Large files**: `drafts.py` 1104 to 285 lines, `approval.py` 896 to 365, `collect.py` 884 to 76. Move only: a script compared every definition with the old file.
 
-Next step: Edgar approves the merge to `main`; then push, `update-stable.ps1 -Ref main`, `register-tasks.ps1 -ConfigDir` from the stable copy, and `restart-panel.ps1`. No database migration.
+Next step: Edgar types the backup phrase and the panel PIN. No database migration.
 
 ## Better ideas for the nightly batch (merged to `main`, 2026-12-24)
 
