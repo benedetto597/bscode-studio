@@ -30,6 +30,7 @@ from bscode_studio.web.common import (
     idea_titles_map,
     is_missing_platform,
     kind_slug,
+    meta_renewal_notice,
     missing_sentence,
     render,
     svc_of,
@@ -282,6 +283,7 @@ def today(request: Request, tipo: str | None = None):
         nav="today",
         usable=usable,
         idea_low=usable is not None and usable < IDEA_LOW,
+        meta_renewal=meta_renewal_notice(svc),
         **ctx,
     )
 

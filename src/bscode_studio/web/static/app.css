@@ -1785,6 +1785,17 @@ details > summary {
 }
 .metrics-key { font-weight: 700; font-size: .98rem; word-break: break-word; }
 .metrics-actions form { margin: 0; }
+.metrics-failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  font-size: .88rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.metrics-note { margin: 0; overflow-wrap: anywhere; }
 
 /* --- TikTok Direct Post controls --------------------------------------------------- */
 .tt-post {

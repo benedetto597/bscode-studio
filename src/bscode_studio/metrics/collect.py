@@ -22,6 +22,7 @@ from bscode_studio.metrics.accounts import (
     readable,
     save_token,
 )
+from bscode_studio.metrics.last_results import save_results
 from bscode_studio.metrics.oauth import IG_GRAPH_HOST, instagram_refresh
 from bscode_studio.metrics.youtube import ChannelRead, ShortRead, YouTubeReadError, read_channel
 from bscode_studio.publish.base import PublishError
@@ -881,4 +882,8 @@ def collect_all(
     finally:
         if own:
             client.close()
+    try:
+        save_results(settings.data_dir, results, now)
+    except OSError as exc:
+        log.warning("metrics: could not save last results (%s)", type(exc).__name__)
     return results
