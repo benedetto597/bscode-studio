@@ -10,14 +10,14 @@ from sqlalchemy import or_, select
 from bscode_studio.db.models import Publication
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import Platform, PubStatus
-from bscode_studio.pipeline.approval import (
+from bscode_studio.pipeline.approval import resolve_draft
+from bscode_studio.pipeline.publishing import (
     apply_result,
     claim_publication,
     execute_publication,
     fail_stuck,
     is_inflight,
     requeue_resumable,
-    resolve_draft,
 )
 from bscode_studio.pipeline.services import Services
 from bscode_studio.publish.base import PublishError
