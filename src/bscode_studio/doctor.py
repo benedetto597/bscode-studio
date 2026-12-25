@@ -5,9 +5,11 @@ from __future__ import annotations
 import shutil
 import subprocess
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
+from bscode_studio.backup import read_status
 from bscode_studio.brand import DEFAULT_BRAND_DIR
 from bscode_studio.config import Settings
 from bscode_studio.publish.meta_auth import load_meta_token
@@ -17,6 +19,7 @@ from bscode_studio.voice.clean import FFmpegError, _resolve
 
 GB = 1024**3
 FONT_SUFFIXES = {".ttf", ".otf"}
+BACKUP_MAX_AGE = timedelta(days=3)  # the PC may be off for a weekend
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,32 @@ def _writable(path: Path, name: str = "data dir writable") -> Check:
     return Check(name, True, str(path))
 
 
+def _backup_check(settings: Settings, now: datetime | None = None) -> Check:
+    def warn(detail: str) -> Check:
+        return Check("backup", False, detail, required=False)
+
+    status = read_status(settings.data_dir)
+    if status is None:
+        return warn("todavía no hay ninguna copia de respaldo")
+    try:
+        last_ok = datetime.fromisoformat(status["last_ok_at"]) if status["last_ok_at"] else None
+        age = (now or datetime.now(UTC)) - last_ok if last_ok else None
+        day = (
+            last_ok.astimezone(ZoneInfo(settings.timezone)).date().isoformat()
+            if last_ok
+            else "ninguna"
+        )
+        if status["status"] != "ok":
+            return warn(f"{status['detail']}. Última copia buena: {day}")
+        if age is None or age > BACKUP_MAX_AGE:
+            return warn(f"la última copia buena es del {day}")
+        if not status["secrets"]:
+            return warn(f"copia del {day}, sin las claves: falta elegir la frase del respaldo")
+    except (KeyError, TypeError, ValueError):
+        return warn("no se puede leer el estado del respaldo")
+    return Check("backup", True, f"copia del {day}, con las claves cifradas", required=False)
+
+
 def run_checks(settings: Settings) -> list[Check]:
     checks = [_which("ffmpeg"), _which("ffprobe")]
 
@@ -80,6 +109,8 @@ def run_checks(settings: Settings) -> list[Check]:
             required=False,
         )
     )
+
+    checks.append(_backup_check(settings))
 
     if settings.gitleaks_path is not None:
         g = settings.gitleaks_path

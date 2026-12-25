@@ -220,3 +220,38 @@ def test_tiktok_check_connected_hides_tokens_and_revoked_prompts_reconnect(monke
     _tiktok_file(sec, revoked_at="2026-12-01T12:00:00+00:00")
     rev = _tiktok_check(Settings(_env_file=None, secrets_dir=sec, enable_tiktok=True))
     assert not rev.ok and rev.required and "desconectado — reconecta" in rev.detail
+
+
+# --- backup -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("status", "ok", "text"),
+    [
+        (None, False, "ninguna copia"),
+        ({"status": "ok", "secrets": True, "age": 1}, True, "2026-12-23"),
+        ({"status": "ok", "secrets": False, "age": 1}, False, "frase"),
+        ({"status": "ok", "secrets": True, "age": 4}, False, "2026-12-20"),
+        (
+            {"status": "error", "secrets": False, "age": 1, "detail": "sin disco"},
+            False,
+            "sin disco",
+        ),
+        ({"status": "error", "secrets": False, "age": None, "detail": "x"}, False, "ninguna"),
+        ({"status": "ok"}, False, "no se puede leer"),
+    ],
+)
+def test_backup_check_warns_and_never_blocks(tmp_path, status, ok, text):
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
+    settings = Settings(_env_file=None, data_dir=tmp_path)
+    if status is not None:
+        status = dict(status)
+        if "age" in status:
+            age = status.pop("age")
+            status["last_ok_at"] = (now - timedelta(days=age)).isoformat() if age else None
+        (tmp_path / "backup_status.json").write_text(json.dumps(status), encoding="utf-8")
+    check = doctor._backup_check(settings, now)
+    assert check.ok is ok and check.required is False and text in check.detail
