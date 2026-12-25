@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from pathlib import Path
 
 from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
@@ -17,7 +16,6 @@ from bscode_studio.pipeline import approval, batch, discard, lyrics, terminal
 from bscode_studio.pipeline.platforms import paused_platforms
 from bscode_studio.pipeline.services import CAPTIONS, FINAL, PREVIEW, THUMB, VOICE_CLEAN
 from bscode_studio.publish.base import TOO_CLOSE_ES, youtube_too_close
-from bscode_studio.voice.clean import MAX_SECONDS, MIN_SECONDS, VoiceInputError, probe
 from bscode_studio.web import tiktok_view
 from bscode_studio.web.common import (
     DRAFT_STATE_LABELS,
@@ -72,18 +70,6 @@ def media(request: Request, draft_id: str, name: str):
         raise HTTPException(404)
     media_type = {".vtt": "text/vtt", ".srt": "text/plain; charset=utf-8"}.get(path.suffix)
     return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
-
-
-def check_audio(path: Path) -> None:
-    info = probe(path)
-    if info.duration < MIN_SECONDS:
-        raise VoiceInputError(
-            f"Audio demasiado corto ({info.duration:.1f} s; mínimo 5 s) · Audio too short"
-        )
-    if info.duration > MAX_SECONDS:
-        raise VoiceInputError(
-            f"Audio demasiado largo ({info.duration:.1f} s; máximo 180 s) · Audio too long"
-        )
 
 
 # --- publishing & per-platform decisions ---------------------------------------------------

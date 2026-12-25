@@ -18,7 +18,7 @@ from bscode_studio.pipeline import voice_job
 from bscode_studio.pipeline.services import ALIGNMENT
 from bscode_studio.pipeline.services import write_json as _write_json
 from bscode_studio.voice.align import BeatTiming, nudge
-from bscode_studio.voice.clean import MAX_BYTES, VoiceInputError
+from bscode_studio.voice.clean import MAX_BYTES, MAX_SECONDS, MIN_SECONDS, VoiceInputError, probe
 from bscode_studio.voice.transcribe import Word
 from bscode_studio.web.common import (
     DRAFT_STATE_LABELS,
@@ -32,7 +32,6 @@ from bscode_studio.web.common import (
 )
 from bscode_studio.web.draft_beats import beats_ctx
 from bscode_studio.web.draft_view import load
-from bscode_studio.web.routes.drafts import check_audio
 from bscode_studio.web.routes.status import job_response
 
 router = APIRouter()
@@ -61,6 +60,18 @@ def _upload_ext(upload: UploadFile) -> str:
     if ctype in AUDIO_TYPES:
         return AUDIO_TYPES[ctype]
     raise VoiceInputError("Formato no soportado (wav, m4a, mp3, webm u ogg) · Unsupported format")
+
+
+def _check_audio(path: Path) -> None:
+    info = probe(path)
+    if info.duration < MIN_SECONDS:
+        raise VoiceInputError(
+            f"Audio demasiado corto ({info.duration:.1f} s; mínimo 5 s) · Audio too short"
+        )
+    if info.duration > MAX_SECONDS:
+        raise VoiceInputError(
+            f"Audio demasiado largo ({info.duration:.1f} s; máximo 180 s) · Audio too long"
+        )
 
 
 async def _save_upload(upload: UploadFile, dst: Path) -> int:
@@ -98,7 +109,7 @@ async def upload_voice(request: Request, draft_id: str):
         ext = _upload_ext(upload)
         tmp = mdir / f"voice_upload-{uuid.uuid4().hex}{ext}"
         await _save_upload(upload, tmp)
-        await run_in_threadpool(check_audio, tmp)
+        await run_in_threadpool(_check_audio, tmp)
         job_id = await run_in_threadpool(
             partial(voice_job.enqueue_voice, consume=True), svc, queue_of(request), draft_id, tmp
         )
