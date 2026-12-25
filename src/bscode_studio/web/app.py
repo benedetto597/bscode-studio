@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import time
 from contextlib import asynccontextmanager
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -24,8 +24,10 @@ from bscode_studio.metrics.oauth import KeyStateStore
 from bscode_studio.pipeline.services import Services
 from bscode_studio.publish.meta_auth import StateStore
 from bscode_studio.publish.tiktok_auth import PKCEStateStore
-from bscode_studio.web.common import WEB_DIR
+from bscode_studio.web import pin as pin_mod
+from bscode_studio.web.common import WEB_DIR, flash
 from bscode_studio.web.routes import (
+    access,
     auth_meta,
     auth_metrics,
     auth_tiktok,
@@ -40,6 +42,27 @@ from bscode_studio.web.routes import (
 
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 CHECKS_TTL_SECONDS = 60
+CONTENT_SECURITY_POLICY = (
+    "default-src 'none'; "
+    "script-src 'self'; "
+    "style-src 'self'; "
+    "style-src-attr 'unsafe-inline'; "
+    "img-src 'self' data: blob:; "
+    "media-src 'self' blob:; "
+    "font-src 'self'; "
+    "connect-src 'self'; "
+    "form-action 'self'; "
+    "base-uri 'none'; "
+    "frame-ancestors 'none'"
+)
+
+
+def _allowed_hosts(request: Request) -> set[str]:
+    return {
+        h.strip().lower()
+        for h in (request.headers.get("host", ""), request.headers.get("x-forwarded-host", ""))
+        if h.strip()
+    }
 
 
 def _same_origin(request: Request) -> bool:
@@ -52,12 +75,33 @@ def _same_origin(request: Request) -> bool:
     if not source or source == "null":
         return False
     netloc = urlsplit(source).netloc.lower()
-    allowed = {
-        h.strip().lower()
-        for h in (request.headers.get("host", ""), request.headers.get("x-forwarded-host", ""))
-        if h.strip()
-    }
-    return bool(netloc) and netloc in allowed
+    return bool(netloc) and netloc in _allowed_hosts(request)
+
+
+def _referer_next(request: Request) -> str:
+    referer = request.headers.get("referer")
+    if not referer:
+        return "/"
+    parts = urlsplit(referer)
+    if not parts.netloc or parts.netloc.lower() not in _allowed_hosts(request):
+        return "/"
+    candidate = parts.path + (f"?{parts.query}" if parts.query else "")
+    return access.safe_next(candidate)
+
+
+def _is_auth_start(request: Request) -> bool:
+    path = request.url.path
+    return request.method == "GET" and path.startswith("/auth/") and path.endswith("/start")
+
+
+def _apply_security_headers(response: Response) -> Response:
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-store"
+    response.headers.setdefault("Content-Security-Policy", CONTENT_SECURITY_POLICY)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
 
 
 def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = None) -> FastAPI:
@@ -81,6 +125,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
     app.state.meta_states = StateStore()
     app.state.tiktok_states = PKCEStateStore()
     app.state.metrics_states = KeyStateStore()
+    app.state.pin_gate = pin_mod.PinGate(svc.settings.secrets_dir)
     app.state.job_meta = {}  # job id -> retry action (memory only; Recargar still works)
     checks_cache: dict[str, tuple[float, list]] = {}
 
@@ -103,14 +148,35 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
     @app.middleware("http")
     async def guard(request: Request, call_next):
         if request.method in UNSAFE_METHODS and not _same_origin(request):
-            return PlainTextResponse("cross-site request refused", status_code=403)
+            return _apply_security_headers(
+                PlainTextResponse("cross-site request refused", status_code=403)
+            )
+        pin_enabled, panel_locked = app.state.pin_gate.state(request.cookies.get(pin_mod.COOKIE))
+        request.state.pin_enabled = pin_enabled
+        request.state.panel_locked = panel_locked
+        if panel_locked:
+            is_unsafe = request.method in UNSAFE_METHODS and not (
+                request.method == "POST" and request.url.path == "/unlock"
+            )
+            is_auth_start = _is_auth_start(request)
+            if is_unsafe or is_auth_start:
+                if is_unsafe and request.headers.get("hx-request"):
+                    response = flash(
+                        request,
+                        "Este dispositivo está bloqueado.",
+                        status_code=401,
+                        link_href="/unlock",
+                        link_text="Desbloquear con PIN",
+                        link_blank=True,
+                    )
+                else:
+                    target = "/status" if is_auth_start else _referer_next(request)
+                    response = RedirectResponse(
+                        f"/unlock?next={quote(target, safe='/')}", status_code=303
+                    )
+                return _apply_security_headers(response)
         response = await call_next(request)
-        if response.headers.get("content-type", "").startswith("text/html"):
-            response.headers["Cache-Control"] = "no-store"
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("Referrer-Policy", "same-origin")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        return response
+        return _apply_security_headers(response)
 
     tokens_stylesheet = css_tokens(svc.brand) + "\n" + font_faces(svc.brand, "/static/fonts")
 
@@ -128,6 +194,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     for module in (
+        access,
         today,
         create,
         drafts,

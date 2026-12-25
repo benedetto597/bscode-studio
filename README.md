@@ -199,11 +199,19 @@ The tasks should not run the folder where you develop: a half-done change, or it
 
 ```powershell
 .\.venv\Scripts\python.exe -m bscode_studio.backup key                                 # choose the phrase that protects the secrets (once)
-..\bscode-studio-estable\scripts\register-backup-task.ps1 -To F:\Respaldo\BSCode -ConfigDir (Get-Location).Path   # every day at 03:30
-.\.venv\Scripts\python.exe -m bscode_studio.backup restore --from F:\Respaldo\BSCode --to C:\empty\folder
+..\bscode-studio-estable\scripts\register-backup-task.ps1 -To D:\Backup\bscode -ConfigDir (Get-Location).Path   # every day at 03:30
+.\.venv\Scripts\python.exe -m bscode_studio.backup restore --from D:\Backup\bscode --to C:\empty\folder
 ```
 
 The nightly copy only needs the public half of the key, so nobody types the phrase, and the phrase is stored nowhere: if you lose it, the encrypted secrets are lost, not the rest. Left out because they can be rebuilt: `ms-playwright`, `tmp`, `logs` and the manual copies in `backups`.
+
+### Panel PIN
+
+Optional. With a PIN, a device that has not entered it can only look: approving, publishing, editing, recording a voice, switching networks and connecting accounts ask for it. Without one, any device on your tailnet can do all of that.
+
+- `bscode-studio pin set` on the PC sets or replaces it (typed twice, 6 to 64 characters). No restart needed; every open device has to enter the new one. This is also the way out if you forget it.
+- `bscode-studio pin clear` removes it.
+- A device stays unlocked for 90 days, or until «Bloquear este dispositivo» in Estado. After five wrong attempts the panel waits before accepting another one.
 
 ## Configuration
 
@@ -247,6 +255,8 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
 | `bscode-studio auth youtube-metrics` | Authorize read-only YouTube Analytics (watch hours, Shorts views) with a separate token |
 | `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
+| `bscode-studio pin set` | Set or replace the optional panel PIN (closes open device sessions) |
+| `bscode-studio pin clear` | Remove the panel PIN |
 
 ### Import your own footage
 

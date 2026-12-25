@@ -1,5 +1,5 @@
-<div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" data-announce="{{ message }}">
+<div class="flash {{ kind }}" role="{{ 'alert' if kind == 'error' else 'status' }}" data-announce="{{ message }}{% if link_text %} {{ link_text }}{% endif %}">
   <span class="flash-glyph" aria-hidden="true">{{ '⚠' if kind == 'error' else '✓' }}</span>
-  <p>{{ message }}</p>
+  <p>{{ message }}{% if link_href %} <a href="{{ link_href }}"{% if link_blank %} target="_blank" rel="noopener"{% endif %}>{{ link_text }}</a>{% endif %}</p>
   <button type="button" class="flash-close" data-dismiss aria-label="Cerrar">×</button>
 </div>
