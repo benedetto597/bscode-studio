@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
@@ -21,8 +22,12 @@ from bscode_studio.domain.enums import DraftState, JobStatus, Platform, PubStatu
 from bscode_studio.domain.states import can_regenerate
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.metadata.build import build_caption, build_youtube
+from bscode_studio.metrics.accounts import AccountToken, load_token, registry
+from bscode_studio.metrics.renewal import renew_by, renewal_due
 from bscode_studio.pipeline.board import Bucket, Placement
 from bscode_studio.pipeline.services import FINAL, PREVIEW, THUMB, Services, load_storyboard
+from bscode_studio.publish.meta_auth import MetaToken, load_meta_token
+from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.storyboard.schema import PlatformTextDraft, Storyboard
 
 WEB_DIR = Path(__file__).resolve().parent
@@ -103,19 +108,50 @@ def io_queue_of(request: Request) -> JobQueue:
     return request.app.state.io_queue
 
 
+def _current_next(request: Request) -> str:
+    path = request.url.path or "/"
+    if request.url.query:
+        path = f"{path}?{request.url.query}"
+    return quote(path, safe="/")
+
+
 def render(
     request: Request, name: str, status_code: int = 200, headers: dict | None = None, **ctx: Any
 ) -> HTMLResponse:
+    base_ctx = {
+        "request": request,
+        "panel_locked": getattr(request.state, "panel_locked", False),
+        "pin_enabled": getattr(request.state, "pin_enabled", False),
+        "unlock_next": _current_next(request),
+    }
+    base_ctx.update(ctx)
     return templates.TemplateResponse(
-        request, name, {"request": request, **ctx}, status_code=status_code, headers=headers
+        request, name, base_ctx, status_code=status_code, headers=headers
     )
 
 
-def flash(request: Request, message: str, status_code: int = 200, kind: str = "error"):
+def flash(
+    request: Request,
+    message: str,
+    status_code: int = 200,
+    kind: str = "error",
+    *,
+    link_href: str | None = None,
+    link_text: str | None = None,
+    link_blank: bool = False,
+):
     """Short message; HTMX shows it in the bottom toast instead of the request's target."""
     headers = {"HX-Retarget": "#toast", "HX-Reswap": "innerHTML"}
     return render(
-        request, "partials/flash.html", status_code, headers=headers, message=message, kind=kind
+        request,
+        "partials/flash.html",
+        status_code,
+        headers=headers,
+        message=message,
+        kind=kind,
+        link_href=link_href,
+        link_text=link_text,
+        link_blank=link_blank,
     )
 
 
@@ -711,4 +747,61 @@ def build_draft_card(
         networks=network_states(pubs, paused),
         can_discard=can_discard,
         can_delete=can_delete,
+    )
+
+
+# --- Meta renewal --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MetaRenewal:
+    date: str  # ISO local date (YYYY-MM-DD)
+    due: bool
+    past: bool
+
+
+def _active_deadline(token: MetaToken | AccountToken | None) -> datetime | None:
+    if token is None or token.revoked_at is not None:
+        return None
+    return renew_by(token)
+
+
+def token_renewal(
+    token: MetaToken | AccountToken | None, now: datetime, tz: ZoneInfo
+) -> MetaRenewal | None:
+    """Renewal date and warning state for one non-revoked Meta token."""
+    deadline = _active_deadline(token)
+    if deadline is None:
+        return None
+    return MetaRenewal(
+        date=deadline.astimezone(tz).date().isoformat(),
+        due=renewal_due(deadline, now),
+        past=now >= deadline,
+    )
+
+
+def meta_renewal_notice(svc: Services) -> MetaRenewal | None:
+    """Earliest non-revoked Meta token (publishing or metrics) due for renewal.
+
+    Reads each token once; missing or damaged files are ignored and never raise.
+    """
+    try:
+        publishing: MetaToken | None = load_meta_token(svc.settings.secrets_dir)
+    except AuthMissing:
+        publishing = None
+    tokens: list[MetaToken | AccountToken | None] = [
+        publishing,
+        *(load_token(svc.settings.secrets_dir, acc.key) for acc in registry(svc.settings)),
+    ]
+    deadlines = [dl for tok in tokens if (dl := _active_deadline(tok)) is not None]
+    if not deadlines:
+        return None
+    now = svc.clock()
+    earliest = min(deadlines)
+    if not renewal_due(earliest, now):
+        return None
+    return MetaRenewal(
+        date=earliest.astimezone(tz_of(svc)).date().isoformat(),
+        due=True,
+        past=now >= earliest,
     )

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0d1117">
   <meta name="color-scheme" content="dark">
   <meta name="view-transition" content="same-origin">
-  <meta name="htmx-config" content='{"globalViewTransitions":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}],"defaultSwapStyle":"innerHTML"}'>
+  <meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"globalViewTransitions":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"[45]..","swap":true,"error":true}],"defaultSwapStyle":"innerHTML"}'>
   <title>{% block title %}BSCode Studio{% endblock %}</title>
   <link rel="preload" href="/static/fonts/Inter/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/tokens.css">
@@ -44,6 +44,13 @@
     </div>
   </header>
   <main id="main" class="wrap" tabindex="-1">
+    {% if panel_locked and request.url.path != '/unlock' %}
+    <div id="panel-locked" class="notice warn notice-slim" role="status">
+      <span class="notice-glyph" aria-hidden="true">⚠</span>
+      <p class="notice-slim-text">Solo lectura: escribe el PIN para aprobar o publicar.</p>
+      <a class="btn notice-slim-btn" href="/unlock?next={{ unlock_next }}">Desbloquear</a>
+    </div>
+    {% endif %}
     {% block main %}{% endblock %}
   </main>
   <div id="live" aria-live="polite" class="sr-only"></div>

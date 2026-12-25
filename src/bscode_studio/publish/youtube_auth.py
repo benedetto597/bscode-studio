@@ -32,6 +32,8 @@ METRICS_TOKEN_FILE = "youtube_metrics_token.json"
 class AuthMissing(Exception):
     """Credentials are missing or unusable; the message tells the human what to do."""
 
+    rejected: str | None = None  # ``token_id`` of the token the platform refused, when known
+
 
 def _save_token(path: Path, payload: str) -> None:
     """Atomic write via the shared token store."""

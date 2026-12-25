@@ -184,6 +184,35 @@ bscode-studio doctor
 
 The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit. To load new code, run `scripts\restart-panel.ps1`: `schtasks /End` only stops the hidden PowerShell host, so the script stops the whole process tree, waits until the port is free, runs the task again and waits for the panel to answer. Task Scheduler runs the panel below normal priority, so on a busy machine this can take a few minutes; the script waits up to 5 and says whether the panel is still starting or has failed.
 
+### Code the scheduled tasks run
+
+The tasks should not run the folder where you develop: a half-done change, or its migration, would reach the real data at 02:00. `scripts\update-stable.ps1` keeps `bscode-studio-estable` next to this folder, a git worktree with its own venv at one approved version. The `.env` stays in one place, so the tasks start in the folder that has it:
+
+```powershell
+.\scripts\update-stable.ps1 -Ref main                                                  # create it, or move it to a new version (add -Restart to reload the panel)
+..\bscode-studio-estable\scripts\register-tasks.ps1 -ConfigDir (Get-Location).Path     # point the batch and the panel at it (once)
+```
+
+### Daily backup
+
+`python -m bscode_studio.backup` copies the data folder to another disk: databases through SQLite's backup API (a plain copy of the file loses what still waits in its `-wal`), everything else as it is, and `secrets` plus the `.env` encrypted. Unchanged files are hard links, so each snapshot looks complete and takes only what is new. It keeps 7 days, 4 weeks and 6 months, and the panel shows the last good copy in Estado.
+
+```powershell
+.\.venv\Scripts\python.exe -m bscode_studio.backup key                                 # choose the phrase that protects the secrets (once)
+..\bscode-studio-estable\scripts\register-backup-task.ps1 -To D:\Backup\bscode -ConfigDir (Get-Location).Path   # every day at 03:30
+.\.venv\Scripts\python.exe -m bscode_studio.backup restore --from D:\Backup\bscode --to C:\empty\folder
+```
+
+The nightly copy only needs the public half of the key, so nobody types the phrase, and the phrase is stored nowhere: if you lose it, the encrypted secrets are lost, not the rest. Left out because they can be rebuilt: `ms-playwright`, `tmp`, `logs` and the manual copies in `backups`.
+
+### Panel PIN
+
+Optional. With a PIN, a device that has not entered it can only look: approving, publishing, editing, recording a voice, switching networks and connecting accounts ask for it. Without one, any device on your tailnet can do all of that.
+
+- `bscode-studio pin set` on the PC sets or replaces it (typed twice, 6 to 64 characters). No restart needed; every open device has to enter the new one. This is also the way out if you forget it.
+- `bscode-studio pin clear` removes it.
+- A device stays unlocked for 90 days, or until «Bloquear este dispositivo» in Estado. After five wrong attempts the panel waits before accepting another one.
+
 ## Configuration
 
 All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.example)). Never commit `.env`.
@@ -226,6 +255,8 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
 | `bscode-studio auth youtube-metrics` | Authorize read-only YouTube Analytics (watch hours, Shorts views) with a separate token |
 | `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
+| `bscode-studio pin set` | Set or replace the optional panel PIN (closes open device sessions) |
+| `bscode-studio pin clear` | Remove the panel PIN |
 
 ### Import your own footage
 

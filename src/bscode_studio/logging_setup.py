@@ -32,6 +32,16 @@ _QUIET_LOGGERS = (
 )
 
 
+def drop_closed_connections(record: logging.LogRecord) -> bool:
+    """Drop asyncio's traceback for a browser that closed its connection (WinError 10054).
+
+    Windows' event loop logs one per closed tab or sleeping phone, and they hide real errors.
+    """
+    if not record.exc_info or "_call_connection_lost" not in str(record.msg):
+        return True
+    return not isinstance(record.exc_info[1], ConnectionResetError | ConnectionAbortedError)
+
+
 class RedactingFilter(logging.Filter):
     """Masks known secret values and common credential patterns in log records."""
 
@@ -104,6 +114,8 @@ def setup_logging(settings: Settings) -> None:
 
     for name in _QUIET_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
+
+    logging.getLogger("asyncio").addFilter(drop_closed_connections)
 
     # uvicorn's access log has its own handlers and prints OAuth callback query strings.
     logging.getLogger("uvicorn.access").addFilter(redactor)

@@ -459,3 +459,18 @@ def test_auth_error_marks_meta_token_revoked_without_leaking(ready, caplog):
     assert tok.page_token == "page-tok-SECRET" and tok.ig_username == "bscode.dev"
     assert "page-tok-SECRET" not in caplog.text
     assert _pub(svc, draft_id, Platform.instagram).status == PubStatus.failed
+
+
+def test_a_rejection_that_arrives_after_reconnecting_keeps_the_new_token(ready):
+    from bscode_studio.publish.meta_auth import MetaToken, load_meta_token, save_meta_token
+    from bscode_studio.publish.meta_graph import MetaAuthError
+    from bscode_studio.publish.token_store import token_id
+
+    svc, draft_id, ig, _ = ready
+    secrets = svc.settings.secrets_dir
+    save_meta_token(secrets, MetaToken("1", "BSCode", "new-tok", "2", "bscode.dev", None))
+    ig.script = [MetaAuthError(rejected=token_id("old-tok"))]
+    approve(svc, draft_id, Platform.instagram, WHEN)
+    publisher_tick(svc, WHEN)
+    assert load_meta_token(secrets).revoked_at is None
+    assert _pub(svc, draft_id, Platform.instagram).status == PubStatus.failed

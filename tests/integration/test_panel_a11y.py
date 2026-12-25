@@ -104,7 +104,7 @@ def _pages(base: str, drafts: list[str]) -> list[str]:
 
 
 def _axe(page) -> list[dict]:
-    page.add_script_tag(path=str(AXE))
+    page.evaluate(AXE.read_text(encoding="utf-8"))  # the panel policy blocks injected script tags
     result = page.evaluate("async () => await axe.run(document, {resultTypes: ['violations']})")
     return [
         {"id": v["id"], "impact": v["impact"], "nodes": len(v["nodes"])}

@@ -1,12 +1,18 @@
 # Registers the BSCode Studio scheduled tasks for the current user (no stored password).
 # Idempotent: re-running replaces the tasks. Compatible with Windows PowerShell 5.1.
+# The tasks run the code of the checkout this script is in; run it from the stable copy
+# (see update-stable.ps1) and pass -ConfigDir with the folder that has the .env.
 [CmdletBinding()]
-param([switch]$Force)
+param(
+    [switch]$Force,
+    [string]$ConfigDir = (Split-Path -Parent $PSScriptRoot)
+)
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $exe = Join-Path $repo '.venv\Scripts\bscode-studio.exe'
 if (-not (Test-Path $exe)) { throw "Not found: $exe (create the venv and install the project first)" }
+if (-not (Test-Path (Join-Path $ConfigDir '.env'))) { throw "No .env in $ConfigDir" }
 
 $user = "$env:USERDOMAIN\$env:USERNAME"
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited
@@ -14,7 +20,7 @@ $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -Ru
 # Nightly batch at 02:00, wakes the machine, runs late if it was off.
 $batchSettings = New-ScheduledTaskSettingsSet -WakeToRun -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName 'BSCode Studio Batch' `
-    -Action (New-ScheduledTaskAction -Execute $exe -Argument 'batch' -WorkingDirectory $repo) `
+    -Action (New-ScheduledTaskAction -Execute $exe -Argument 'batch' -WorkingDirectory $ConfigDir) `
     -Trigger (New-ScheduledTaskTrigger -Daily -At '02:00') `
     -Settings $batchSettings -Principal $principal -Force | Out-Null
 
@@ -24,7 +30,7 @@ $panelSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStop
 $panelCommand = "& '$exe' serve"
 $panelArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"$panelCommand`""
 Register-ScheduledTask -TaskName 'BSCode Studio Panel' `
-    -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $panelArgs -WorkingDirectory $repo) `
+    -Action (New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $panelArgs -WorkingDirectory $ConfigDir) `
     -Trigger (New-ScheduledTaskTrigger -AtLogOn -User $user) `
     -Settings $panelSettings -Principal $principal -Force | Out-Null
 

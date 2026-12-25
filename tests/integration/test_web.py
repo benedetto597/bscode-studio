@@ -31,6 +31,7 @@ from bscode_studio.pipeline.batch import run_batch
 from bscode_studio.pipeline.services import load_storyboard
 from bscode_studio.voice.clean import AudioInfo
 from bscode_studio.web import app as web_app
+from bscode_studio.web.routes import draft_voice
 from bscode_studio.web.routes import drafts as drafts_routes
 
 BASE = "http://127.0.0.1"
@@ -146,7 +147,7 @@ def test_draft_page_teleprompter_confidence_tabs_and_counters(env):
 
 def test_voice_upload_returns_202_and_enqueues_one_job(env, monkeypatch):
     svc, draft_id, client, _ = env
-    monkeypatch.setattr(drafts_routes, "probe", lambda p: AudioInfo(10.0, "opus", 48000, 1))
+    monkeypatch.setattr(draft_voice, "probe", lambda p: AudioInfo(10.0, "opus", 48000, 1))
     r = client.post(
         f"/drafts/{draft_id}/voice",
         files={"file": ("take.webm", b"\x1aE\xdf\xa3" + b"0" * 2000, "audio/webm")},
@@ -174,7 +175,7 @@ def test_empty_voice_upload_is_422_and_draft_keeps_awaiting_voice(env):
 
 def test_too_short_voice_upload_is_422_with_probe_message(env, monkeypatch):
     svc, draft_id, client, _ = env
-    monkeypatch.setattr(drafts_routes, "probe", lambda p: AudioInfo(2.0, "opus", 48000, 1))
+    monkeypatch.setattr(draft_voice, "probe", lambda p: AudioInfo(2.0, "opus", 48000, 1))
     r = client.post(
         f"/drafts/{draft_id}/voice", files={"file": ("take.webm", b"0" * 100, "audio/webm")}
     )
@@ -514,7 +515,7 @@ def _upload(client, draft_id, body=b"\x1aE\xdf\xa3" + b"1" * 3000):
 
 def test_concurrent_uploads_one_202_one_409_and_voice_raw_untouched(env, monkeypatch):
     svc, draft_id, client, _ = env
-    monkeypatch.setattr(drafts_routes, "probe", lambda p: AudioInfo(10.0, "opus", 48000, 1))
+    monkeypatch.setattr(draft_voice, "probe", lambda p: AudioInfo(10.0, "opus", 48000, 1))
     raw = svc.media_dir(draft_id) / "voice_raw.webm"
     raw.write_bytes(b"OLD TAKE")
     codes: list[int] = []
@@ -535,7 +536,7 @@ def test_concurrent_uploads_one_202_one_409_and_voice_raw_untouched(env, monkeyp
 
 def test_upload_while_processing_is_409_before_touching_files(env, monkeypatch):
     svc, draft_id, client, _ = env
-    monkeypatch.setattr(drafts_routes, "probe", lambda p: AudioInfo(10.0, "opus", 48000, 1))
+    monkeypatch.setattr(draft_voice, "probe", lambda p: AudioInfo(10.0, "opus", 48000, 1))
     with svc.session_factory() as s:
         s.get(Draft, draft_id).state = DraftState.processing_voice
         s.commit()

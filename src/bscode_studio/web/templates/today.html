@@ -7,6 +7,14 @@
   <p class="lede">{% if todo == 0 %}Nada pendiente{% elif todo == 1 %}1 cosa por hacer{% else %}{{ todo }} cosas por hacer{% endif %}</p>
 </div>
 
+{% if meta_renewal %}
+<section id="meta-renewal" class="notice warn">
+  <p class="notice-head"><span class="notice-glyph" aria-hidden="true">⚠</span><span><strong>El acceso a Meta {{ 'venció' if meta_renewal.past else 'vence' }} el {{ meta_renewal.date }}.</strong>
+    Reconéctalo en Estado.</span></p>
+  <p class="notice-actions"><a class="btn" href="/status#metrics">Ir a Estado</a></p>
+</section>
+{% endif %}
+
 {% if all_total or tipo %}
 <nav class="filters" aria-label="Filtrar por tipo">
   {% for f in filters %}

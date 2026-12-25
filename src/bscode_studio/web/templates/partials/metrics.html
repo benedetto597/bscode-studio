@@ -1,5 +1,5 @@
 <section id="metrics" class="group card">
-  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg></span><span class="sec-text"><span>Métricas</span><small class="sec-sub">lectura diaria de Instagram y Facebook</small></span></h2>
+  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg></span><span class="sec-text"><span>Métricas</span><small class="sec-sub">lectura diaria de Instagram, Facebook y YouTube</small></span></h2>
   {% if metrics_flash %}<p class="flash ok" role="status"><span class="flash-glyph" aria-hidden="true">✓</span> {{ metrics_flash }}</p>{% endif %}
   <ul class="metrics-list">
     {% for m in metrics %}
@@ -12,15 +12,26 @@
         <div class="metrics-status">
           {% if m.state == "connected" %}
           <span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>Conectado</span></span>
-          {% if m.username %}<span class="meta">{{ '@' ~ m.username if m.network == 'instagram' else m.username }}</span>{% endif %}
+          {% if m.username %}<span class="meta">{{ '@' ~ m.username if m.network in ('instagram', 'youtube') else m.username }}</span>{% endif %}
           {% elif m.state == "reconnect" %}
           <span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Reconectar</span></span>
           {% else %}
           <span class="chip chip-muted"><span class="chip-glyph" aria-hidden="true">◌</span><span>Sin conexión</span></span>
           {% endif %}
           {% if m.last_reading %}<span class="meta">Última lectura: {{ m.last_reading }}</span>{% endif %}
+          {% if m.renew_by %}
+          {% if m.renew_soon %}
+          <span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>Renovar antes del {{ m.renew_by }}</span></span>
+          {% else %}
+          <span class="meta">Renovar antes del {{ m.renew_by }}</span>
+          {% endif %}
+          {% endif %}
         </div>
+        {% if m.failure %}
+        <p class="metrics-failure"><span class="chip chip-warn"><span class="chip-glyph" aria-hidden="true">⚠</span><span>{{ m.failure }}</span></span><span>el {{ m.failure_date }}{% if m.failure_detail %}: {{ m.failure_detail }}{% endif %}</span></p>
+        {% endif %}
       </div>
+      {% if m.web_login %}
       <div class="metrics-actions">
         <a class="btn" href="/auth/metrics/{{ m.key }}/start">{{ 'Reconectar' if m.state != 'not_connected' else 'Conectar' }}<span class="sr-only"> {{ m.key }}</span></a>
         {% if m.state == "connected" %}
@@ -29,6 +40,11 @@
         </form>
         {% endif %}
       </div>
+      {% elif m.state != "connected" %}
+      <div class="metrics-actions">
+        <p class="meta metrics-note">Se autoriza en el PC: <code>bscode-studio auth youtube</code></p>
+      </div>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

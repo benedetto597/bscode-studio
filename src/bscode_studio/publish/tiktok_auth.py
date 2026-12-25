@@ -21,7 +21,12 @@ import httpx
 
 from bscode_studio.config import Settings
 from bscode_studio.publish.base import PublishError
-from bscode_studio.publish.token_store import load_json, save_json_atomic
+from bscode_studio.publish.token_store import (
+    load_json,
+    save_json_atomic,
+    token_id,
+    was_rejected,
+)
 from bscode_studio.publish.youtube_auth import AuthMissing
 
 TOKEN_FILE = "tiktok_token.json"
@@ -245,12 +250,17 @@ def save_tiktok_token(secrets_dir: Path, token: TikTokToken) -> None:
     )
 
 
-def mark_tiktok_revoked(secrets_dir: Path, now: datetime | None = None) -> None:
-    """Record that TikTok rejected the stored token. Keeps the other fields."""
+def mark_tiktok_revoked(
+    secrets_dir: Path, now: datetime | None = None, *, rejected: str | None = None
+) -> None:
+    """Record that TikTok rejected the stored token. Keeps the other fields.
+
+    With ``rejected`` (``token_id`` of the refused token), a token saved since then is left alone.
+    """
     with _REFRESH_LOCK:
         path = secrets_dir / TOKEN_FILE
         data = load_json(path)
-        if not data:
+        if not data or not was_rejected(data.get("access_token"), rejected):
             return
         data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
         save_json_atomic(path, data)
@@ -303,7 +313,11 @@ def ensure_valid_tiktok_token(
             needs_refresh = (token.expires_at - current) <= REFRESH_MARGIN
         if not needs_refresh:
             return token
-        refreshed = refresh_tiktok_token(settings, token, http=http, now=current)
+        try:
+            refreshed = refresh_tiktok_token(settings, token, http=http, now=current)
+        except AuthMissing as exc:
+            exc.rejected = token_id(token.access_token)
+            raise
         save_tiktok_token(settings.secrets_dir, refreshed)
         return refreshed
 

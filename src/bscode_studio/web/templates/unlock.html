@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Desbloquear · BSCode Studio{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="pill pill-plain"><span>Acceso</span></p>
+  <h1>Desbloquear panel</h1>
+  <p class="lede">Escribe el PIN para aprobar y publicar desde este dispositivo.</p>
+</div>
+
+<form class="card unlock-card stack" method="post" action="/unlock">
+  {% if error %}
+  <div class="flash error" role="alert">
+    <span class="flash-glyph" aria-hidden="true">⚠</span>
+    <p>{{ error }}</p>
+  </div>
+  {% endif %}
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>
+    PIN
+    <input name="pin" type="password" autocomplete="current-password" autofocus required>
+  </label>
+  <button type="submit" class="btn btn-primary">Desbloquear</button>
+</form>
+{% endblock %}

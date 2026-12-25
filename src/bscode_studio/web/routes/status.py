@@ -12,10 +12,12 @@ from sqlalchemy import func, select
 
 from bscode_studio.db.models import Event, Job, SocialMetric
 from bscode_studio.domain.enums import JobStatus, Platform
-from bscode_studio.metrics.accounts import load_token, registry
+from bscode_studio.metrics.accounts import load_token, readable
+from bscode_studio.metrics.last_results import load_results
 from bscode_studio.pipeline.platforms import paused_platforms, set_paused
 from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.tiktok_auth import load_tiktok_token
+from bscode_studio.publish.youtube_auth import TOKEN_FILE as YOUTUBE_TOKEN_FILE
 from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.web.common import (
     JOB_LABELS,
@@ -24,6 +26,7 @@ from bscode_studio.web.common import (
     has_processing,
     render,
     svc_of,
+    token_renewal,
     tz_of,
 )
 
@@ -51,6 +54,17 @@ class NetworkRow:
     paused: bool
 
 
+_NETWORK_LABELS = {
+    "instagram": "Instagram",
+    "facebook": "Facebook",
+    "youtube": "YouTube",
+}
+_FAILURE_LABELS = {
+    "error": "Falló",
+    "partial": "Incompleta",
+}
+
+
 @dataclass(frozen=True)
 class MetricsRow:
     key: str
@@ -59,6 +73,12 @@ class MetricsRow:
     state: str
     username: str | None
     last_reading: str | None
+    failure: str | None = None
+    failure_detail: str = ""
+    failure_date: str | None = None
+    renew_by: str | None = None
+    renew_soon: bool = False
+    web_login: bool = True
 
 
 def friendly_error(raw: str | None) -> str:
@@ -242,6 +262,7 @@ def status_checks(request: Request):
 def _metrics_rows(svc) -> list[MetricsRow]:
     tz = tz_of(svc)
     now = svc.clock()
+    last_results = load_results(svc.settings.data_dir)
     with svc.session_factory() as session:
         latest = dict(
             session.execute(
@@ -251,26 +272,59 @@ def _metrics_rows(svc) -> list[MetricsRow]:
             ).all()
         )
     rows: list[MetricsRow] = []
-    for acc in registry(svc.settings):
-        token = load_token(svc.settings.secrets_dir, acc.key)
-        if token is None:
-            state = "not_connected"
-        elif token.revoked_at is not None or (
-            token.expires_at is not None and token.expires_at <= now
-        ):
-            state = "reconnect"
+    for acc in readable(svc.settings):
+        last = last_results.get(acc.key)
+        web_login = acc.network != "youtube"
+        renew_date: str | None = None
+        renew_soon = False
+        if not web_login:
+            if not (svc.settings.secrets_dir / YOUTUBE_TOKEN_FILE).exists():
+                state = "not_connected"
+            elif last is not None and last.status == "reconnect":
+                state = "reconnect"
+            else:
+                state = "connected"
+            username = svc.settings.handle.lstrip("@") or None
         else:
-            state = "connected"
+            token = load_token(svc.settings.secrets_dir, acc.key)
+            if token is None:
+                state = "not_connected"
+            elif token.revoked_at is not None or (
+                token.expires_at is not None and token.expires_at <= now
+            ):
+                state = "reconnect"
+            else:
+                state = "connected"
+            username = token.username if token is not None else None
+            renewal = token_renewal(token, now, tz)
+            if renewal is not None:
+                renew_date = renewal.date
+                renew_soon = renewal.due
+        failure_label = (
+            _FAILURE_LABELS.get(last.status)
+            if state in ("connected", "reconnect") and last is not None
+            else None
+        )
         fetched = latest.get(acc.key)
         last_reading = fetched.astimezone(tz).date().isoformat() if fetched is not None else None
         rows.append(
             MetricsRow(
                 key=acc.key,
                 network=acc.network,
-                network_label="Instagram" if acc.network == "instagram" else "Facebook",
+                network_label=_NETWORK_LABELS.get(acc.network, acc.network.capitalize()),
                 state=state,
-                username=token.username if token is not None else None,
+                username=username,
                 last_reading=last_reading,
+                failure=failure_label,
+                failure_detail=last.detail if failure_label and last is not None else "",
+                failure_date=(
+                    last.at.astimezone(tz).date().isoformat()
+                    if failure_label and last is not None
+                    else None
+                ),
+                renew_by=renew_date,
+                renew_soon=renew_soon,
+                web_login=web_login,
             )
         )
     return rows
@@ -292,6 +346,7 @@ def status_page(request: Request):
         else None
     )
     tiktok_flash = "TikTok conectado." if request.query_params.get("tiktok") == "ok" else None
+    meta_renewal = token_renewal(meta, svc.clock(), tz_of(svc))
     return render(
         request,
         "status.html",
@@ -303,6 +358,7 @@ def status_page(request: Request):
         meta_revoked=meta is not None and meta.revoked_at is not None,
         meta_page=meta.page_name if meta else None,
         meta_ig=meta.ig_username if meta else None,
+        meta_renewal=meta_renewal,
         tiktok_connected=tiktok is not None and tiktok.revoked_at is None,
         tiktok_revoked=tiktok is not None and tiktok.revoked_at is not None,
         tiktok_flash=tiktok_flash,
