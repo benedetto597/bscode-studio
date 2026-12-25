@@ -192,3 +192,45 @@ def test_filter_redacts_dict_args():
     rec = logging.LogRecord("x", logging.INFO, __file__, 1, "%(a)s", ({"a": "topsecret"},), None)
     assert f.filter(rec)
     assert rec.getMessage() == "***"
+
+
+# --- noise: a phone that closes the connection ---------------------------------------------
+
+
+def _asyncio_error(exc: Exception, message: str) -> logging.LogRecord:
+    return logging.LogRecord(
+        "asyncio", logging.ERROR, __file__, 1, message, None, (type(exc), exc, None)
+    )
+
+
+def test_a_connection_closed_by_the_browser_is_not_an_error():
+    from bscode_studio.logging_setup import drop_closed_connections
+
+    lost = "Exception in callback _ProactorBasePipeTransport._call_connection_lost()"
+    assert drop_closed_connections(_asyncio_error(ConnectionResetError(10054, "x"), lost)) is False
+    assert (
+        drop_closed_connections(_asyncio_error(ConnectionAbortedError(10053, "x"), lost)) is False
+    )
+    # anything else still reaches the log
+    assert drop_closed_connections(_asyncio_error(ValueError("x"), lost)) is True
+    other = "Exception in callback publish()"
+    assert drop_closed_connections(_asyncio_error(ConnectionResetError(10054, "x"), other)) is True
+    plain = logging.LogRecord("asyncio", logging.ERROR, __file__, 1, lost, None, None)
+    assert drop_closed_connections(plain) is True
+
+
+def test_the_filter_is_installed_once(tmp_path):
+    from bscode_studio import logging_setup
+    from bscode_studio.config import Settings
+
+    root = logging.getLogger()
+    before = list(root.handlers)
+    try:
+        for _ in range(2):
+            logging_setup.setup_logging(Settings(_env_file=None, data_dir=tmp_path))
+        filters = logging.getLogger("asyncio").filters
+        assert filters.count(logging_setup.drop_closed_connections) == 1
+    finally:
+        for h in [h for h in root.handlers if h not in before]:
+            root.removeHandler(h)
+            h.close()
