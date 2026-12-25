@@ -26,8 +26,8 @@ from bscode_studio.db.models import (
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState, JobStatus, PubStatus
 from bscode_studio.domain.states import InvalidTransition
-from bscode_studio.pipeline.approval import is_inflight
 from bscode_studio.pipeline.batch import set_idea_status
+from bscode_studio.pipeline.publishing import is_inflight
 from bscode_studio.pipeline.services import Services, claim_draft
 
 log = logging.getLogger(__name__)
