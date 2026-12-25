@@ -184,6 +184,14 @@ bscode-studio doctor
 
 The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit. To load new code, run `scripts\restart-panel.ps1`: `schtasks /End` only stops the hidden PowerShell host, so the script stops the whole process tree, waits until the port is free, runs the task again and waits for the panel to answer. Task Scheduler runs the panel below normal priority, so on a busy machine this can take a few minutes; the script waits up to 5 and says whether the panel is still starting or has failed.
 
+### PIN del panel
+
+El PIN es opcional y protege las acciones que modifican algo en el panel (aprobar, publicar, editar, grabar voz, cambiar redes o conectar cuentas). Sin desbloquear, cualquier dispositivo de tu red de Tailscale solo puede ver el panel en modo lectura.
+
+- **Activarlo o cambiarlo:** ejecuta `bscode-studio pin set` en el PC (te pedirá el PIN dos veces, entre 6 y 64 caracteres). No hace falta reiniciar el panel y se cierran las sesiones abiertas en otros dispositivos.
+- **Quitarlo:** ejecuta `bscode-studio pin clear` en el PC.
+- **Si lo olvidas:** vuelve a ejecutar `bscode-studio pin set` en el PC para configurar uno nuevo.
+
 ## Configuration
 
 All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.example)). Never commit `.env`.
@@ -226,6 +234,8 @@ Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `co
 | `bscode-studio auth youtube` | Run the one-time browser OAuth flow for the YouTube channel |
 | `bscode-studio auth youtube-metrics` | Authorize read-only YouTube Analytics (watch hours, Shorts views) with a separate token |
 | `bscode-studio examples sync` | Sync GitHub description/topics and regenerate the index README of `EXAMPLES_REPO` |
+| `bscode-studio pin set` | Set or replace the optional panel PIN (closes open device sessions) |
+| `bscode-studio pin clear` | Remove the panel PIN |
 
 ### Import your own footage
 

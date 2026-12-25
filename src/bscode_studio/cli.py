@@ -54,9 +54,11 @@ app.add_typer(idea_app, name="idea")
 app.add_typer(draft_app, name="draft")
 examples_app = typer.Typer(help="Public examples repo.", no_args_is_help=True)
 metrics_app = typer.Typer(help="Daily social metrics.", no_args_is_help=True)
+pin_app = typer.Typer(help="Panel PIN.", no_args_is_help=True)
 app.add_typer(auth_app, name="auth")
 app.add_typer(examples_app, name="examples")
 app.add_typer(metrics_app, name="metrics")
+app.add_typer(pin_app, name="pin")
 
 PUBLISHER_TICK_SECONDS = 60
 
@@ -619,6 +621,37 @@ def metrics_collect_cmd(
         typer.echo(f"{r.key} {r.network} {r.status}{suffix}")
     if any(r.status in ("error", "partial", "reconnect") for r in results):
         raise typer.Exit(1)
+
+
+@pin_app.command("set")
+def pin_set() -> None:
+    """Set or replace the panel PIN (closes every open device)."""
+    from bscode_studio.web.pin import set_pin
+
+    value = typer.prompt(
+        "PIN nuevo (6 a 64 caracteres)",
+        hide_input=True,
+        confirmation_prompt="Repite el PIN",
+    )
+    try:
+        set_pin(get_settings().secrets_dir, value)
+    except ValueError as exc:
+        raise _fail(str(exc)) from None
+    typer.echo("PIN guardado. Se cerraron las sesiones abiertas en otros dispositivos.")
+
+
+@pin_app.command("clear")
+def pin_clear() -> None:
+    """Remove the panel PIN (any device on the tailnet will be able to publish)."""
+    from bscode_studio.web.pin import clear_pin
+
+    if not typer.confirm("¿Quitar el PIN del panel?", default=False):
+        typer.echo("Sin cambios.")
+        return
+    if clear_pin(get_settings().secrets_dir):
+        typer.echo("PIN eliminado.")
+    else:
+        typer.echo("No había ningún PIN configurado.")
 
 
 @app.command()

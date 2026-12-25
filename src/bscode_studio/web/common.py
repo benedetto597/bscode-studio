@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from fastapi import Request
@@ -103,19 +104,50 @@ def io_queue_of(request: Request) -> JobQueue:
     return request.app.state.io_queue
 
 
+def _current_next(request: Request) -> str:
+    path = request.url.path or "/"
+    if request.url.query:
+        path = f"{path}?{request.url.query}"
+    return quote(path, safe="/")
+
+
 def render(
     request: Request, name: str, status_code: int = 200, headers: dict | None = None, **ctx: Any
 ) -> HTMLResponse:
+    base_ctx = {
+        "request": request,
+        "panel_locked": getattr(request.state, "panel_locked", False),
+        "pin_enabled": getattr(request.state, "pin_enabled", False),
+        "unlock_next": _current_next(request),
+    }
+    base_ctx.update(ctx)
     return templates.TemplateResponse(
-        request, name, {"request": request, **ctx}, status_code=status_code, headers=headers
+        request, name, base_ctx, status_code=status_code, headers=headers
     )
 
 
-def flash(request: Request, message: str, status_code: int = 200, kind: str = "error"):
+def flash(
+    request: Request,
+    message: str,
+    status_code: int = 200,
+    kind: str = "error",
+    *,
+    link_href: str | None = None,
+    link_text: str | None = None,
+    link_blank: bool = False,
+):
     """Short message; HTMX shows it in the bottom toast instead of the request's target."""
     headers = {"HX-Retarget": "#toast", "HX-Reswap": "innerHTML"}
     return render(
-        request, "partials/flash.html", status_code, headers=headers, message=message, kind=kind
+        request,
+        "partials/flash.html",
+        status_code,
+        headers=headers,
+        message=message,
+        kind=kind,
+        link_href=link_href,
+        link_text=link_text,
+        link_blank=link_blank,
     )
 
 
