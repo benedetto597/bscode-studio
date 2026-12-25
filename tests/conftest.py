@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from bscode_studio.config import Settings, get_settings
@@ -18,6 +20,18 @@ def _isolated_settings(tmp_path, monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+@pytest.fixture(autouse=True)
+def _no_log_handlers_left():
+    """Any command run in a test installs handlers tied to that test's captured output."""
+    root = logging.getLogger()
+    before = list(root.handlers)
+    yield
+    for handler in list(root.handlers):
+        if handler not in before:
+            root.removeHandler(handler)
+            handler.close()
 
 
 # --- pipeline fixtures (Task 16) --------------------------------------------------------

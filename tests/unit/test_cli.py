@@ -22,13 +22,6 @@ def _env(monkeypatch):
     monkeypatch.setenv("AUTHOR_ORDER", '["fake"]')
     monkeypatch.setenv("MIN_FREE_DISK_GB", "0")
     get_settings.cache_clear()
-    root = logging.getLogger()
-    before = list(root.handlers)
-    yield
-    for h in list(root.handlers):
-        if h not in before:
-            root.removeHandler(h)
-            h.close()
 
 
 def _ideas():
