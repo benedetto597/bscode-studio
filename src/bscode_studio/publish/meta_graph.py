@@ -13,6 +13,7 @@ from pathlib import Path
 import httpx
 
 from bscode_studio.publish.base import PublishError
+from bscode_studio.publish.token_store import token_id
 
 GRAPH_HOST = "https://graph.facebook.com"
 AUTH_CODE = 190
@@ -22,10 +23,20 @@ AUTH_MESSAGE = "Reconecta Meta en el panel (token inválido o revocado)"
 
 
 class MetaAuthError(PublishError):
-    """Token invalid or revoked; a human must reconnect Meta."""
+    """Token invalid or revoked; a human must reconnect Meta.
 
-    def __init__(self, message: str = AUTH_MESSAGE, http_status: int | None = None) -> None:
+    ``rejected`` is the ``token_id`` of the refused token, so a late answer about an old token
+    cannot mark the one saved by a reconnection in the meantime.
+    """
+
+    def __init__(
+        self,
+        message: str = AUTH_MESSAGE,
+        http_status: int | None = None,
+        rejected: str | None = None,
+    ) -> None:
         super().__init__(message, retryable=False, code=AUTH_CODE, http_status=http_status)
+        self.rejected = rejected
 
 
 class UploadProcessingFailed(PublishError):
@@ -157,7 +168,7 @@ class GraphClient:
     def _graph_error(self, error: dict, status: int) -> PublishError:
         code = error.get("code")
         if code == AUTH_CODE:
-            return MetaAuthError(http_status=status)
+            return MetaAuthError(http_status=status, rejected=token_id(self._token))
         message = self._sanitize(str(error.get("message") or "error desconocido"))
         retryable = (
             code in RETRYABLE_CODES

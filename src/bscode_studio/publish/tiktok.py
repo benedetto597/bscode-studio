@@ -23,6 +23,7 @@ import httpx
 from bscode_studio.domain.enums import Platform, PubStatus
 from bscode_studio.publish.base import PublishContext, PublishError, PublishResult
 from bscode_studio.publish.tiktok_auth import TikTokToken
+from bscode_studio.publish.token_store import token_id
 from bscode_studio.publish.youtube_auth import AuthMissing
 
 API_HOST = "https://open.tiktokapis.com"
@@ -159,10 +160,19 @@ class PostSettings:
 
 
 class TikTokAuthError(PublishError):
-    """Token invalid or revoked after refresh attempt; a human must reconnect TikTok."""
+    """Token invalid or revoked after refresh attempt; a human must reconnect TikTok.
 
-    def __init__(self, message: str = AUTH_MESSAGE, http_status: int | None = None) -> None:
+    ``rejected`` is the ``token_id`` of the refused token (see ``MetaAuthError``).
+    """
+
+    def __init__(
+        self,
+        message: str = AUTH_MESSAGE,
+        http_status: int | None = None,
+        rejected: str | None = None,
+    ) -> None:
         super().__init__(message, retryable=False, http_status=http_status)
+        self.rejected = rejected
 
 
 class _AccessTokenInvalid(Exception):
@@ -309,7 +319,7 @@ class TikTokInboxPublisher:
         try:
             return self._token_provider(force_refresh, stale_access_token)
         except AuthMissing as exc:
-            raise TikTokAuthError(str(exc)) from exc
+            raise TikTokAuthError(str(exc), rejected=exc.rejected) from exc
 
     def _api_post(self, http: httpx.Client, url: str, payload: dict) -> dict:
         token = self._get_token(force_refresh=False, stale_access_token=None)
@@ -320,7 +330,11 @@ class TikTokInboxPublisher:
             try:
                 return self._post_once(http, url, payload, refreshed.access_token)
             except _AccessTokenInvalid as exc:
-                raise TikTokAuthError(AUTH_MESSAGE, http_status=exc.http_status) from None
+                raise TikTokAuthError(
+                    AUTH_MESSAGE,
+                    http_status=exc.http_status,
+                    rejected=token_id(refreshed.access_token),
+                ) from None
 
     def _post_once(self, http: httpx.Client, url: str, payload: dict, access_token: str) -> dict:
         headers = {

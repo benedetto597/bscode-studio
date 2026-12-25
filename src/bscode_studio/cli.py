@@ -179,7 +179,7 @@ def _tiktok_token_provider(settings: Settings):
                 stale_access_token=stale_access_token,
             )
         except AuthMissing as exc:
-            raise TikTokAuthError(str(exc)) from exc
+            raise TikTokAuthError(str(exc), rejected=exc.rejected) from exc
 
     return provider
 

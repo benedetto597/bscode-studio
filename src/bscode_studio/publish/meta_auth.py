@@ -19,7 +19,7 @@ import httpx
 
 from bscode_studio.config import Settings
 from bscode_studio.publish.meta_graph import GRAPH_HOST, GraphClient
-from bscode_studio.publish.token_store import load_json, save_json_atomic
+from bscode_studio.publish.token_store import load_json, save_json_atomic, was_rejected
 from bscode_studio.publish.youtube_auth import AuthMissing
 
 TOKEN_FILE = "meta_token.json"
@@ -30,6 +30,7 @@ SCOPES = (
 STATE_TTL_SECONDS = 600
 ACCOUNTS_LIMIT = 100
 _NETWORK_MESSAGE = "No se pudo contactar con Meta; inténtalo de nuevo"
+_TOKEN_LOCK = threading.Lock()  # a reconnection and a late rejection never interleave
 
 
 @dataclass
@@ -183,27 +184,32 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
 def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
     secrets_dir.mkdir(parents=True, exist_ok=True)
     expires = token.user_token_expires_at
-    save_json_atomic(
-        secrets_dir / TOKEN_FILE,
-        {
-            "page_id": token.page_id,
-            "page_name": token.page_name,
-            "page_token": token.page_token,
-            "ig_user_id": token.ig_user_id,
-            "ig_username": token.ig_username,
-            "user_token_expires_at": expires.isoformat() if expires else None,
-        },
-    )
+    data = {
+        "page_id": token.page_id,
+        "page_name": token.page_name,
+        "page_token": token.page_token,
+        "ig_user_id": token.ig_user_id,
+        "ig_username": token.ig_username,
+        "user_token_expires_at": expires.isoformat() if expires else None,
+    }
+    with _TOKEN_LOCK:
+        save_json_atomic(secrets_dir / TOKEN_FILE, data)
 
 
-def mark_meta_revoked(secrets_dir: Path, now: datetime | None = None) -> None:
-    """Record that Meta rejected the stored token (error 190). Keeps the other fields."""
+def mark_meta_revoked(
+    secrets_dir: Path, now: datetime | None = None, *, rejected: str | None = None
+) -> None:
+    """Record that Meta rejected the stored token (error 190). Keeps the other fields.
+
+    With ``rejected`` (``token_id`` of the refused token), a token saved since then is left alone.
+    """
     path = secrets_dir / TOKEN_FILE
-    data = load_json(path)
-    if not data:
-        return
-    data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
-    save_json_atomic(path, data)
+    with _TOKEN_LOCK:
+        data = load_json(path)
+        if not data or not was_rejected(data.get("page_token"), rejected):
+            return
+        data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
+        save_json_atomic(path, data)
 
 
 def load_meta_token(secrets_dir: Path) -> MetaToken:

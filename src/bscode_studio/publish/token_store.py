@@ -3,10 +3,24 @@
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import os
 import uuid
 from pathlib import Path
+
+
+def token_id(token: str) -> str:
+    """Short one-way id: tells two tokens apart without keeping or logging either."""
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()[:16]
+
+
+def was_rejected(stored: object, rejected: str | None) -> bool:
+    """Whether a rejection (``token_id`` of the refused token) is about the stored token.
+
+    ``None`` means the caller does not know which token failed: it counts as the stored one.
+    """
+    return rejected is None or token_id(str(stored or "")) == rejected
 
 
 def save_json_atomic(path: Path, data: dict) -> None:

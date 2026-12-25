@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from bscode_studio.config import Settings
-from bscode_studio.publish.token_store import load_json, save_json_atomic
+from bscode_studio.publish.token_store import load_json, save_json_atomic, was_rejected
 
 log = logging.getLogger(__name__)
 
@@ -154,10 +154,13 @@ def delete_token(secrets_dir: Path, key: str) -> bool:
         return False
 
 
-def mark_revoked(secrets_dir: Path, key: str, now: datetime | None = None) -> None:
+def mark_revoked(
+    secrets_dir: Path, key: str, now: datetime | None = None, *, rejected: str | None = None
+) -> None:
+    """Record that Meta rejected the token; one saved since then (``rejected``) is left alone."""
     path = token_path(secrets_dir, key)
     data = load_json(path)
-    if not data:
+    if not data or not was_rejected(data.get("access_token"), rejected):
         return
     data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
     save_json_atomic(path, data)

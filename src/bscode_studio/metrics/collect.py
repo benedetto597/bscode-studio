@@ -434,8 +434,8 @@ def _collect_instagram(
         profile_path, id_field = "me", "user_id"
     try:
         profile = gc.get(profile_path, fields=f"{id_field},username,followers_count,media_count")
-    except MetaAuthError:
-        mark_revoked(settings.secrets_dir, account.key, now)
+    except MetaAuthError as exc:
+        mark_revoked(settings.secrets_dir, account.key, now, rejected=exc.rejected)
         return Result(account.key, account.network, "reconnect", "Token revocado; reconecta")
     except PublishError as exc:
         log.warning("metrics %s: profile failed (%s)", account.key, exc)
@@ -541,8 +541,8 @@ def _collect_instagram(
                 }
             )
         _save_posts(session_factory, account, posts, now)
-    except MetaAuthError:
-        mark_revoked(settings.secrets_dir, account.key, now)
+    except MetaAuthError as exc:
+        mark_revoked(settings.secrets_dir, account.key, now, rejected=exc.rejected)
         return Result(account.key, account.network, "reconnect", "Token revocado; reconecta")
 
     if partial_detail:
@@ -586,8 +586,8 @@ def _collect_facebook(
     page_id = token.account_id
     try:
         page = gc.get(page_id, fields="followers_count")
-    except MetaAuthError:
-        mark_revoked(settings.secrets_dir, account.key, now)
+    except MetaAuthError as exc:
+        mark_revoked(settings.secrets_dir, account.key, now, rejected=exc.rejected)
         return Result(account.key, account.network, "reconnect", "Token revocado; reconecta")
     except PublishError as exc:
         log.warning("metrics %s: page profile failed (%s)", account.key, exc)
@@ -718,8 +718,8 @@ def _collect_facebook(
             )
 
         _save_posts(session_factory, account, posts, now)
-    except MetaAuthError:
-        mark_revoked(settings.secrets_dir, account.key, now)
+    except MetaAuthError as exc:
+        mark_revoked(settings.secrets_dir, account.key, now, rejected=exc.rejected)
         return Result(account.key, account.network, "reconnect", "Token revocado; reconecta")
 
     if partial_detail:

@@ -607,9 +607,9 @@ def _settle(svc: Services, pub_id: str, call, now: datetime, token: int) -> None
         result = call()
     except PublishError as exc:
         if isinstance(exc, MetaAuthError):
-            _record_meta_revoked(svc)
+            _record_meta_revoked(svc, exc.rejected)
         elif isinstance(exc, TikTokAuthError):
-            _record_tiktok_revoked(svc)
+            _record_tiktok_revoked(svc, exc.rejected)
         if exc.clear_resume:  # the stored resume id is dead: drop it, a retry starts fresh
             _fail(svc, pub_id, str(exc), False, now, clear_external=True, token=token)
         else:
@@ -628,18 +628,18 @@ def _settle(svc: Services, pub_id: str, call, now: datetime, token: int) -> None
     apply_result(svc, pub_id, result, now, token=token)
 
 
-def _record_meta_revoked(svc: Services) -> None:
+def _record_meta_revoked(svc: Services, rejected: str | None) -> None:
     """Persist that Meta rejected the token so the panel/doctor stop saying "conectado"."""
     try:
-        mark_meta_revoked(svc.settings.secrets_dir)
+        mark_meta_revoked(svc.settings.secrets_dir, rejected=rejected)
     except OSError:
         log.warning("Meta: no se pudo marcar el token como revocado")  # never log the token
 
 
-def _record_tiktok_revoked(svc: Services) -> None:
+def _record_tiktok_revoked(svc: Services, rejected: str | None) -> None:
     """Persist that TikTok rejected the token so the panel/doctor stop saying "conectado"."""
     try:
-        mark_tiktok_revoked(svc.settings.secrets_dir)
+        mark_tiktok_revoked(svc.settings.secrets_dir, rejected=rejected)
     except OSError:
         log.warning("TikTok: no se pudo marcar el token como revocado")  # never log the token
 
