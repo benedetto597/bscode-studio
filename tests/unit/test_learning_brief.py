@@ -83,11 +83,11 @@ def test_the_experiment_is_what_was_tried_least():
     assert tried.get((trait, value), 0) == 0
     everything = {}
     seen = []
-    for _ in range(14):  # 7 second scenes, 4 hooks and 3 lengths
+    for _ in range(18):  # 11 second scenes, 4 hooks and 3 lengths
         pick = choose_experiment(everything)
         everything[pick] = everything.get(pick, 0) + 1
         seen.append(pick)
-    assert len(set(seen)) == 14
+    assert len(set(seen)) == 18
     assert {t for t, _ in seen} == {"segunda_escena", "gancho", "guion"}
 
 

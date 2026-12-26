@@ -29,9 +29,17 @@ REPAIR_EXTRA_ATTEMPTS = 1  # beat limits hide the storyboard-wide rules until be
 class ChainAuthor:
     name = "chain"
 
-    def __init__(self, authors: list[Author], attempts: int = 2) -> None:
+    def __init__(
+        self,
+        authors: list[Author],
+        attempts: int = 2,
+        taste: Callable[[Storyboard], list[str]] | None = None,
+    ) -> None:
+        """``taste`` lists what is dull in a valid storyboard: it goes back once to be improved,
+        and it is used as it was if nothing better comes."""
         self.authors = authors
         self.attempts = attempts
+        self.taste = taste
         self.last_used: str = ""
 
     def _run(
@@ -70,10 +78,28 @@ class ChainAuthor:
     def write_storyboard(
         self, idea: Idea, note: str | None = None, error: str | None = None
     ) -> Storyboard:
-        def call(author: Author, err: str | None) -> Storyboard:
-            return author.write_storyboard(idea, note=note, error=err or error)
+        spare: tuple[str, Storyboard] | None = None  # valid but dull, and who wrote it
 
-        return self._run(call)
+        def call(author: Author, err: str | None) -> Storyboard:
+            nonlocal spare
+            if spare and author.name != spare[0]:
+                return spare[1]  # another author is for failures, not for taste
+            sb = author.write_storyboard(idea, note=note, error=err or error)
+            dull = self.taste(sb) if self.taste and spare is None else []
+            if dull:
+                spare = (author.name, sb)
+                raise StoryboardRejected("; ".join(dull), sb.model_dump(mode="json"))
+            return sb
+
+        try:
+            result = self._run(call)
+        except AuthorError:
+            if spare is None:
+                raise
+            result = spare[1]
+        if spare and result is spare[1]:
+            self.last_used = spare[0]
+        return result
 
     def write_custom_scene(self, beat: Beat, error: str | None = None) -> str:
         def call(author: Author, err: str | None) -> str:

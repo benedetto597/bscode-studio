@@ -1,6 +1,8 @@
+import itertools
 import re
 
 from bscode_studio.brand import Brand
+from bscode_studio.brand_tokens import MUTED
 from bscode_studio.captions.ass import build_ass, group_words, hex_to_ass
 from bscode_studio.captions.srt import beats_to_srt, fmt_ts, srt_to_vtt, words_to_srt
 from bscode_studio.voice.align import BeatTiming
@@ -21,23 +23,22 @@ def test_timestamp_formats():
     assert fmt_ts(3725.0006) == "01:02:05,001"
 
 
-def test_groups_at_most_3_words_16_chars():
+def test_groups_fit_one_line():
     ws = _words(7, texts=["uno", "dos", "tres", "cuatro", "cinco", "seis", "siete"])
-    groups = group_words(ws)
-    assert [[w.text for w in g] for g in groups] == [
-        ["uno", "dos", "tres"],
-        ["cuatro", "cinco"],  # + "seis" would be 17 chars
-        ["seis", "siete"],
+    assert [[w.text for w in g] for g in group_words(ws)] == [
+        ["uno", "dos", "tres", "cuatro"],  # + "cinco" would be 25 chars
+        ["cinco", "seis", "siete"],
     ]
-    long = _words(3, texts=["procesamiento", "de", "datos"])
-    assert [len(g) for g in group_words(long)] == [2, 1]  # "procesamiento de datos" = 22 chars
+    assert [len(g) for g in group_words(_words(7, texts=list("abcdefg")))] == [5, 2]
+    long = _words(3, texts=["procesamientos", "de", "datos"])
+    assert [len(g) for g in group_words(long)] == [2, 1]  # all together, 23 chars
     for g in group_words(_words(9, texts=["abcdefgh"] * 9)):
-        assert len(" ".join(w.text for w in g)) <= 16 or len(g) == 1
+        assert len(" ".join(w.text for w in g)) <= 22
 
 
 def test_breaks_on_punctuation_and_gaps():
-    ws = _words(5, texts=["Hola,", "mundo", "cruel.", "Otra", "vez"])
-    assert [len(g) for g in group_words(ws)] == [1, 2, 2]
+    ws = _words(6, texts=["Mira,", "un", "mundo,", "cruel.", "Otra", "vez"])
+    assert [len(g) for g in group_words(ws)] == [3, 1, 2]  # a lone "Mira," would only flash
     ws = _words(4)
     ws[2:] = [Word(w.text, w.start + 0.7, w.end + 0.7, 0.9) for w in ws[2:]]
     assert [len(g) for g in group_words(ws)] == [2, 2]
@@ -68,24 +69,31 @@ def test_style_line_values():
     assert f[21] == "460"  # one line under the content zone (y 684..730 of 960)
 
 
-def test_no_karaoke_tags_and_fade():
-    ass = build_ass(_words(7), Brand())
-    lines = _dialogues(ass)
-    assert len(lines) == len(group_words(_words(7)))
-    assert all("\\k" not in ln for ln in lines)
-    assert all("{\\fad(120,0)}" in ln for ln in lines)
+def _colored(line: str) -> list[tuple[str, str]]:
+    """(color, text) runs of one event."""
+    return [(c, t.strip()) for c, t in re.findall(r"\{\\c&H(\w+)&\}([^{]*)", line)]
 
 
-def test_emphasis_word_colored_accent():
+def test_the_phrase_stays_while_the_current_word_moves():
     brand = Brand()
-    ws = _words(3, texts=["El", "algoritmo", "Función,"])
-    ass = build_ass(ws, brand, emphasis={"algoritmo", "funcion"}, accent=brand.warn)
-    line = " ".join(_dialogues(ass))
-    color = hex_to_ass(brand.warn)[4:]  # BBGGRR
-    assert f"{{\\c&H{color}&}}algoritmo" in line
-    assert f"{{\\c&H{color}&}}Función," in line
-    assert line.count(f"\\c&H{color}&") == 2
-    assert "El" in line and f"{{\\c&H{color}&}}El" not in line
+    said, now, rest = (hex_to_ass(c)[4:] for c in (brand.fg, brand.accent, MUTED))
+    lines = _dialogues(build_ass(_words(3, texts=["Una", "tabla", "grande"]), brand))
+    assert [_colored(ln) for ln in lines] == [
+        [(now, "Una"), (rest, "tabla grande")],
+        [(said, "Una"), (now, "tabla"), (rest, "grande")],
+        [(said, "Una tabla"), (now, "grande")],
+    ]
+    assert ["\\fad(120,0)" in ln for ln in lines] == [True, False, False]
+    times = [ln.split(",")[1:3] for ln in lines]
+    assert all(a[1] == b[0] for a, b in itertools.pairwise(times))  # never a blank between words
+
+
+def test_emphasized_words_keep_the_accent_once_said():
+    brand = Brand()
+    ws = _words(3, texts=["El", "algoritmo", "va"])
+    last = _dialogues(build_ass(ws, brand, emphasis={"algoritmo"}, accent=brand.warn))[-1]
+    warn = hex_to_ass(brand.warn)[4:]
+    assert _colored(last) == [(hex_to_ass(brand.fg)[4:], "El"), (warn, "algoritmo va")]
 
 
 def test_ass_escapes():

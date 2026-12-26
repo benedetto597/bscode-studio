@@ -1,4 +1,4 @@
-"""ASS captions for burn-in: short phrases (1-3 words) that pop in, keywords in accent."""
+"""ASS captions for burn-in: short phrases that light up word by word as they are said."""
 
 from __future__ import annotations
 
@@ -7,13 +7,13 @@ import unicodedata
 from collections.abc import Iterable
 
 from bscode_studio.brand import Brand
-from bscode_studio.brand_tokens import DEEP
+from bscode_studio.brand_tokens import DEEP, MUTED
 from bscode_studio.captions.srt import clean_words
 from bscode_studio.storyboard.schema import KeywordParams, Storyboard, TitleCardParams
 from bscode_studio.voice.transcribe import Word
 
-MAX_WORDS = 3
-MAX_CHARS = 16
+MAX_WORDS = 5
+MAX_CHARS = 22  # one line at 76 between the margins
 MIN_TERM_CHARS = 4  # shorter words ("de", "una") are never colored
 FADE_MS = 120
 _STRONG = (".", "!", "?", "…")
@@ -36,7 +36,7 @@ def group_words(
     words: list[Word],
     max_words: int = MAX_WORDS,
     max_chars: int = MAX_CHARS,
-    min_words: int = 1,
+    min_words: int = 2,
     gap: float = 0.6,
 ) -> list[list[Word]]:
     """Group words into cues: break on punctuation, pauses, ``max_words`` and ``max_chars``.
@@ -111,15 +111,26 @@ def _color(hex_color: str) -> str:
     return f"&H{hex_to_ass(hex_color)[4:]}&"
 
 
-def _dialogue(group: list[Word], emphasis: set[str], accent: str, fg: str) -> str:
-    parts = []
-    for w in group:
-        text = _escape(w.text)
-        if norm_word(w.text) in emphasis:
-            text = f"{{\\c{_color(accent)}}}{text}{{\\c{_color(fg)}}}"
-        parts.append(text)
-    body = f"{{\\fad({FADE_MS},0)}}" + " ".join(parts)
-    return f"Dialogue: 0,{_ts(group[0].start)},{_ts(group[-1].end)},Cap,,0,0,0,,{body}"
+def _dialogues(group: list[Word], emphasis: set[str], said: str, now: str, next_: str) -> list[str]:
+    """One event per word: what was said in ``said``, the current word in ``now`` and the rest in
+    ``next_``. Emphasized words keep ``now`` once said."""
+    events = []
+    for i, word in enumerate(group):
+        start = _ts(word.start)
+        end = _ts(group[i + 1].start if i + 1 < len(group) else word.end)
+        if start == end and len(group) > 1:
+            continue
+        body, color = "", ""
+        for j, other in enumerate(group):
+            wanted = next_ if j > i else said
+            if j == i or (j < i and norm_word(other.text) in emphasis):
+                wanted = now
+            tag = f"{{\\c{_color(wanted)}}}" if wanted != color else ""
+            body += f"{' ' if j else ''}{tag}{_escape(other.text)}"
+            color = wanted
+        fade = f"{{\\fad({FADE_MS},0)}}" if not events else ""
+        events.append(f"Dialogue: 0,{start},{end},Cap,,0,0,0,,{fade}{body}")
+    return events
 
 
 def build_ass(
@@ -131,8 +142,9 @@ def build_ass(
     width: int = 1080,
     height: int = 1920,
 ) -> str:
-    """Burn-in captions: Inter Bold 76, white with a dark outline, under the content zone
-    (y 684..730 of 960) and above the platform UI."""
+    """Burn-in captions: Inter Bold 76 with a dark outline, one line under the content zone
+    (y 684..730 of 960) and above the platform UI. Said words are white, the current one has the
+    accent and the rest are grey."""
     fg = hex_to_ass(brand.fg)
     outline = hex_to_ass(DEEP)
     shadow = "&H80" + hex_to_ass(DEEP)[4:]  # half-transparent deep shadow
@@ -154,5 +166,9 @@ def build_ass(
     )
     terms = {norm_word(t) for t in emphasis} - {""}
     color = accent or brand.accent
-    lines = [_dialogue(g, terms, color, brand.fg) for g in group_words(words)]
+    lines = [
+        line
+        for group in group_words(words)
+        for line in _dialogues(group, terms, brand.fg, color, MUTED)
+    ]
     return header + "\n".join(lines) + "\n"

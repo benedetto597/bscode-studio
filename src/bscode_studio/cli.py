@@ -18,6 +18,7 @@ from bscode_studio.authoring.chain import ChainAuthor
 from bscode_studio.authoring.claude_code import ClaudeCodeAuthor
 from bscode_studio.authoring.fake import FakeAuthor
 from bscode_studio.authoring.gemini import GeminiAuthor
+from bscode_studio.authoring.rhythm import dull_points
 from bscode_studio.brand import DEFAULT_BRAND_DIR, Brand, load_brand
 from bscode_studio.config import ALL_INTERFACES, Settings, get_settings
 from bscode_studio.db.session import make_engine, migrate, session_factory
@@ -109,7 +110,7 @@ def _build_author(settings: Settings, brand: Brand) -> Author:
             authors.append(FakeAuthor())
     if not authors:
         raise RuntimeError("no author configured: check AUTHOR_ORDER, GEMINI_API_KEY, GEMINI_MODEL")
-    return ChainAuthor(authors)
+    return ChainAuthor(authors, taste=dull_points)
 
 
 def _meta_client_factory(settings: Settings):

@@ -32,6 +32,10 @@ EXPERIMENTS: tuple[Key, ...] = (
     *(
         ("segunda_escena", kind)
         for kind in (
+            "scene",
+            "chart",
+            "versus",
+            "timeline",
             "code_reveal",
             "array_steps",
             "terminal",
