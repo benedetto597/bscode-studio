@@ -132,6 +132,13 @@
     });
   }
 
+  // A finished job reloads the page, which would lose the take: the job keeps asking every
+  // 2 s, so the reload waits until the take is sent or discarded.
+  document.addEventListener("htmx:beforeOnLoad", function (e) {
+    var unsent = "[data-recorder].recording, [data-recorder].uploading, [data-rec-review]:not([hidden])";
+    if (e.detail.xhr.getResponseHeader("HX-Refresh") && document.querySelector(unsent)) e.preventDefault();
+  });
+
   document.addEventListener("DOMContentLoaded", function () {
     document.querySelectorAll("[data-recorder]").forEach(function (r) { new Recorder(r); });
   });
