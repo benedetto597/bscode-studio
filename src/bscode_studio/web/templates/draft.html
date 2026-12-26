@@ -160,6 +160,9 @@
   <div hx-get="/jobs/{{ job_id }}" hx-trigger="load" hx-swap="outerHTML"></div>
   {% endfor %}
   {% endif %}
+  {% if ai_enabled %}
+  {% include "partials/visuals.html" %}
+  {% endif %}
   {% endif %}
 
   {% if why %}
@@ -188,6 +191,9 @@
   {% include "partials/terminal_panel.html" %}
   {% elif sb and not is_lyrics %}
   {% include "partials/beats.html" %}
+  {% if ai_enabled %}
+  {% include "partials/visuals.html" %}
+  {% endif %}
   {% endif %}
 
   {{ draft_actions_card() }}

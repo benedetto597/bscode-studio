@@ -90,7 +90,7 @@ class JobQueue:
                     continue
                 state = DraftState(draft.state)
                 if state is DraftState.processing_voice:
-                    if job.kind == "rerender" and self._has_voice_artifacts(draft.id):
+                    if job.kind in ("rerender", "visual") and self._has_voice_artifacts(draft.id):
                         draft.state = DraftState.ready_for_review
                         draft.error = "re-render interrupted; try again"
                     else:

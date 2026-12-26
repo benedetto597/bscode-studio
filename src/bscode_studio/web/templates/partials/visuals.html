@@ -1,0 +1,65 @@
+<section id="ai-scenes" class="ai-scenes card">
+  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></span><span class="sec-text"><span>Escenas con IA</span><small class="sec-sub">fondos generados o subidos por ti</small></span></h2>
+  {% if ai_blocker %}
+  <p class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> {{ ai_blocker }}</p>
+  {% elif ai_busy %}
+  <p class="hint">Hay un trabajo en curso. Cuando termine podrás cambiar estas escenas.</p>
+  {% endif %}
+  <div id="ai-scenes-job"></div>
+  {% if ai_scenes %}
+  <ul class="scene-list">
+    {% for s in ai_scenes %}
+    <li class="scene-row">
+      <div class="scene-top">
+        {% if s.has_image %}
+        <img class="scene-thumb" src="{{ s.img_url }}" alt="Imagen de la escena: {{ s.label }}"
+             loading="lazy" width="90" height="160">
+        {% endif %}
+        <div class="scene-info">
+          <p class="scene-title">{{ s.label }}</p>
+          {% if s.has_image %}
+          <p class="scene-meta">
+            <span class="chip">{{ s.engine_label }}</span>
+            <span class="kind-tag">{{ s.kind_label }}</span>
+          </p>
+          {% endif %}
+          {% if s.note %}
+          <p class="note">{{ s.note }}</p>
+          {% endif %}
+        </div>
+      </div>
+      {% if not ai_blocker and not ai_busy %}
+      <div class="scene-actions">
+        <button type="button" class="btn"
+                hx-post="/drafts/{{ draft.id }}/visuals/{{ s.beat_id }}/redo"
+                hx-target="#ai-scenes-job"
+                hx-disabled-elt="this">{{ 'Otra imagen' if s.has_image else 'Crear imagen' }}<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></button>
+        <details class="scene-upload">
+          <summary class="btn">Subir la mía<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></summary>
+          <form class="scene-upload-form stack"
+                hx-post="/drafts/{{ draft.id }}/visuals/{{ s.beat_id }}/upload"
+                hx-encoding="multipart/form-data"
+                hx-target="#ai-scenes-job"
+                hx-disabled-elt="find button[type=submit]">
+            <label class="scene-file-label">Imagen o clip <small>PNG, JPG, WebP, MP4, MOV o WebM (máx. 200 MB)</small>
+              <input type="file" name="file" required accept="{{ ai_upload_accept }}">
+            </label>
+            <button type="submit" class="btn">Usar este archivo<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></button>
+          </form>
+        </details>
+        {% if s.has_image %}
+        <button type="button" class="btn btn-danger"
+                hx-post="/drafts/{{ draft.id }}/visuals/{{ s.beat_id }}/remove"
+                hx-target="#ai-scenes-job"
+                data-confirm="¿Quitar la imagen de esta escena? Volverá a la escena normal."
+                data-confirm-danger>Quitar<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></button>
+        {% endif %}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="hint">Este guion no tiene escenas compatibles con imagen de fondo.</p>
+  {% endif %}
+</section>

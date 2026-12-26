@@ -1,0 +1,20 @@
+<section id="ai-plan" class="group card"{% if announce %} data-announce="{{ announce }}"{% endif %}>
+  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-6.1 1.9L12 19l-1.9-6.4L4 10.7l6.1-1.9L12 3z"/></svg></span><span class="sec-text"><span>Imágenes con IA</span><small class="sec-sub">tu plan de Google para Gemini</small></span></h2>
+  <div class="plan-toggle" role="group" aria-label="Plan de Google">
+    <button type="button" id="plan-pro" class="btn btn-chip"
+            aria-pressed="{{ 'true' if ai_plan == 'pro' else 'false' }}"
+            hx-post="/ai-plan" hx-vals='{"plan": "pro"}'
+            hx-target="#ai-plan" hx-swap="outerHTML">AI Pro</button>
+    <button type="button" id="plan-plus" class="btn btn-chip"
+            aria-pressed="{{ 'true' if ai_plan == 'plus' else 'false' }}"
+            hx-post="/ai-plan" hx-vals='{"plan": "plus"}'
+            hx-target="#ai-plan" hx-swap="outerHTML">AI Plus</button>
+  </div>
+  <p class="hint">
+    {% if ai_gemini_limit == 1 %}
+    Con AI Plus: {{ ai_gemini_limit }} imagen de Gemini por borrador.
+    {% else %}
+    Con AI Pro: hasta {{ ai_gemini_limit }} imágenes de Gemini por borrador.
+    {% endif %}
+  </p>
+</section>

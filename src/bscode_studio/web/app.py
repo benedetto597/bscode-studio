@@ -28,6 +28,7 @@ from bscode_studio.web import pin as pin_mod
 from bscode_studio.web.common import WEB_DIR, flash
 from bscode_studio.web.routes import (
     access,
+    ai_draft,
     auth_meta,
     auth_metrics,
     auth_tiktok,
@@ -199,6 +200,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
         access,
         today,
         create,
+        ai_draft,
         drafts,
         draft_voice,
         draft_texts,

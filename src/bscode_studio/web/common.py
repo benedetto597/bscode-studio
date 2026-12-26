@@ -91,6 +91,8 @@ JOB_LABELS = {
     "regenerate": "Escribiendo un guion nuevo",
     "duplicate": "Creando un borrador nuevo",
     "terminal": "Dibujando la referencia en la terminal",
+    "ai_draft": "Escribiendo el guion y creando las imágenes",
+    "visual": "Cambiando la imagen de la escena",
 }
 _DAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 _MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")

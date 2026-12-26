@@ -19,6 +19,7 @@ from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.tiktok_auth import load_tiktok_token
 from bscode_studio.publish.youtube_auth import TOKEN_FILE as YOUTUBE_TOKEN_FILE
 from bscode_studio.publish.youtube_auth import AuthMissing
+from bscode_studio.web.ai_scenes import ai_plan_ctx
 from bscode_studio.web.common import (
     JOB_LABELS,
     PLATFORM_LABELS,
@@ -89,6 +90,8 @@ def friendly_error(raw: str | None) -> str:
     kind, _, detail = raw.partition(": ")
     if kind == "VoiceInputError":
         return detail or "El audio no sirve."
+    if kind in ("VisualError", "QuotaExhausted"):
+        return detail or "No se pudo cambiar la imagen."
     return _ERRORS.get(kind, "Algo falló en este trabajo.")
 
 
@@ -352,6 +355,7 @@ def status_page(request: Request):
         "status.html",
         nav="status",
         networks=_network_rows(svc, meta, tiktok),
+        **ai_plan_ctx(svc),
         metrics=metrics_rows,
         metrics_flash=metrics_flash,
         meta_connected=meta is not None and meta.revoked_at is None,

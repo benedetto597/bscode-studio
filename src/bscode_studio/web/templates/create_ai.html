@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Borrador con IA · BSCode Studio{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div class="draft-top-row">
+    <a class="back" href="/create">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+      <span>Crear</span>
+    </a>
+  </div>
+  <h1>Borrador con IA</h1>
+  <p class="lede">Una idea guardada, con escenas de Gemini o Hugging Face</p>
+</div>
+
+<section class="card form-card">
+  {% include "partials/ai_form.html" %}
+</section>
+{% endblock %}

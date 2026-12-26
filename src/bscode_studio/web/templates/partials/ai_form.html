@@ -1,0 +1,56 @@
+{% if not ideas %}
+<div class="stack ai-empty">
+  <p>No hay ideas disponibles ahora mismo.</p>
+  <p class="hint">Guarda una idea nueva y vuelve aquí para crear el borrador.</p>
+  <a class="btn btn-primary" href="/create/idea">Escribir una idea</a>
+</div>
+{% else %}
+<form class="stack ai-form" method="post" action="/ai-drafts" hx-post="/ai-drafts" hx-swap="none"
+      hx-disabled-elt="find button[type=submit]">
+  <fieldset class="ai-fieldset">
+    <legend>Idea</legend>
+    <div class="ai-choices">
+      {% for idea in ideas %}
+      <label class="ai-choice">
+        <input class="ai-radio" type="radio" name="idea"
+               value="{{ idea.source }}:{{ idea.id }}"{{ ' checked' if loop.first }}>
+        <span class="ai-choice-body">
+          <span class="ai-choice-title">{{ idea.title_hint or (idea.keywords | join(', ')) or idea.id }}</span>
+          <span class="ai-choice-meta">{{ 'Tuya' if idea.source == 'manual' else 'Del radar' }}</span>
+        </span>
+      </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+
+  <fieldset class="ai-fieldset">
+    <legend>Motores</legend>
+    <div class="ai-choices">
+      <label class="ai-choice">
+        <input type="checkbox" name="engines" value="gemini" checked>
+        <span class="ai-choice-body">
+          <span class="ai-choice-title">Gemini</span>
+          <span class="ai-choice-meta">Imágenes, con tu plan de Google</span>
+        </span>
+      </label>
+      <label class="ai-choice">
+        <input type="checkbox" name="engines" value="huggingface" checked>
+        <span class="ai-choice-body">
+          <span class="ai-choice-title">Hugging Face</span>
+          <span class="ai-choice-meta">Clips cortos, gratis</span>
+        </span>
+      </label>
+      <label class="ai-choice is-disabled">
+        <input type="checkbox" disabled>
+        <span class="ai-choice-body">
+          <span class="ai-choice-title">Higgsfield</span>
+          <span class="ai-choice-meta">Pide un plan de pago</span>
+        </span>
+      </label>
+    </div>
+  </fieldset>
+
+  <button class="btn btn-primary" type="submit">Crear borrador</button>
+  <p class="hint ai-submit-hint">Tarda unos minutos. Después solo falta tu voz.</p>
+</form>
+{% endif %}

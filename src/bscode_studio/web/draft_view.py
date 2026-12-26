@@ -19,6 +19,7 @@ from bscode_studio.pipeline.platforms import active_platforms, paused_platforms
 from bscode_studio.pipeline.services import CAPTIONS, FINAL, PREVIEW, THUMB
 from bscode_studio.storyboard.schema import PlatformTextDraft
 from bscode_studio.web import tiktok_view
+from bscode_studio.web.ai_scenes import ai_scenes_ctx
 from bscode_studio.web.common import (
     DRAFT_STATE_GLYPHS,
     DRAFT_STATE_LABELS,
@@ -395,7 +396,9 @@ def draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict:
             and not video_frozen(pubs),
             "jobs": [j.id for j in jobs],
             "create_jobs": [j.id for j in jobs if j.kind != "publish"],
-            "review_jobs": [j.id for j in jobs if j.kind in ("rerender", "terminal", "lyrics")],
+            "review_jobs": [
+                j.id for j in jobs if j.kind in ("rerender", "terminal", "lyrics", "visual")
+            ],
             "publish_jobs": [j.id for j in jobs if j.kind == "publish"],
             "publishing_active": publishing_active,
             "platforms": platforms,
@@ -417,4 +420,5 @@ def draft_ctx(request: Request, draft_id: str, paso: str | None = None) -> dict:
             "can_reject_draft": discard.discard_blocker(state, pubs) is None,
             "can_delete_draft": discard.delete_blocker(state, pubs, example) is None,
             **beats_ctx(svc, session, draft),
+            **ai_scenes_ctx(svc, draft, sb, poll),
         }
