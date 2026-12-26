@@ -30,6 +30,7 @@ nightly batch, automating Google Flow with his session.
 | `agy` has no documented video tool | Its models page |
 | AI Plus includes the CLI with a weekly quota and the Helium and Hydrogen models only | Its plans page |
 | Hugging Face gives 5 GPU minutes a day with a free account; 2 without one | Its ZeroGPU page |
+| Without an account it stopped after a handful of calls: "ZeroGPU runs limit", not in its page | The first real draft |
 | A Wan 2.2 Space animated a picture into 3.5 s (480x832, 16 fps) in 46 s, with no account | One real run |
 | A FLUX.1-schnell Space made a picture in 8 s, with no account | One real run |
 | Both models are Apache 2.0 | Their model cards |
@@ -73,6 +74,9 @@ note asking for at least two `keyword` or `stat` scenes. The prompt itself does 
 **Describing them.** One extra call to the script author returns, for each chosen scene, a subject
 and a movement in English. If it fails, both come from the scene's own text. The studio adds the
 fixed style: brand colours, subject in the upper half, dark and empty lower half, no text or logos.
+
+Engines drift, so the studio also recolours what comes back to the brand palette and moves the subject
+to the part of the frame above the text (`visuals/compose.py`). Uploads are left as they are.
 
 **Making them.**
 

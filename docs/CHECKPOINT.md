@@ -1,8 +1,19 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-12-24 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-26 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
+
+## Draft with AI scenes (branch `feat/borrador-ia`, 2026-12-26)
+
+Spec `docs/superpowers/specs/2026-12-26-borrador-con-ia-design.md`, plan `docs/superpowers/plans/2026-12-26-borrador-con-ia.md`. Gemini implemented the engines (T-0240) and the panel (T-0244); Claude wrote the acceptance tests, the renderer layer, the draft pipeline and the reviews.
+
+- **What it does**: Crear, "Borrador con IA": a saved idea plus Gemini, Hugging Face or both gives a draft that waits for the voice. Up to three scenes (`title_card`, `keyword`, `stat`) carry a picture or clip behind the text. In the draft: "Otra imagen", "Subir la mía", "Quitar". In Estado: Google AI Pro or AI Plus.
+- **Marks**: the event `ai_visuals` says which engines a draft uses; regenerate and duplicate keep it. Pictures live in `media/<draft>/visuals/` and `visuals.json`. No database migration.
+- **The studio does not trust the engine**: `visuals/compose.py` sets the palette and moves the subject above the text. In the first real draft FLUX drew yellow spheres right under the title.
+- **Quota, seen on 2026-12-26**: Hugging Face without an account stopped after a handful of calls ("ZeroGPU runs limit", which its page does not document), so in practice clips need a free account and its read token in `HF_TOKEN`. Not tried with a token yet. One Gemini picture costs about 3 % of the weekly quota; its picture server answered 503 once, so there is one retry.
+- **Reload and recording**: a finished job reloads the page; now it waits while a take is being recorded or has not been sent.
+- **Higgsfield**: listed but off. Its API and MCP need a paid plan.
 
 ## Audit of 2026-12-24 (merged to `main`, 2026-12-24)
 

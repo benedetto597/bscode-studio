@@ -95,20 +95,20 @@ capture(..., backdrops=None); still(..., backdrops=None)       # stages them und
 build_document(..., backdrops: Mapping[str, Backdrop] | None = None)
 ```
 
-- [ ] Seed the three test files; run them; expected: import errors.
-- [ ] `store.py`: pictures become 1080x1920 JPEG, centre-cropped, EXIF rotation applied; clip frames
+- [x] Seed the three test files; run them; expected: import errors.
+- [x] `store.py`: pictures become 1080x1920 JPEG, centre-cropped, EXIF rotation applied; clip frames
       540x960 JPEG at 16 fps, at most 80. Every pixel is lightened against `bg` (`ImageChops.lighter`),
       so black becomes the brand background. `beat_id` must match `[A-Za-z0-9_-]{1,20}`. `load_visuals`
       ignores entries whose files are missing and a broken `visuals.json`. Writes are atomic.
-- [ ] `render_storyboard` adds `backdrops` to the job from `load_visuals(out.parent)`, only for beats
+- [x] `render_storyboard` adds `backdrops` to the job from `load_visuals(out.parent)`, only for beats
       whose kind is in `BACKDROP_KINDS`; the worker stages the files under `bg/` and passes them on.
-- [ ] Document: the section gets the class `has-backdrop`, a backdrop layer and a scrim under its text.
+- [x] Document: the section gets the class `has-backdrop`, a backdrop layer and a scrim under its text.
       Still pictures get a slow push (`scale` 1.04 to 1.12 over the scene). Clips are a
       `<canvas data-clip>` drawn inside `__seek`, forwards then backwards; `__ready` waits for every
       frame. The first scene shows its backdrop at second 0; later ones fade in during 0.4 s.
       Text sits in the lower part of `.zone`.
-- [ ] A document without backdrops carries no backdrop markup or styles.
-- [ ] `pytest tests/unit/test_visuals_store.py tests/unit/test_backdrop_document.py
+- [x] A document without backdrops carries no backdrop markup or styles.
+- [x] `pytest tests/unit/test_visuals_store.py tests/unit/test_backdrop_document.py
       tests/integration/test_backdrop_render.py`: all pass. Commit.
 
 ### Task 2: Engines, prompts and plan
@@ -158,22 +158,22 @@ Settings: `agy_bin="agy"`, `agy_image_model="gemini-4-hydrogen-low"`, `hf_token:
 `hf_image_space="black-forest-labs/FLUX.1-schnell"`,
 `hf_clip_space="zerogpu-aoti/wan2-2-fp8da-aoti-faster"`.
 
-- [ ] Seed the three test files; run them; expected: import errors.
-- [ ] `limits`: Pro `(3, 3)`; Plus with Gemini only `(1, 1)`; Plus with both `(3, 1)`; Hugging Face
+- [x] Seed the three test files; run them; expected: import errors.
+- [x] `limits`: Pro `(3, 3)`; Plus with Gemini only `(1, 1)`; Plus with both `(3, 1)`; Hugging Face
       only `(3, 0)`. A missing or broken plan file means Pro.
-- [ ] `agy` runs as `-p <prompt> --model <model> --sandbox --mode accept-edits --output-format json
+- [x] `agy` runs as `-p <prompt> --model <model> --sandbox --mode accept-edits --output-format json
       --print-timeout <n>s` in an empty temporary folder, never with
       `--dangerously-skip-permissions`. The picture is the newest PNG/JPG/WebP in
       `<home>/.gemini/antigravity-cli/brain/<conversation_id>/`, waited for up to 20 s; the id must be
       a UUID. "quota", "429" or "RESOURCE_EXHAUSTED" means `QuotaExhausted`.
-- [ ] Spaces: `/infer` (768x1344, 4 steps) and `/generate_video` (4 steps, 3.5 s) by keyword;
+- [x] Spaces: `/infer` (768x1344, 4 steps) and `/generate_video` (4 steps, 3.5 s) by keyword;
       `gradio_client` imported lazily with `token=`; downloads go to a temporary folder that is
       removed; the token is replaced by `***` in every error.
-- [ ] `make`: the table in the spec. A failed clip leaves the picture and a Spanish note; no picture
+- [x] `make`: the table in the spec. A failed clip leaves the picture and a Spanish note; no picture
       from any chosen engine raises `VisualError`.
-- [ ] `ClaudeCodeAuthor.describe_visuals(sb, beats, error=None) -> VisualPlan` and the same in
+- [x] `ClaudeCodeAuthor.describe_visuals(sb, beats, error=None) -> VisualPlan` and the same in
       `ChainAuthor` (skipping authors without it). `briefs_for` never raises.
-- [ ] `doctor` lists `agy` as optional. Tests pass. Commit.
+- [x] `doctor` lists `agy` as optional. Tests pass. Commit.
 
 ### Task 3: The draft
 
@@ -201,16 +201,16 @@ def create_ai_draft(svc, idea_id: str, source: str, engines: frozenset[Engine]) 
 def build_ai_draft(svc: Services, draft_id: str) -> None
 ```
 
-- [ ] Seed the test file; run it; expected: import errors.
-- [ ] For drafts with the event, the author's `note` also asks for at least two `keyword` or `stat`
+- [x] Seed the test file; run it; expected: import errors.
+- [x] For drafts with the event, the author's `note` also asks for at least two `keyword` or `stat`
       scenes (`AI_NOTE`), added to Edgar's own note when there is one.
-- [ ] `_author_draft` calls `add_visuals` after `resolve_scenes` and before the preview. `run_batch`
+- [x] `_author_draft` calls `add_visuals` after `resolve_scenes` and before the preview. `run_batch`
       and `usable_ideas` share one function for the candidate list.
-- [ ] `duplicate_draft` copies the event; `regenerate` keeps it, so both make visuals again.
-- [ ] Redo, replace and remove render the preview while the draft waits for a voice, and the final
+- [x] `duplicate_draft` copies the event; `regenerate` keeps it, so both make visuals again.
+- [x] Redo, replace and remove render the preview while the draft waits for a voice, and the final
       with the saved timings (`rerender_with_timings`) once it has one.
-- [ ] `create_ai_draft` is atomic: a second call for the same idea raises `IdeaTaken`.
-- [ ] Test passes, and `tests/integration/test_batch.py`, `test_batch_ideas.py`, `test_rerender.py`,
+- [x] `create_ai_draft` is atomic: a second call for the same idea raises `IdeaTaken`.
+- [x] Test passes, and `tests/integration/test_batch.py`, `test_batch_ideas.py`, `test_rerender.py`,
       `test_voice_job.py` still do. Commit.
 
 ### Task 4: The panel
@@ -227,14 +227,14 @@ extend the page lists of `test_panel_a11y.py`, `test_panel_mobile_a11y.py`, `tes
 `POST /drafts/{id}/visuals/{beat}/redo|upload|remove`; `GET /drafts/{id}/visuals/{beat}`;
 `POST /ai-plan` (`plan=pro|plus`).
 
-- [ ] Seed the test; run it; expected: 404s.
-- [ ] Crear: first card "Borrador con IA", "Una idea guardada, con escenas de Gemini o Hugging Face".
+- [x] Seed the test; run it; expected: 404s.
+- [x] Crear: first card "Borrador con IA", "Una idea guardada, con escenas de Gemini o Hugging Face".
       Form: saved ideas as radio buttons (first one ticked), engines as checkboxes (both ticked),
       Higgsfield as a disabled checkbox with "Pide un plan de pago".
-- [ ] Draft page, only for AI drafts: card "Escenas con IA" with picture, engine, note and the buttons
+- [x] Draft page, only for AI drafts: card "Escenas con IA" with picture, engine, note and the buttons
       "Otra imagen", "Subir la mía" and "Quitar". Estado: card "Imágenes con IA" with the plan switch.
-- [ ] Upload: PNG, JPG, WebP, MP4, MOV or WebM, up to 200 MB.
-- [ ] Tests pass. Commit.
+- [x] Upload: PNG, JPG, WebP, MP4, MOV or WebM, up to 200 MB.
+- [x] Tests pass. Commit.
 
 ### Task 5: End to end and documents (Claude)
 
