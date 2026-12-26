@@ -13,6 +13,8 @@ Spec `docs/superpowers/specs/2026-12-26-borrador-con-ia-design.md`, plan `docs/s
 - **The studio does not trust the engine**: `visuals/compose.py` sets the palette and moves the subject above the text. In the first real draft FLUX drew yellow spheres right under the title.
 - **Quota, seen on 2026-12-26**: Hugging Face without an account stopped after a handful of calls ("ZeroGPU runs limit", which its page does not document), so in practice clips need a free account and its read token in `HF_TOKEN`. Not tried with a token yet. One Gemini picture costs about 3 % of the weekly quota; its picture server answered 503 once, so there is one retry.
 - **Reload and recording**: a finished job reloads the page; now it waits while a take is being recorded or has not been sent.
+- **A video that is open can be replaced**: Windows refused to rename a new render over a video that a browser was still loading, and the render was lost. `files.put_in_place` writes over it instead.
+- **Tried on a copy of the data** (real engines, panel at phone size): button, script, one FLUX picture, "Otra imagen" with Gemini, an uploaded picture, an uploaded clip, a synthetic voice and the final 1080x1920 video. Not tried: a clip made by Hugging Face inside a draft (no quota left).
 - **Higgsfield**: listed but off. Its API and MCP need a paid plan.
 
 ## Audit of 2026-12-24 (merged to `main`, 2026-12-24)
