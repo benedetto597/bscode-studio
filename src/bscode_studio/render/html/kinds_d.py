@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from markupsafe import Markup
@@ -82,6 +82,20 @@ def _arcs(params: SceneParams) -> frozenset[int]:
     return frozenset(a[0] for a, b in pairs if a[0] == b[0] and abs(a[1] - b[1]) > 1)
 
 
+def _opening_schedule(
+    specs: list[StepSpec],
+    start: float,
+    duration: float,
+    fps: int,
+    words: Sequence[Word] | None,
+) -> list[Timed]:
+    """The usual schedule, but the first step opens the scene instead of waiting for its word.
+
+    Waiting left the screen empty for as long as the sentence took to reach that word.
+    """
+    return schedule([replace(specs[0], anchor=None), *specs[1:]], start, duration, fps, words)
+
+
 def plan_scene(
     beat: Beat,
     start: float,
@@ -111,7 +125,7 @@ def plan_scene(
     specs += [
         StepSpec(weight=_STEP[s.do][0], max_anim=_STEP[s.do][1], anchor=s.on) for s in params.steps
     ]
-    timed = schedule(specs, start, duration, fps, words)
+    timed = _opening_schedule(specs, start, duration, fps, words)
     clock = _Clock(timed[1:] if opening else timed, start + duration, fps)
 
     appears: dict[str, tuple[float, float]] = {}
@@ -466,7 +480,7 @@ def plan_timeline(
     params = beat.typed_params
     assert isinstance(params, TimelineParams)
     specs = [StepSpec(weight=1.0, max_anim=0.5, anchor=e.when) for e in params.events]
-    timed = schedule(specs, start, duration, fps, words)
+    timed = _opening_schedule(specs, start, duration, fps, words)
     n = len(params.events)
     row_h = min(116, (528 - (62 if params.title else 0)) // n)
     size = min(64, row_h - 34)
@@ -541,7 +555,7 @@ def plan_versus(
     specs += [StepSpec(weight=1.1, max_anim=0.7) for has in detailed if has]
     if any(s.mark for s in sides):
         specs.append(StepSpec(weight=0.8, max_anim=0.5))
-    timed = schedule(specs, start, duration, fps, words)
+    timed = _opening_schedule(specs, start, duration, fps, words)
     rest = iter(timed[2:])
     details = [next(rest) if has else None for has in detailed]
     verdict = next(rest, None)

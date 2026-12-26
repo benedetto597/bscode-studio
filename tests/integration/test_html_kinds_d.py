@@ -219,3 +219,33 @@ def test_the_same_second_is_always_the_same_picture(tmp_path):
     for shot in shots:
         render_last_frame(beat, at=2.3, shot=shot)
     assert shots[0].read_bytes() == shots[1].read_bytes()
+
+
+SIDES = {"left": {"title": "RAM", "art": "ram"}, "right": {"title": "Disco", "art": "disk"}}
+MOMENTS = [{"when": "RAM", "label": "Primero"}, {"when": "Disco", "label": "Después"}]
+LATE = [
+    ("versus", SIDES, "RAM"),
+    ("versus", SIDES | {"title": "Velocidad"}, "RAM"),
+    ("timeline", {"events": MOMENTS}, "Primero"),
+    ("timeline", {"title": "Orden", "events": MOMENTS}, "Primero"),
+    (
+        "scene",
+        {
+            "rows": rows(2),
+            "steps": [
+                {"do": "show", "who": "a", "on": "RAM"},
+                {"do": "show", "who": "b", "on": "disco"},
+                {"do": "tag", "text": "Fin"},
+            ],
+        },
+        "Etiqueta a",
+    ),
+]
+
+
+@pytest.mark.parametrize(("kind", "params", "first"), LATE)
+def test_a_scene_never_opens_empty_while_its_first_word_is_awaited(kind, params, first):
+    """Seen in a real script: two seconds of bare background before the first side."""
+    words = [Word("El", 0.1, 0.4, 1), Word("RAM", 2.2, 2.6, 1), Word("disco", 3.0, 3.4, 1)]
+    beat = one_beat(kind, params)
+    assert first in " ".join(texts(render_last_frame(beat, words=words, at=0.9)))
