@@ -199,6 +199,8 @@ def build_ai_draft(svc: Services, draft_id: str) -> None
 ```
 
 - [ ] Seed the test file; run it; expected: import errors.
+- [ ] For drafts with the event, the author's `note` also asks for at least two `keyword` or `stat`
+      scenes (`AI_NOTE`), added to Edgar's own note when there is one.
 - [ ] `_author_draft` calls `add_visuals` after `resolve_scenes` and before the preview. `run_batch`
       and `usable_ideas` share one function for the candidate list.
 - [ ] `duplicate_draft` copies the event; `regenerate` keeps it, so both make visuals again.

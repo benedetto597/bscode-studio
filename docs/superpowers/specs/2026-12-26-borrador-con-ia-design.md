@@ -66,7 +66,9 @@ there on it follows the batch's own path (`_author_draft`). Regenerating or dupl
 makes its visuals again. If the idea was taken meanwhile, the panel says so.
 
 **Choosing the scenes.** Only kinds with little text can carry a backdrop: `title_card`, `keyword`
-and `stat`. The opening card goes first, then the rest in order, up to the plan's maximum.
+and `stat`. The opening card goes first, then the rest in order, up to the plan's maximum. Of the 38
+educational drafts written so far, 25 have only one such scene, so for these drafts the author gets a
+note asking for at least two `keyword` or `stat` scenes. The prompt itself does not change.
 
 **Describing them.** One extra call to the script author returns, for each chosen scene, a subject
 and a movement in English. If it fails, both come from the scene's own text. The studio adds the
