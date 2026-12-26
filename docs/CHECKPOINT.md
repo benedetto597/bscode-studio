@@ -4,7 +4,7 @@ Updated: 2026-12-26 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Drawn scenes (branch `feat/escenas-dibujadas`, 2026-12-26, not merged)
+## Drawn scenes (merged to `main`, 2026-12-26)
 
 Spec `docs/superpowers/specs/2026-12-26-escenas-dibujadas-design.md`, plan `docs/superpowers/plans/2026-12-26-escenas-dibujadas.md`. Gemini had no quota until 19:02, so Claude wrote it.
 
@@ -18,7 +18,7 @@ Spec `docs/superpowers/specs/2026-12-26-escenas-dibujadas-design.md`, plan `docs
 - **Not checked**: new AI pictures inside these scenes. Hugging Face and Gemini were both out of quota that afternoon; an AI script was rendered with a picture made earlier the same day.
 - **To add a piece**: one file in `templates/art/`, its name in `PIECES` and in the prompt; the tests compare the three.
 
-Next step: ask Edgar for the merge to `main`, the push and the update of `bscode-studio-estable`. No database migration.
+Next step: one real draft with new AI pictures when there is quota. The drafts saved before were not regenerated. No database migration.
 
 ## Draft with AI scenes (merged to `main`, 2026-12-26)
 
