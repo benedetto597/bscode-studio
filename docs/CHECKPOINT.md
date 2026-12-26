@@ -8,7 +8,7 @@ Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sd
 
 Everything the audit found in this repo, on top of `cd64fcc`. Gemini implemented T-0191, T-0192, T-0193, T-0194 and T-0198; Claude wrote the rest, the acceptance tests and the reviews.
 
-- **Backup** (`backup/`, task «BSCode Studio Backup», 03:30): databases through SQLite's backup API, hard links for what did not change, 7 days / 4 weeks / 6 months, `doctor` warns after 3 days. First real copy restored in full and compared with the live data: 8166 files, both databases with the same rows. Second copy, started by the task: 1.7 MB new in 4 minutes. **The secrets and `.env` stay out until there is a phrase** (`python -m bscode_studio.backup key`).
+- **Backup** (`backup/`, task «BSCode Studio Backup», 03:30): databases through SQLite's backup API, hard links for what did not change, 7 days / 4 weeks / 6 months, `doctor` warns after 3 days. First real copy restored in full and compared with the live data: 8166 files, both databases with the same rows. Second copy, started by the task: 1.7 MB new in 4 minutes. Since 2026-12-25 there is a phrase, so the secrets and `.env` travel encrypted in every copy.
 - **Stable copy** (`scripts/update-stable.ps1`): `bscode-studio-estable`, a detached worktree with its own venv. The three scheduled tasks run it, with the development folder as working directory because the `.env` is there. **A merge to `main` changes nothing in the running studio until `scripts\update-stable.ps1 -Ref main -Restart`.**
 - **Panel PIN and CSP** (T-0191): optional, `bscode-studio pin set`. Without one nothing changes, except a notice in Estado. The policy allows no inline scripts and no `eval`; `test_panel_csp_browser.py` opens every page and expects no violation.
 - **Metrics** (T-0192): YouTube has its row, a failed or partial reading stays visible until the next good one, and Hoy and Estado warn 14 days before the 90 days of Meta run out. Before this there was no warning at all, because page tokens carry no expiry date.
@@ -17,7 +17,10 @@ Everything the audit found in this repo, on top of `cd64fcc`. Gemini implemented
 - **Log**: a browser that closes the connection (`ConnectionResetError 10054`) no longer writes a traceback.
 - **Large files**: `drafts.py` 1104 to 285 lines, `approval.py` 896 to 365, `collect.py` 884 to 76. Move only: a script compared every definition with the old file.
 
-Next step: Edgar types the backup phrase and the panel PIN. No database migration.
+- **Panel priority** (2026-12-25): the panel task runs at normal priority; it took 7 minutes to start on a busy PC, 48 seconds after the change.
+- **Storyboard retry** (T-0221, 2026-12-25): an author whose storyboard breaks a rule gets its own answer back to correct, with a third attempt only in that case. Before, it only saw the error and wrote a new one from scratch, so it could break another limit. Every failed attempt is logged.
+
+Next step: nothing pending here. The phrase and the PIN are set. No database migration.
 
 ## Better ideas for the nightly batch (merged to `main`, 2026-12-24)
 
