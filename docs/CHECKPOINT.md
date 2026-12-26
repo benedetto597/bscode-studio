@@ -4,7 +4,7 @@ Updated: 2026-12-26 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Draft with AI scenes (branch `feat/borrador-ia`, 2026-12-26)
+## Draft with AI scenes (merged to `main`, 2026-12-26)
 
 Spec `docs/superpowers/specs/2026-12-26-borrador-con-ia-design.md`, plan `docs/superpowers/plans/2026-12-26-borrador-con-ia.md`. Gemini implemented the engines (T-0240) and the panel (T-0244); Claude wrote the acceptance tests, the renderer layer, the draft pipeline and the reviews.
 

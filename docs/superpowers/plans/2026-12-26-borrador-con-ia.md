@@ -240,5 +240,5 @@ extend the page lists of `test_panel_a11y.py`, `test_panel_mobile_a11y.py`, `tes
 
 - [x] Panel on a copy of the data folder: one real draft with both engines, one redo, one upload,
       seen at phone size; look at the frames of the final video.
-- [ ] README, `docs/CHECKPOINT.md`, full suite and ruff. Ask Edgar before merging, pushing and
+- [x] README, `docs/CHECKPOINT.md`, full suite and ruff. Ask Edgar before merging, pushing and
       updating the stable copy.
