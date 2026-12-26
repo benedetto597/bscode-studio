@@ -28,7 +28,15 @@ def _watched(browser):  # noqa: F811
 def test_no_page_breaks_the_policy(panel, browser):  # noqa: F811
     base, _, drafts = panel
     page, errors = _watched(browser)
-    paths = ["/", "/create", "/create/idea", "/create/lyrics", "/create/art", "/publications"]
+    paths = [
+        "/",
+        "/create",
+        "/create/ai",
+        "/create/idea",
+        "/create/lyrics",
+        "/create/art",
+        "/publications",
+    ]
     paths += ["/status", "/aprendizaje", "/unlock"]
     paths += [f"/drafts/{d}?paso={s}" for d in drafts for s in ("grabar", "revisar", "publicar")]
     for path in paths:

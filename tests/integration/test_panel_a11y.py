@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 import uvicorn
+from ai_support import add_picture, mark_ai
 from conftest import NOW
 from learning_support import publish_history
 
@@ -63,6 +64,8 @@ def panel(make_svc, monkeypatch):
     drafts = run_batch(svc, NOW)
     assert len(drafts) == 2
     _make_ready(svc, drafts[1])
+    mark_ai(svc, drafts[1], "gemini", "huggingface")  # its card "Escenas con IA"
+    add_picture(svc, drafts[1])
     with svc.session_factory() as s:  # results to fill /aprendizaje, the hints and the tips
         publish_history(s)
         s.commit()
@@ -94,7 +97,7 @@ def browser():
 def _pages(base: str, drafts: list[str]) -> list[str]:
     return [
         f"{base}/",
-        *(f"{base}/create{path}" for path in ("", "/art", "/lyrics", "/idea")),
+        *(f"{base}/create{path}" for path in ("", "/ai", "/art", "/lyrics", "/idea")),
         f"{base}/drafts/{drafts[0]}",  # awaiting voice
         *(f"{base}/drafts/{drafts[1]}?paso={s}" for s in ("grabar", "revisar", "publicar")),
         f"{base}/publications",

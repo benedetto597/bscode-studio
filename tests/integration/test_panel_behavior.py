@@ -9,6 +9,7 @@ import time
 
 import pytest
 import uvicorn
+from ai_support import add_picture, mark_ai
 from conftest import NOW
 from sqlalchemy import select
 
@@ -56,6 +57,8 @@ def panel(make_svc, monkeypatch):
     drafts = run_batch(svc, NOW)
     assert len(drafts) == 2
     _make_ready(svc, drafts[1])
+    mark_ai(svc, drafts[1], "gemini", "huggingface")  # its card "Escenas con IA"
+    add_picture(svc, drafts[1])
     queue = JobQueue(svc.session_factory, media_dir=svc.settings.media_dir)
     app = web_app.create_app(svc, queue)
     port = _free_port()
