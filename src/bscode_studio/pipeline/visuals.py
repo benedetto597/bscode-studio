@@ -27,8 +27,10 @@ CHANGED_EVENT = "visual_changed"
 MAX_FAILURES = 2  # an engine that is down must not hold the queue for every scene
 UNEXPECTED = "No se pudo crear la imagen."
 AI_NOTE = (
-    "This video shows full-screen illustrations behind its simplest scenes: besides the opening "
-    "`title_card`, include at least two scenes of kind `keyword` or `stat`, with few words."
+    "This video also shows AI illustrations. One fills the opening `title_card`; the others are "
+    "one more piece of a later beat: framed in `keyword` or `stat`, or in place of the drawing "
+    "of the `hero` in a `scene`. Include at least two of those later beats, and name as `hero` "
+    "a concrete object that is worth a picture."
 )
 
 

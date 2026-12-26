@@ -11,8 +11,10 @@ Spec `docs/superpowers/specs/2026-12-26-escenas-dibujadas-design.md`, plan `docs
 - **What it does**: 54 drawn pieces (`templates/art/`, names in `storyboard/art.py`) and four kinds: `scene`, `chart`, `timeline`, `versus` (`storyboard/drawn.py`, `render/html/kinds_d.py`, geometry in `stage.py`). `title_card`, `keyword` and `stat` accept an optional `art`.
 - **The author**: new rules in `prompts/storyboard.md`; `authoring/rhythm.py` sends a dull storyboard back once and uses it anyway if the retry fails. The longest retry takes 25,752 of the 29,000 characters allowed in the command line.
 - **Captions**: up to five words or 22 characters, the current word in the accent.
-- **AI pictures**: full frame only on `title_card`; framed in `keyword` and `stat`; in `scene` they replace the drawing of the `hero`.
+- **AI pictures**: full frame only on `title_card`; framed in `keyword` and `stat`; in `scene` they replace the drawing of the `hero`. `AI_NOTE` in `pipeline/visuals.py` tells the author so.
 - **Checked**: the 46 saved drafts with a storyboard build the same page as before (styles aside). Three real scripts from Claude used the new kinds without being asked twice for taste; final render time per second of video did not change.
+- **A scene never opens empty**: its first step does not wait for its word (two seconds of bare background in a real script before this).
+- **Not checked**: new AI pictures inside these scenes. Hugging Face and Gemini were both out of quota that afternoon; an AI script was rendered with a picture made earlier the same day.
 - **To add a piece**: one file in `templates/art/`, its name in `PIECES` and in the prompt; the tests compare the three.
 
 Next step: ask Edgar for the merge to `main`, the push and the update of `bscode-studio-estable`. No database migration.

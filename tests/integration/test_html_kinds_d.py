@@ -249,3 +249,13 @@ def test_a_scene_never_opens_empty_while_its_first_word_is_awaited(kind, params,
     words = [Word("El", 0.1, 0.4, 1), Word("RAM", 2.2, 2.6, 1), Word("disco", 3.0, 3.4, 1)]
     beat = one_beat(kind, params)
     assert first in " ".join(texts(render_last_frame(beat, words=words, at=0.9)))
+
+
+def test_the_points_of_both_sides_share_one_size():
+    sides = {
+        "left": {"title": "Antes", "art": "disk", "points": ["Corto", "Menos carga en la base"]},
+        "right": {"title": "Ahora", "art": "ram", "points": ["Rápido"]},
+    }
+    boxes = render_last_frame(one_beat("versus", sides), duration=5)
+    sizes = {b.fs for b in boxes if b.text in ("Corto", "Menos carga en la base", "Rápido")}
+    assert len(sizes) == 1

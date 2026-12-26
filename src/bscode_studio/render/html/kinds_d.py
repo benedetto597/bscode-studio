@@ -515,7 +515,14 @@ def plan_timeline(
 # --- versus ------------------------------------------------------------------
 
 
-def _side(side: Side, uid: str, enter: Timed, detail: Timed | None, verdict: Timed | None) -> dict:
+def _side(
+    side: Side,
+    uid: str,
+    point_size: int,
+    enter: Timed,
+    detail: Timed | None,
+    verdict: Timed | None,
+) -> dict[str, Any]:
     tone = _MARK_TONE.get(side.mark or "", "blue")
     fillable = side.art in FILLABLE
     fill = Fill(uid, 0.0 if side.level is not None and fillable else RESTING_LEVEL)
@@ -529,7 +536,7 @@ def _side(side: Side, uid: str, enter: Timed, detail: Timed | None, verdict: Tim
         "tone": tone,
         "value": side.value,
         "value_size": fit_px(side.value, 196, 44, 24) if side.value else 0,
-        "points": [{"text": p, "size": fit_px(p, 196, 21, 15)} for p in side.points],
+        "points": [{"text": p, "size": point_size} for p in side.points],
         "meter": round(side.level * 100, 1) if side.level is not None and not fillable else None,
         "mark": side.mark,
         "enter": enter,
@@ -559,8 +566,10 @@ def plan_versus(
     rest = iter(timed[2:])
     details = [next(rest) if has else None for has in detailed]
     verdict = next(rest, None)
+    # One size for both sides: the eye compares them line by line.
+    point_size = min((fit_px(p, 196, 21, 15) for s in sides for p in s.points), default=0)
     views = [
-        _side(s, f"{uid}-{k}", timed[k], details[k], verdict if s.mark else None)
+        _side(s, f"{uid}-{k}", point_size, timed[k], details[k], verdict if s.mark else None)
         for k, s in enumerate(sides)
     ]
     return {
