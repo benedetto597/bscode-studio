@@ -182,7 +182,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\register-tasks.ps1
 bscode-studio doctor
 ```
 
-The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit. To load new code, run `scripts\restart-panel.ps1`: `schtasks /End` only stops the hidden PowerShell host, so the script stops the whole process tree, waits until the port is free, runs the task again and waits for the panel to answer. Task Scheduler runs the panel below normal priority, so on a busy machine this can take a few minutes; the script waits up to 5 and says whether the panel is still starting or has failed.
+The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit. To load new code, run `scripts\restart-panel.ps1`: `schtasks /End` only stops the hidden PowerShell host, so the script stops the whole process tree, waits until the port is free, runs the task again and waits for the panel to answer. On a busy machine this can take a few minutes; the script waits up to 5 and says whether the panel is still starting or has failed.
 
 ### Code the scheduled tasks run
 

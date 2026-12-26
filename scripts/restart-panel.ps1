@@ -3,7 +3,7 @@
 # child keep serving the old code. This stops the whole tree, waits until the port is free, runs
 # the task again and waits until http://127.0.0.1:<Port>/ answers.
 #
-# Task Scheduler runs the panel below normal priority, so on a busy machine it can take minutes
+# On a busy machine the panel can take minutes
 # to stop and start: both waits are long, and a panel that dies while starting ends them early.
 [CmdletBinding()]
 param(

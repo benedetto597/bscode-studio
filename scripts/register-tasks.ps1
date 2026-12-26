@@ -26,7 +26,9 @@ Register-ScheduledTask -TaskName 'BSCode Studio Batch' `
 
 # Panel at logon: no execution time limit, restarted up to 3 times (1 min apart) if it dies,
 # launched through a hidden PowerShell so no console window stays on the desktop.
-$panelSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+# Priority 5 is normal: the default (7) also means low disk priority, and on a busy PC the
+# panel took 7 minutes to start.
+$panelSettings = New-ScheduledTaskSettingsSet -Priority 5 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 $panelCommand = "& '$exe' serve"
 $panelArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command `"$panelCommand`""
 Register-ScheduledTask -TaskName 'BSCode Studio Panel' `
