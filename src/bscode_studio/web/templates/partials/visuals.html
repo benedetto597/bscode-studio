@@ -44,6 +44,7 @@
             <label class="scene-file-label">Imagen o clip <small>PNG, JPG, WebP, MP4, MOV o WebM (máx. 200 MB)</small>
               <input type="file" name="file" required accept="{{ ai_upload_accept }}">
             </label>
+            <p class="hint">Se usa tal cual, vertical. Lo importante, en el tercio de arriba: el texto tapa el resto.</p>
             <button type="submit" class="btn">Usar este archivo<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></button>
           </form>
         </details>
