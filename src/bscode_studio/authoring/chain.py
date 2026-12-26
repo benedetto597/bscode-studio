@@ -20,6 +20,7 @@ from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
+from bscode_studio.visuals.brief import VisualPlan
 
 log = logging.getLogger(__name__)
 REPAIR_EXTRA_ATTEMPTS = 1  # beat limits hide the storyboard-wide rules until beats are valid
@@ -107,3 +108,11 @@ class ChainAuthor:
             return author.describe_reference(image, hint, error=err or error)
 
         return self._run(call, need="describe_reference")
+
+    def describe_visuals(
+        self, sb: Storyboard, beats: list[Beat], error: str | None = None
+    ) -> VisualPlan:
+        def call(author: Any, err: str | None) -> VisualPlan:
+            return author.describe_visuals(sb, beats, error=err or error)
+
+        return self._run(call, need="describe_visuals")

@@ -16,11 +16,13 @@ from bscode_studio.authoring.base import (
     storyboard_prompt,
     strip_code_fences,
     terminal_art_prompt,
+    visuals_prompt,
 )
 from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode, lyrics_code_schema
 from bscode_studio.storyboard.schema import Beat, Storyboard, storyboard_json_schema
 from bscode_studio.terminal_art.brief import ArtBrief, brief_schema
+from bscode_studio.visuals.brief import VisualPlan, visual_plan_schema
 
 SCENE_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -146,3 +148,9 @@ class ClaudeCodeAuthor:
     ) -> ArtBrief:
         payload = self._call(terminal_art_prompt(hint, error), brief_schema(), image=image)
         return ArtBrief.model_validate(payload)
+
+    def describe_visuals(
+        self, sb: Storyboard, beats: list[Beat], error: str | None = None
+    ) -> VisualPlan:
+        payload = self._call(visuals_prompt(sb, beats, error), visual_plan_schema())
+        return VisualPlan.model_validate(payload)

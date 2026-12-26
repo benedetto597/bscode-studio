@@ -67,6 +67,12 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr | None = None
     gemini_model: str | None = None
 
+    agy_bin: str = "agy"
+    agy_image_model: str = "gemini-4-hydrogen-low"
+    hf_token: SecretStr | None = None
+    hf_image_space: str = "black-forest-labs/FLUX.1-schnell"
+    hf_clip_space: str = "zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+
     default_repo_url: str = "https://github.com/benedetto597"
     examples_repo: str = "benedetto597/bscode-examples"
     handle: str = "@bscodedev"
@@ -140,6 +146,7 @@ class Settings(BaseSettings):
         "tiktok_client_key",
         "tiktok_client_secret",
         "tiktok_redirect_uri",
+        "hf_token",
         mode="before",
     )
     @classmethod

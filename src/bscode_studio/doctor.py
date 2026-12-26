@@ -15,6 +15,7 @@ from bscode_studio.config import Settings
 from bscode_studio.publish.meta_auth import load_meta_token
 from bscode_studio.publish.tiktok_auth import load_tiktok_token
 from bscode_studio.publish.youtube_auth import TOKEN_FILE, AuthMissing
+from bscode_studio.visuals.gemini_cli import resolve_binary
 from bscode_studio.voice.clean import FFmpegError, _resolve
 
 GB = 1024**3
@@ -188,6 +189,13 @@ def run_checks(settings: Settings) -> list[Check]:
     checks.append(_binary("gh auth", ["gh", "auth", "status"]))
     if "claude" in settings.author_order:
         checks.append(_binary("claude binary", [settings.claude_bin, "--version"]))
+    checks.append(
+        _binary(
+            "Gemini (imágenes)",
+            [resolve_binary(settings.agy_bin), "--version"],
+            required=False,
+        )
+    )
     checks.append(_binary("tailscale", ["tailscale", "ip", "-4"], required=False))
 
     try:

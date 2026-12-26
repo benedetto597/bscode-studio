@@ -104,6 +104,24 @@ def terminal_art_prompt(hint: str, error: str | None) -> str:
     )
 
 
+def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
+    del sb  # only the chosen scenes go into the prompt
+    scenes = [
+        {
+            "id": beat.id,
+            "kind": beat.kind,
+            "on_screen_text": beat.on_screen_text,
+            "narration_es": beat.narration_es,
+        }
+        for beat in beats
+    ]
+    return render_prompt(
+        load_template("visuals.md"),
+        scenes_json=json.dumps(scenes, ensure_ascii=False, indent=2),
+        error=f"Your previous answer was rejected: {error}" if error else "",
+    )
+
+
 def lyrics_prompt(
     artist: str, title: str, lines: list[str], languages: tuple[str, ...], error: str | None
 ) -> str:

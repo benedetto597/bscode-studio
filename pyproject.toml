@@ -30,6 +30,7 @@ dependencies = [
     "tzdata",
     "numpy",
     "pillow",
+    "gradio_client",
     "yt-dlp[default,curl-cffi]",
 ]
 
