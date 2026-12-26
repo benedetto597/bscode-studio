@@ -10,12 +10,12 @@ from __future__ import annotations
 
 import shutil
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 from bscode_studio.brand import load_brand
-from bscode_studio.render.html.capture import stage_logo, staged_url
+from bscode_studio.render.html.capture import Backdrop, stage_backdrops, stage_logo, staged_url
 from bscode_studio.render.html.document import build_document
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -81,6 +81,7 @@ def measure_beat(
     words: Sequence[Word] | None = None,
     accent: str = "blue",
     custom_html: dict[str, str] | None = None,
+    backdrops: Mapping[str, Backdrop] | None = None,
     at: float | None = None,
     shot: Path | None = None,
 ) -> list[dict[str, Any]]:
@@ -93,13 +94,22 @@ def measure_beat(
     # One beat breaks the whole-video rules (title first, cta last, word count): skip
     # Storyboard validation; the beat itself is already validated.
     sb = Storyboard.model_construct(beats=[beat], accent=accent)
-    html = build_document(sb, [duration], brand, fps=fps, words=words, custom_html=custom_html)
+    html = build_document(
+        sb,
+        [duration],
+        brand,
+        fps=fps,
+        words=words,
+        custom_html=custom_html,
+        backdrops=backdrops,
+    )
     t = (round(duration * fps) - 1) / fps if at is None else at
     with tempfile.TemporaryDirectory(prefix="beat-probe-") as tmp:
         root = Path(tmp)
         (root / "index.html").write_text(html, encoding="utf-8")
         shutil.copytree(brand_dir / "fonts", root / "fonts")
         stage_logo(brand_dir, brand.logo, root)
+        stage_backdrops(backdrops or {}, root)
         with sync_playwright() as pw:
             browser = pw.chromium.launch()
             try:

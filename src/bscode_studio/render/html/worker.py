@@ -22,7 +22,7 @@ def run(job_path: Path) -> Path:
         os.environ["PLAYWRIGHT_BROWSERS_PATH"] = str(browsers_path)
 
     # Import after PLAYWRIGHT_BROWSERS_PATH is configured.
-    from bscode_studio.render.html.capture import capture, print_progress
+    from bscode_studio.render.html.capture import Backdrop, capture, print_progress
 
     brand_dir = Path(job["brand_dir"])
     brand = load_brand(brand_dir / "brand.toml")
@@ -39,7 +39,19 @@ def run(job_path: Path) -> Path:
     custom_code = job.get("custom_code") or None
 
     frames = sum(round(d * fps) for d in durations)
-    html = build_document(sb, durations, brand, fps=fps, words=words, custom_html=custom_code)
+    backdrops = {
+        beat_id: Backdrop(Path(b["source"]), int(b["frames"]), int(b["fps"]))
+        for beat_id, b in (job.get("backdrops") or {}).items()
+    }
+    html = build_document(
+        sb,
+        durations,
+        brand,
+        fps=fps,
+        words=words,
+        custom_html=custom_code,
+        backdrops=backdrops,
+    )
 
     return capture(
         html,
@@ -52,6 +64,7 @@ def run(job_path: Path) -> Path:
         timeout=timeout,
         on_frame=print_progress,
         logo=brand.logo,
+        backdrops=backdrops,
     )
 
 

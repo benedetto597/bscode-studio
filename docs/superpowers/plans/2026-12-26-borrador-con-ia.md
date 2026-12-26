@@ -54,7 +54,8 @@ preview, final and re-render pick the backdrops up without new arguments.
 ### Task 1: Backdrops in the renderer
 
 **Files:** create `visuals/__init__.py`, `visuals/spec.py`, `visuals/store.py`,
-`render/html/static/kinds/backdrop.css`; modify `render/engine.py`, `render/html/worker.py`,
+`render/html/static/backdrop.css`,
+`render/html/templates/partials/backdrop.html.j2`; modify `render/engine.py`, `render/html/worker.py`,
 `render/html/document.py`, `render/html/capture.py`, `render/html/templates/document.html.j2`,
 `render/html/static/runtime.js`. Tests: `tests/unit/test_visuals_store.py`,
 `tests/unit/test_backdrop_document.py`, `tests/integration/test_backdrop_render.py`.
@@ -86,9 +87,11 @@ def ingest_image(src: Path, mdir: Path, beat_id: str, bg: str) -> None
 def ingest_clip(src: Path, mdir: Path, beat_id: str, bg: str) -> int   # frames written
 def drop_files(mdir: Path, beat_id: str) -> None
 
-# render/html/document.py
+# render/html/capture.py
 @dataclass(frozen=True)
-class Backdrop: image: str; frames: int = 0; fps: int = 16     # image: path inside the staged folder
+class Backdrop: source: Path; frames: int = 0; fps: int = 16   # a picture, or a folder of frames
+capture(..., backdrops=None); still(..., backdrops=None)       # stages them under bg/
+# render/html/document.py
 build_document(..., backdrops: Mapping[str, Backdrop] | None = None)
 ```
 
@@ -104,7 +107,7 @@ build_document(..., backdrops: Mapping[str, Backdrop] | None = None)
       `<canvas data-clip>` drawn inside `__seek`, forwards then backwards; `__ready` waits for every
       frame. The first scene shows its backdrop at second 0; later ones fade in during 0.4 s.
       Text sits in the lower part of `.zone`.
-- [ ] A document without backdrops is byte for byte the one produced today.
+- [ ] A document without backdrops carries no backdrop markup or styles.
 - [ ] `pytest tests/unit/test_visuals_store.py tests/unit/test_backdrop_document.py
       tests/integration/test_backdrop_render.py`: all pass. Commit.
 

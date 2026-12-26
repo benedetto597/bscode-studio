@@ -1,0 +1,72 @@
+/* AI backdrops: a picture or clip behind a scene with little text. Only in documents that use
+ * one. The scene's text moves to the bottom of its zone. */
+
+.bd-layer {
+  position: absolute;
+  inset: -40px; /* the exit moves and shrinks the scene: its edges must stay out of sight */
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.bd-pic {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 25%; /* the subject is in the upper half: never push it out */
+}
+
+.bd-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(rgba(var(--deep-rgb), 0.72), transparent 20%);
+}
+
+/* As tall as its text and sitting at the bottom, so the picture gets the rest of the frame. */
+.has-backdrop .zone {
+  top: auto;
+  bottom: 296px;
+  height: auto;
+  max-height: 528px;
+  padding-bottom: 12px;
+  z-index: 1;
+}
+
+/* Darkens the picture from just above the text down, however long the text is. */
+.has-backdrop .zone::before {
+  content: "";
+  position: absolute;
+  inset: -120px -90px -400px;
+  background: linear-gradient(transparent, rgba(var(--deep-rgb), 0.84) 112px, var(--deep) 100%);
+  z-index: -1;
+}
+
+/* Section pills float over the picture. */
+.pill > span {
+  background: rgba(var(--deep-rgb), 0.78);
+}
+
+.has-backdrop .tc-glow,
+.has-backdrop .kw-glow,
+.has-backdrop .c-stat-glow {
+  display: none;
+}
+
+@keyframes bdIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bdPush {
+  from {
+    transform: scale(1.04);
+  }
+  to {
+    transform: scale(1.12);
+  }
+}

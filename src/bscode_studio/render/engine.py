@@ -23,6 +23,8 @@ from typing import Any, ClassVar
 
 from bscode_studio.render.footage import resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
+from bscode_studio.visuals.spec import BACKDROP_KINDS
+from bscode_studio.visuals.store import CLIP_FPS, frames_dir, image_path, load_visuals
 from bscode_studio.voice.transcribe import Word
 
 log = logging.getLogger(__name__)
@@ -196,6 +198,20 @@ def run_worker(
     return out
 
 
+def _backdrops(sb: Storyboard, mdir: Path) -> dict[str, dict[str, Any]]:
+    """AI backdrops saved next to the video, for the scenes that can carry one."""
+    kinds = {b.id: b.kind for b in sb.beats}
+    return {
+        beat_id: {
+            "source": str(frames_dir(mdir, beat_id) if v.frames else image_path(mdir, beat_id)),
+            "frames": v.frames,
+            "fps": CLIP_FPS,
+        }
+        for beat_id, v in load_visuals(mdir).items()
+        if kinds.get(beat_id) in BACKDROP_KINDS
+    }
+
+
 def render_storyboard(
     sb: Storyboard,
     durations: list[float],
@@ -227,5 +243,6 @@ def render_storyboard(
         "brand_dir": str(Path(brand_dir).resolve()),
         "words": [asdict(w) for w in words] if words is not None else None,
         "browsers_path": effective_browsers_path(browsers_path),
+        "backdrops": _backdrops(sb, out.parent),
     }
     return run_worker("bscode_studio.render.html.worker", job, out, timeout=preset.timeout)

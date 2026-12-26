@@ -9,7 +9,8 @@ import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
@@ -72,7 +73,37 @@ def stage_logo(assets: Path, logo: str, root: Path) -> None:
         shutil.copy2(src, root / staged_logo(logo))
 
 
-def _stage_document(tmp_path: Path, html: str, assets: Path, logo: str | None = None) -> Path:
+@dataclass(frozen=True)
+class Backdrop:
+    """A picture behind one scene, or a clip as a folder of frames (0001.jpg, 0002.jpg...)."""
+
+    source: Path
+    frames: int = 0  # 0 = still picture
+    fps: int = 16
+
+
+def staged_backdrop(beat_id: str, backdrop: Backdrop) -> str:
+    """URL of a backdrop inside the staged folder; a clip ends in ``/``."""
+    return f"bg/{beat_id}/" if backdrop.frames else f"bg/{beat_id}.jpg"
+
+
+def stage_backdrops(backdrops: Mapping[str, Backdrop], root: Path) -> None:
+    for beat_id, backdrop in backdrops.items():
+        target = root / staged_backdrop(beat_id, backdrop)
+        target.parent.mkdir(exist_ok=True)
+        if backdrop.frames and backdrop.source.is_dir():
+            shutil.copytree(backdrop.source, target)
+        elif not backdrop.frames and backdrop.source.is_file():
+            shutil.copy2(backdrop.source, target)
+
+
+def _stage_document(
+    tmp_path: Path,
+    html: str,
+    assets: Path,
+    logo: str | None = None,
+    backdrops: Mapping[str, Backdrop] | None = None,
+) -> Path:
     index_file = tmp_path / "index.html"
     index_file.write_text(html, encoding="utf-8")
     fonts_src = assets / "fonts"
@@ -80,6 +111,7 @@ def _stage_document(tmp_path: Path, html: str, assets: Path, logo: str | None = 
         shutil.copytree(fonts_src, tmp_path / "fonts")
     if logo:
         stage_logo(assets, logo, tmp_path)
+    stage_backdrops(backdrops or {}, tmp_path)
     return index_file
 
 
@@ -156,6 +188,7 @@ def still(
     height: int,
     t: float,
     timeout: float = 60.0,
+    backdrops: Mapping[str, Backdrop] | None = None,
 ) -> Path:
     """Render one frame of ``html`` at ``t`` seconds to a ``width x height`` PNG."""
     scale = _validate_dimensions(width, height)
@@ -170,7 +203,7 @@ def still(
 
     try:
         with tempfile.TemporaryDirectory(prefix="html-still-") as tmp:
-            index_file = _stage_document(Path(tmp), html, assets)
+            index_file = _stage_document(Path(tmp), html, assets, backdrops=backdrops)
             _check_deadline(deadline, timeout)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)
@@ -204,10 +237,12 @@ def capture(
     on_frame: Callable[[int, int], None] | None = None,
     poster: Path | None = None,
     logo: str | None = None,
+    backdrops: Mapping[str, Backdrop] | None = None,
 ) -> Path:
     """Render ``html`` to ``out`` at ``width x height @ fps`` for exactly ``frames`` frames.
 
-    ``logo`` is the brand's logo file, relative to ``assets``, for documents that show it.
+    ``logo`` is the brand's logo file, relative to ``assets``, for documents that show it;
+    ``backdrops`` are the pictures and clips behind its scenes, by beat id.
     If ``poster`` is given, also writes a PNG of the final frame from the same Chromium session."""
     scale = _validate_dimensions(width, height)
     if fps <= 0:
@@ -265,7 +300,7 @@ def capture(
     ff: subprocess.Popen[bytes] | None = None
     try:
         with tempfile.TemporaryDirectory(prefix="html-scene-") as tmp:
-            index_file = _stage_document(Path(tmp), html, assets, logo)
+            index_file = _stage_document(Path(tmp), html, assets, logo, backdrops)
             _check_deadline(deadline, timeout)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)

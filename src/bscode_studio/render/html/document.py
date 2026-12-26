@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from importlib import resources
 from typing import Any
@@ -13,13 +13,15 @@ from markupsafe import Markup
 from bscode_studio.brand import Brand
 from bscode_studio.brand_tokens import DEEP, accent_hex, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
-from bscode_studio.render.html.capture import staged_logo
+from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_logo
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.spec import BACKDROP_KINDS
 from bscode_studio.voice.transcribe import Word
 
 EXIT_SECONDS = 0.30
+BACKDROP_FADE = 0.40
 CUSTOM_TEMPLATE = "kinds/custom.html.j2"
 
 
@@ -107,6 +109,22 @@ def _beat_animation(index: int, total: int, start: float, end: float) -> str:
     return ", ".join(parts)
 
 
+def _backdrop_view(
+    beat: Beat, backdrop: Backdrop | None, index: int, start: float, duration: float
+) -> dict[str, Any] | None:
+    """What the template needs to draw ``backdrop`` behind ``beat``, or None. The opening
+    scene shows it from the first frame; the others fade it in."""
+    if backdrop is None or beat.kind not in BACKDROP_KINDS:
+        return None
+    return {
+        "url": staged_backdrop(beat.id, backdrop),
+        "frames": backdrop.frames,
+        "fps": backdrop.fps,
+        "enter": f"bdIn {BACKDROP_FADE:.2f}s ease-out {start:.4f}s both" if index else "",
+        "push": f"bdPush {duration:.4f}s linear {start:.4f}s both",
+    }
+
+
 def custom_fragment(code: str | None, start: float) -> Markup | None:
     """The sanitized fragment on the video clock, or None (unsafe, missing, or old Python
     code left in a draft's cache): the beat then renders as its keyword fallback."""
@@ -127,9 +145,12 @@ def build_document(
     fps: int,
     words: Sequence[Word] | None = None,
     custom_html: dict[str, str] | None = None,
+    backdrops: Mapping[str, Backdrop] | None = None,
 ) -> str:
-    """Render a full self-contained HTML document for ``sb``."""
+    """Render a full self-contained HTML document for ``sb``. ``backdrops`` go by beat id; the
+    caller stages their files (see ``capture``)."""
     custom_html = custom_html or {}
+    backdrops = backdrops or {}
     if len(durations) != len(sb.beats):
         raise ValueError(f"{len(durations)} durations for {len(sb.beats)} beats")
 
@@ -185,16 +206,20 @@ def build_document(
                 "animation": _beat_animation(i, n_beats, start, end),
                 "template": template,
                 "ctx": ctx,
+                "backdrop": _backdrop_view(beat, backdrops.get(beat.id), i, start, float(dur)),
             }
         )
 
     pills = _build_pills(sb.beats, starts)
+    css = _static_text("base.css") + "\n" + _kind_css()
+    if any(view["backdrop"] for view in beat_views):
+        css += "\n" + _static_text("backdrop.css")
     template = _jinja_env().get_template("document.html.j2")
     return template.render(
         font_faces_css=Markup(font_faces(brand, "fonts")),
         tokens_css=Markup(css_tokens(brand)),
         accent_override_css=Markup(accent_override),
-        base_css=Markup(_static_text("base.css") + "\n" + _kind_css()),
+        base_css=Markup(css),
         runtime_js=Markup(_static_text("runtime.js")),
         handle=brand.handle,
         logo=staged_logo(brand.logo),

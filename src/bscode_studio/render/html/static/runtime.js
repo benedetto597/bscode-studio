@@ -44,6 +44,7 @@
   let beats = [];
   let dots = [];
   let counters = [];
+  let clips = [];
 
   function ensureInit() {
     if (initialized) return;
@@ -76,6 +77,18 @@
         decimals,
       };
     });
+    clips = Array.from(document.querySelectorAll("canvas[data-clip]")).map((el) => ({
+      el,
+      ctx: el.getContext("2d"),
+      beat: el.closest("section.beat"),
+      fps: Number(el.dataset.fps || 16),
+      start: Number(el.dataset.start || 0),
+      frames: Array.from({ length: Number(el.dataset.frames || 0) }, (_, i) => {
+        const img = new Image();
+        img.src = `${el.dataset.clip}${String(i + 1).padStart(4, "0")}.jpg`;
+        return img;
+      }),
+    }));
     initialized = true;
   }
 
@@ -143,6 +156,18 @@
       const val = c.decimals > 0 ? Number(raw.toFixed(c.decimals)) : Math.round(raw);
       c.el.textContent = getFormatter(c.decimals).format(val);
     }
+
+    // 5. Paint the clip frame for this moment: forwards, then backwards, so it never jumps.
+    for (const c of clips) {
+      if (c.beat && c.beat.hidden) continue;
+      const last = c.frames.length - 1;
+      const step = Math.max(0, Math.floor((time - c.start) * c.fps + 1e-6));
+      const turn = last > 0 ? step % (2 * last) : 0;
+      const frame = c.frames[turn > last ? 2 * last - turn : turn];
+      if (frame && frame.naturalWidth > 0) {
+        c.ctx.drawImage(frame, 0, 0, c.el.width, c.el.height);
+      }
+    }
   };
 
   window.__ready = (async () => {
@@ -151,7 +176,7 @@
     if (document.fonts && document.fonts.ready) {
       await document.fonts.ready;
     }
-    const imgs = Array.from(document.images);
+    const imgs = [...document.images, ...clips.flatMap((c) => c.frames)];
     await Promise.all(
       imgs.map((img) => {
         if (img.complete) {
