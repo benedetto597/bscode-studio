@@ -35,7 +35,7 @@ _BEAT_ID = re.compile(r"[A-Za-z0-9_-]{1,20}")
 @dataclass(frozen=True)
 class Visual:
     beat_id: str
-    engine: str  # "gemini", "huggingface" or "upload"
+    engine: str  # "gemini", "huggingface", "gemini+huggingface" or "upload"
     subject: str = ""
     motion: str = ""
     note: str = ""  # Spanish, shown in the panel: why something was left out
