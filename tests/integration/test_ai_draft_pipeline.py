@@ -289,6 +289,16 @@ def test_another_picture_is_a_different_idea_and_updates_the_preview(ready):
     assert render.calls == [(PREVIEW, ["b1", "b2", "b4"])]
 
 
+def test_a_scene_left_without_a_picture_can_get_one(ready):
+    svc, draft_id, maker, render = ready
+    remove_visual(svc, draft_id, "b2")
+    render.calls.clear()
+    redo_visual(svc, draft_id, "b2")
+    assert maker.calls == [("b2", BOTH, True)]
+    assert svc.author.errors[-1] is None  # nothing was rejected
+    assert render.calls == [(PREVIEW, ["b1", "b2", "b4"])]
+
+
 def test_a_failed_retry_keeps_the_picture_and_the_video(ready):
     svc, draft_id, maker, render = ready
     before = image_path(svc.media_dir(draft_id), "b2").read_bytes()

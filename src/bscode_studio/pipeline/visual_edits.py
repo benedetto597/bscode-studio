@@ -84,8 +84,9 @@ def redo_visual(svc: Services, draft_id: str, beat_id: str) -> None:
     if len(made) >= pieces:
         raise VisualError(f"Tu plan permite {pieces} por borrador: quita una o sube la tuya.")
     drawn = sum(v.engine.startswith(Engine.gemini) for v in made)
-    rejected = f"Edgar rejected this picture: '{old.subject}'. Propose a different metaphor."
-    error = rejected if old is not None and old.subject else None
+    error = None
+    if old is not None and old.subject:
+        error = f"Edgar rejected this picture: '{old.subject}'. Propose a different metaphor."
     (brief,) = briefs_for(svc.author, sb, [beat], error)
     visual = svc.visual_maker.make(brief, engines, mdir, allow_gemini=drawn < from_gemini)
     _save(svc, draft_id, beat_id, visual)
