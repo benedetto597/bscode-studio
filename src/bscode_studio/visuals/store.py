@@ -17,6 +17,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageOps
 
+from bscode_studio.files import put_in_place
 from bscode_studio.visuals.spec import VisualError
 from bscode_studio.voice.clean import FFmpegError, run_ffmpeg
 
@@ -133,7 +134,7 @@ def ingest_image(
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_suffix(".part")
     fitted.save(part, format="JPEG", quality=92)
-    os.replace(part, out)
+    put_in_place(part, out)
 
 
 def ingest_clip(src: Path, mdir: Path, beat_id: str, bg: str) -> int:

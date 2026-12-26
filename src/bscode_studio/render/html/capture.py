@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import base64
 import logging
-import os
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +14,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
+from bscode_studio.files import put_in_place
 from bscode_studio.voice.clean import _resolve as resolve_binary
 
 log = logging.getLogger(__name__)
@@ -214,7 +214,7 @@ def still(
                     page.screenshot(path=str(part), type="png", scale="device")
                 finally:
                     browser.close()
-        os.replace(part, out_png)
+        put_in_place(part, out_png)
         return out_png
     except BaseException:
         try:
@@ -343,9 +343,9 @@ def capture(
 
         if not part.is_file():
             raise RuntimeError("ffmpeg produced no output file")
-        os.replace(part, out)
+        put_in_place(part, out)
         if poster_path is not None and poster_part is not None:
-            os.replace(poster_part, poster_path)
+            put_in_place(poster_part, poster_path)
         return out
     except BaseException:
         _stop_ffmpeg(ff)

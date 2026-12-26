@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from bscode_studio.files import put_in_place
 from bscode_studio.terminal_art.spec import TerminalArtError
 from bscode_studio.voice.clean import FFmpegError, VoiceInputError, probe, run_ffmpeg
 from bscode_studio.voice.clean import _resolve as resolve_binary
@@ -87,7 +87,7 @@ def mux(video: Path, out: Path, seconds: float, audio: AudioCut | None) -> Path:
             + ["-c:v", "copy", "-c:a", "aac", "-b:a", "64k" if audio is None else "192k"]
             + ["-t", f"{seconds:.3f}", "-movflags", "+faststart", str(part)]
         )
-        os.replace(part, out)
+        put_in_place(part, out)
     except FFmpegError:
         part.unlink(missing_ok=True)
         raise

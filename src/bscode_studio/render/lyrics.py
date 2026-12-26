@@ -6,13 +6,13 @@ engine's subprocess worker (``render.html.lyrics_worker``), so a hung Chromium c
 
 from __future__ import annotations
 
-import os
 import subprocess
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
 
 from bscode_studio.brand import load_brand
+from bscode_studio.files import put_in_place
 from bscode_studio.lyrics.code import LyricsCode, Style
 from bscode_studio.lyrics.fragment import TAIL_SECONDS, Fragment
 from bscode_studio.render.engine import effective_browsers_path, run_worker
@@ -123,7 +123,7 @@ def _mux_silent_audio(video_in: Path, out: Path) -> Path:
         res = subprocess.run(cmd, capture_output=True, text=True, check=False)
         if res.returncode != 0:
             raise RuntimeError(f"ffmpeg failed: {res.stderr.strip()[-400:]}")
-        os.replace(part, out)
+        put_in_place(part, out)
         return out
     except BaseException:
         try:
