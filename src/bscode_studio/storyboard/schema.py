@@ -416,7 +416,7 @@ class Storyboard(BaseModel):
     hook_es: str
     summary_en: str
     keywords: list[str]
-    accent: Accent = "blue"
+    accent: Accent = "blue"  # kept for saved drafts; every video is drawn in the brand blue
     audio_rights: Literal["original", "library_only", "none"] = "none"
     repo_url: str | None = None
     footage_path: str | None = None

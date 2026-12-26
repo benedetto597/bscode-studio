@@ -42,7 +42,7 @@ Return ONE JSON object that matches the provided JSON schema. No prose, no markd
    - `chart`: {title: <= 26, x: <= 18, y: <= 18, series: [1-3 {label: <= 14, tone, shape or points}] or bars: [2-5 {label: <= 20, value, unit: <= 8, tone}], note: <= 30}. `shape` draws a concept without figures: flat, log, linear, nlogn, quadratic, exponential, drop, spike. `points` (3-12 numbers) and `bars` only with real, checkable figures.
    - `timeline`: {title: <= 24, events: [2-5 {when: <= 10, label: <= 24, art, tone}]}. The order of a process, or dates.
    - `versus`: {title: <= 24, left, right}; each side is {title: <= 14, art, value: <= 10 or null, points: [0-2 texts <= 24], level: 0..1 or null, mark or null}. Before and after, or the bad way and the good way.
-   - `title_card`: {text, emphasis: [str], kicker: short line above or null (<= 40), ribbon: tilted tag of <= 3 words or null, art}. The first `emphasis` term is drawn as a giant glowing keyword; the text after it is a short closing phrase (<= 26) in orange serif, and `on_screen_text` must not just repeat the question.
+   - `title_card`: {text, emphasis: [str], kicker: short line above or null (<= 40), ribbon: tilted tag of <= 3 words or null, art}. The first `emphasis` term is drawn as a giant glowing keyword; the text after it is a short closing phrase (<= 26) in light blue serif, and `on_screen_text` must not just repeat the question.
    - `keyword`: {word: one giant word (<= 14), chips: [0-3 short explanations <= 24], art}. Opens an idea, like a chapter title.
    - `stat`: {items: [1-3 {value: number, unit: <= 8, label: <= 28, bar: 0..1 or null, art}]}. Numbers count up; real, checkable figures only.
    - `code_reveal`: {language: python|sql|javascript|java|bash, code, highlight_lines: [1-based line numbers], filename: <= 28 or null, note: <= 32 or null}. At most 18 lines of at most 40 characters.
@@ -55,7 +55,7 @@ Return ONE JSON object that matches the provided JSON schema. No prose, no markd
    - `custom`: {description: str, code: null}. Only when nothing else can show the idea; describe the animation precisely.
 9. The video must feel alive: draw what is being said, when it is said, with 3 to 6 changes per beat. Use at least 2 beats among `scene`, `chart`, `timeline` and `versus` (`scene` is the main tool), at most one `concept_flow`, and never the same kind twice in a row except `scene`. Prefer 6 or 7 beats of 3 to 7 seconds. Set `art` on the `title_card`. Never invent figures, quotes, news or people.
 10. Sections: 2-4 sections per video are required. A beat sets `section` (<= 18 characters) to open a new numbered chapter (shown as "02 · <section>"), usually on the `title_card`, on a `keyword` beat and on the main idea; leave `section` null on the other beats.
-11. `accent` picks the video's dominant glow: "blue" (default, general topics), "green" (results, data, success) or "orange" (warnings, mistakes, performance).
+11. Every video is blue, the brand color. `tone` blue is the default, also in videos about mistakes; orange is only for the one or two things that go wrong or are slow, green only for what works, gray for the background actors.
 
 ## Example block
 
@@ -76,6 +76,6 @@ Return ONE JSON object that matches the provided JSON schema. No prose, no markd
 
 ## Other top-level fields
 
-`title_es`, `title_en`, `hook_es`, `summary_en`, `keywords` (3-8 lowercase terms), `accent`, `audio_rights` ("none"), `repo_url`.
+`title_es`, `title_en`, `hook_es`, `summary_en`, `keywords` (3-8 lowercase terms), `audio_rights` ("none"), `repo_url`.
 
 Work silently, then output only the JSON object.

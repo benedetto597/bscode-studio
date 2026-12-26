@@ -332,7 +332,7 @@ def test_prompt_requires_sub_icon_and_sections():
     lower = prompt.lower()
     # title_card closing phrase
     assert "26" in prompt
-    assert "orange serif" in lower
+    assert "light blue serif" in lower
     assert "repeat" in lower
     # concept_flow objects, sub, icon, new icons, highlight bounds
     assert "`sub`" in prompt and "`icon`" in prompt

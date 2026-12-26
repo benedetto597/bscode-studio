@@ -12,8 +12,6 @@ DEEP = "#05070a"
 MUTED = "#8b949e"
 LINE = "#30363d"
 
-_ACCENTS = {"blue": "accent", "green": "accent2", "orange": "warn"}
-
 # (family attribute, relative file, weight, style)
 _FACES = (
     ("font_sans", "Inter/Inter-Regular.ttf", 400, "normal"),
@@ -29,11 +27,6 @@ def tint(hex_a: str, hex_b: str, t: float) -> str:
     a = [int(hex_a[i : i + 2], 16) for i in (1, 3, 5)]
     b = [int(hex_b[i : i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b, strict=True))
-
-
-def accent_hex(brand: Brand, accent: str) -> str:
-    """Storyboard accent name (blue|green|orange) to a brand color; unknown -> accent."""
-    return getattr(brand, _ACCENTS.get(accent, "accent"))
 
 
 def css_tokens(brand: Brand) -> str:

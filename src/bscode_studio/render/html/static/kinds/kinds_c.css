@@ -144,8 +144,8 @@
   font-weight: 400;
   font-size: 28px;
   line-height: 1.1;
-  color: var(--warn);
-  text-shadow: 0 0 16px rgba(var(--warn-rgb), 0.4);
+  color: var(--accent-tint);
+  text-shadow: 0 0 16px rgba(var(--accent-rgb), 0.4);
 }
 
 .kind-stat .c-stat-n1 .c-stat-unit {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from html.parser import HTMLParser
 from importlib import resources
 
@@ -105,3 +106,13 @@ def test_document_uses_brand_tokens_and_bundled_fonts():
 def test_beat_count_mismatch_raises():
     with pytest.raises(ValueError):
         build_document(_fake(), [1.0, 2.0], Brand(), fps=30)
+
+
+@pytest.mark.parametrize("asked", ["blue", "green", "orange"])
+def test_every_video_is_drawn_in_the_brand_blue(asked):
+    """Four scripts in a row asked for orange and the brand color was gone."""
+    from bscode_studio.authoring.fake import FakeAuthor
+
+    sb = FakeAuthor().write_storyboard(None).model_copy(update={"accent": asked})
+    html = build_document(sb, [3.0] * len(sb.beats), Brand(), fps=30)
+    assert re.findall(r"--accent: (#\w+)", html)[-1] == Brand().accent

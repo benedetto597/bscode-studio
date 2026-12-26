@@ -10,7 +10,6 @@ from pathlib import Path
 
 from sqlalchemy import select
 
-from bscode_studio.brand_tokens import accent_hex
 from bscode_studio.captions.ass import build_ass, emphasis_terms
 from bscode_studio.captions.srt import beats_to_srt, srt_to_vtt, words_to_srt
 from bscode_studio.db.models import Draft, Publication
@@ -220,7 +219,7 @@ def _finalize(
             words,
             svc.brand,
             emphasis=emphasis_terms(sb),
-            accent=accent_hex(svc.brand, sb.accent),
+            accent=svc.brand.accent,
         ),
         encoding="utf-8",
     )

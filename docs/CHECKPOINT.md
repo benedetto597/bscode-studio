@@ -13,6 +13,7 @@ Spec `docs/superpowers/specs/2026-12-26-escenas-dibujadas-design.md`, plan `docs
 - **Captions**: up to five words or 22 characters, the current word in the accent.
 - **AI pictures**: full frame only on `title_card`; framed in `keyword` and `stat`; in `scene` they replace the drawing of the `hero`. `AI_NOTE` in `pipeline/visuals.py` tells the author so.
 - **Checked**: the 46 saved drafts with a storyboard build the same page as before (styles aside). Three real scripts from Claude used the new kinds without being asked twice for taste; final render time per second of video did not change.
+- **Always the brand blue**: `sb.accent` no longer colors a video (four scripts in a row asked for orange). Orange is only for what goes wrong or is slow, green for what works. The field stays so that saved drafts load.
 - **A scene never opens empty**: its first step does not wait for its word (two seconds of bare background in a real script before this).
 - **Not checked**: new AI pictures inside these scenes. Hugging Face and Gemini were both out of quota that afternoon; an AI script was rendered with a picture made earlier the same day.
 - **To add a piece**: one file in `templates/art/`, its name in `PIECES` and in the prompt; the tests compare the three.

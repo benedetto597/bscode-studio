@@ -535,8 +535,8 @@
   font-weight: 400;
   font-size: 28px;
   line-height: 1.15;
-  color: var(--warn);
-  text-shadow: 0 0 20px rgba(var(--warn-rgb), 0.45);
+  color: var(--accent-tint);
+  text-shadow: 0 0 20px rgba(var(--accent-rgb), 0.45);
 }
 
 .b-arr-board {

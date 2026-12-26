@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from bscode_studio.brand import DEFAULT_BRAND_DIR, Brand, load_brand
-from bscode_studio.brand_tokens import accent_hex, css_tokens, font_faces, tint
+from bscode_studio.brand_tokens import css_tokens, font_faces, tint
 
 
 def test_repo_brand_toml_has_the_defaults_and_handle():
@@ -95,14 +95,6 @@ def test_tint_midpoint_and_ends():
     assert tint("#000000", "#ffffff", 0.5) == "#808080"
     assert tint("#2f81f7", "#e6edf3", 0.0) == "#2f81f7"
     assert tint("#2f81f7", "#e6edf3", 1.0) == "#e6edf3"
-
-
-def test_accent_hex_maps_names_to_brand_colors():
-    b = Brand()
-    assert accent_hex(b, "blue") == b.accent
-    assert accent_hex(b, "green") == b.accent2
-    assert accent_hex(b, "orange") == b.warn
-    assert accent_hex(b, "purple") == b.accent
 
 
 def test_css_tokens_has_every_variable():

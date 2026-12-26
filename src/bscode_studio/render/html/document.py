@@ -11,7 +11,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup
 
 from bscode_studio.brand import Brand
-from bscode_studio.brand_tokens import DEEP, accent_hex, css_tokens, font_faces, tint
+from bscode_studio.brand_tokens import DEEP, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
 from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_logo
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
@@ -164,7 +164,8 @@ def build_document(
         ends.append(cursor)
 
     total_duration = max(cursor, 0.1)
-    accent = accent_hex(brand, getattr(sb, "accent", "blue"))
+    # Always the brand blue, whatever `sb.accent` says: orange and green carry a meaning.
+    accent = brand.accent
     accent_tint = tint(accent, brand.fg, 0.5)
     surface = tint(brand.bg, brand.fg, 0.06)
     accent_override = (
