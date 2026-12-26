@@ -1,0 +1,590 @@
+/* Drawn scenes: scene, chart, timeline and versus. The plans in ``kinds_d.py`` give the
+ * positions; here only the look. Tones come from art.css. */
+
+.d-zone {
+  display: block;
+}
+
+.d-column {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.d-top,
+.d-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 3;
+}
+
+.d-title {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.d-foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.d-foot--one {
+  display: grid;
+  justify-items: center;
+}
+
+.d-foot--one .d-pill {
+  grid-area: 1 / 1;
+}
+
+.d-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  border: 1.5px solid rgba(var(--t-rgb), 0.7);
+  background: color-mix(in srgb, var(--t) 18%, var(--deep));
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--fg);
+  box-shadow: 0 0 24px rgba(var(--t-rgb), 0.3);
+}
+
+.d-pill-sign {
+  width: 24px;
+  height: 24px;
+}
+
+.d-pill-sign svg {
+  stroke: var(--t);
+}
+
+.d-mark svg,
+.d-pill-sign svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 3.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- scene -------------------------------------------------------------- */
+
+.d-stage {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+}
+
+.d-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+
+.d-line {
+  fill: none;
+  stroke: var(--t);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  filter: drop-shadow(0 0 6px rgba(var(--t-rgb), 0.6));
+}
+
+.d-head {
+  fill: var(--t);
+}
+
+.d-guide {
+  fill: none;
+  stroke: rgba(var(--fg-rgb), 0.3);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 2 9;
+}
+
+.d-hidden {
+  fill: none;
+  stroke: none;
+}
+
+.d-dot {
+  background: var(--fg);
+  box-shadow: 0 0 10px 3px rgba(var(--t-rgb), 0.9);
+}
+
+.d-packet {
+  width: var(--p);
+  height: var(--p);
+  margin: calc(var(--p) / -2) 0 0 calc(var(--p) / -2);
+  padding: 7px;
+  border-radius: 14px;
+  border: 2px solid var(--t);
+  background: var(--deep);
+  box-shadow: 0 0 20px rgba(var(--t-rgb), 0.7);
+}
+
+.d-packet .art :is(.l, .f, .k, .w, .g) {
+  stroke-width: 7;
+}
+
+.d-actor {
+  position: absolute;
+  display: flex;
+  justify-content: center;
+}
+
+.d-dimmer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.d-body {
+  position: relative;
+}
+
+.d-label {
+  margin-top: 8px;
+  height: 30px;
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 30px;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.d-note {
+  height: 23px;
+  font-family: var(--mono);
+  font-weight: 700;
+  line-height: 23px;
+  white-space: nowrap;
+  color: var(--t-hi);
+}
+
+.d-mark {
+  position: absolute;
+  top: -3px;
+  right: -10px;
+  width: 44px;
+  height: 44px;
+  padding: 8px;
+  border-radius: 50%;
+  border: 3px solid var(--bg);
+  background: var(--warn);
+  z-index: 2;
+}
+
+.d-mark.d-ok {
+  background: var(--accent-2);
+}
+
+.d-mark svg {
+  stroke: var(--deep);
+}
+
+.d-bubble {
+  position: absolute;
+  height: 40px;
+  border-radius: 14px;
+  background: var(--fg);
+  color: var(--deep);
+  font-family: var(--sans);
+  font-weight: 700;
+  font-size: 21px;
+  line-height: 40px;
+  text-align: center;
+  white-space: nowrap;
+  transform-origin: var(--tail) 100%;
+  z-index: 3;
+}
+
+.d-bubble::after {
+  content: '';
+  position: absolute;
+  left: calc(var(--tail) - 8px);
+  top: 100%;
+  margin-top: -1px;
+  border: 8px solid transparent;
+  border-bottom: 0;
+  border-top: 9px solid var(--fg);
+}
+
+/* ---- chart -------------------------------------------------------------- */
+
+.d-chart {
+  position: relative;
+  width: 468px;
+}
+
+.d-gridline {
+  stroke: rgba(var(--fg-rgb), 0.08);
+  stroke-width: 1.5;
+}
+
+.d-axis {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+}
+
+.d-curve {
+  fill: none;
+  stroke: var(--t);
+  stroke-width: 6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 100;
+  filter: drop-shadow(0 0 8px rgba(var(--t-rgb), 0.7));
+}
+
+.d-area {
+  fill: rgba(var(--t-rgb), 0.12);
+}
+
+.d-point {
+  fill: var(--bg);
+  stroke: var(--t);
+  stroke-width: 3;
+}
+
+.d-end {
+  fill: var(--fg);
+  stroke: var(--t);
+  stroke-width: 4;
+}
+
+.d-series {
+  position: absolute;
+  left: 322px;
+  height: 30px;
+  margin-top: -15px;
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 30px;
+  white-space: nowrap;
+  color: var(--t-hi);
+}
+
+.d-axis-x,
+.d-axis-y,
+.d-bars-x {
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 17px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.d-axis-x {
+  position: absolute;
+  right: 152px;
+  bottom: 12px;
+}
+
+.d-axis-y {
+  position: absolute;
+  left: 44px;
+  top: 14px;
+}
+
+.d-bars {
+  width: 468px;
+  padding: 28px 26px;
+  display: flex;
+  flex-direction: column;
+}
+
+.d-bar-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  white-space: nowrap;
+}
+
+.d-bar-label {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--fg);
+}
+
+.d-bar-num {
+  font-family: var(--mono);
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--t-hi);
+}
+
+.d-bar-unit {
+  margin-left: 6px;
+  font-size: max(15px, 0.72em);
+  color: var(--muted);
+}
+
+.d-bar-track {
+  border-radius: 9px;
+  background: rgba(var(--fg-rgb), 0.07);
+}
+
+.d-bar-fill {
+  height: 100%;
+  border-radius: 9px;
+  background: var(--t);
+  box-shadow: 0 0 18px rgba(var(--t-rgb), 0.5);
+  transform-origin: 0 50%;
+}
+
+.d-bars-x {
+  text-align: center;
+}
+
+/* ---- timeline ----------------------------------------------------------- */
+
+.d-timeline {
+  width: 468px;
+}
+
+.d-event {
+  display: flex;
+  align-items: center;
+}
+
+.d-when {
+  width: 106px;
+  font-family: var(--mono);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--t-hi);
+}
+
+.d-node {
+  position: relative;
+  width: 46px;
+  height: 100%;
+}
+
+.d-node b {
+  position: absolute;
+  left: 12px;
+  top: calc(50% - 11px);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 5px solid var(--t);
+  background: var(--fg);
+  box-shadow: 0 0 16px rgba(var(--t-rgb), 0.8);
+}
+
+.d-node i {
+  position: absolute;
+  left: 21px;
+  top: 50%;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--t);
+  transform-origin: 50% 0;
+}
+
+.d-moment {
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-color: rgba(var(--t-rgb), 0.45);
+}
+
+.d-moment-art {
+  flex: none;
+}
+
+.d-moment-label {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--fg);
+}
+
+/* ---- versus ------------------------------------------------------------- */
+
+.d-versus {
+  position: relative;
+  display: flex;
+  gap: 20px;
+  width: 468px;
+}
+
+.d-side-in {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.d-side {
+  height: 100%;
+  min-height: 300px;
+  padding: 26px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  border-color: rgba(var(--t-rgb), 0.55);
+  box-shadow:
+    0 0 26px rgba(var(--t-rgb), 0.2),
+    inset 0 0 26px rgba(var(--t-rgb), 0.07);
+}
+
+.d-side-in .d-mark {
+  top: -14px;
+  right: 10px;
+}
+
+.d-side-art {
+  width: 128px;
+  height: 128px;
+}
+
+.d-side-title {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.d-side-value {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--t-hi);
+}
+
+.d-side-point {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  color: color-mix(in srgb, var(--fg) 82%, var(--bg));
+}
+
+.d-meter {
+  width: 160px;
+  height: 14px;
+  border-radius: 7px;
+  background: rgba(var(--fg-rgb), 0.1);
+}
+
+.d-meter div {
+  height: 100%;
+  border-radius: 7px;
+  background: var(--t);
+  transform-origin: 0 50%;
+}
+
+.d-vs {
+  position: absolute;
+  left: 50%;
+  top: 90px;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  border-radius: 50%;
+  border: 3px solid var(--line);
+  background: var(--deep);
+  font-family: var(--mono);
+  font-weight: 700;
+  font-size: 19px;
+  line-height: 46px;
+  text-align: center;
+  color: var(--fg);
+}
+
+/* ---- motion ------------------------------------------------------------- */
+
+@keyframes d-hit {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.13);
+  }
+}
+
+@keyframes d-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-9px);
+  }
+  40%,
+  80% {
+    transform: translateX(9px);
+  }
+}
+
+@keyframes d-dim {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  20%,
+  80% {
+    opacity: 0.3;
+  }
+}
+
+@keyframes d-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes d-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes d-lose {
+  to {
+    opacity: 0.8;
+  }
+}

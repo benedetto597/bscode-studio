@@ -16,6 +16,13 @@ from pydantic import (
 )
 
 from bscode_studio.domain.enums import Platform
+from bscode_studio.storyboard.drawn import (
+    ChartParams,
+    SceneParams,
+    TimelineParams,
+    VersusParams,
+    optional_piece,
+)
 
 Kind = Literal[
     "title_card",
@@ -30,6 +37,10 @@ Kind = Literal[
     "compare",
     "list",
     "terminal",
+    "scene",
+    "chart",
+    "timeline",
+    "versus",
 ]
 Accent = Literal["blue", "green", "orange"]
 
@@ -88,6 +99,9 @@ class TitleCardParams(BaseModel):
     emphasis: list[str] = Field(default_factory=list)
     kicker: str | None = Field(default=None, max_length=40)
     ribbon: str | None = None
+    art: str | None = None  # drawn piece above the hook
+
+    _piece = field_validator("art", mode="before")(optional_piece)
 
     @field_validator("ribbon")
     @classmethod
@@ -198,6 +212,9 @@ class CtaParams(BaseModel):
 class KeywordParams(BaseModel):
     word: str = Field(min_length=1, max_length=14)
     chips: list[Annotated[str, Field(max_length=24)]] = Field(default_factory=list, max_length=3)
+    art: str | None = None  # drawn piece above the word
+
+    _piece = field_validator("art", mode="before")(optional_piece)
 
 
 class StatItem(BaseModel):
@@ -206,6 +223,9 @@ class StatItem(BaseModel):
     unit: str = Field(default="", max_length=8)
     label: str = Field(max_length=28)
     bar: float | None = Field(default=None, ge=0, le=1)
+    art: str | None = None  # drawn piece beside the number
+
+    _piece = field_validator("art", mode="before")(optional_piece)
 
 
 class StatParams(BaseModel):
@@ -286,6 +306,10 @@ PARAM_MODELS: dict[str, type[BaseModel]] = {
     "compare": CompareParams,
     "list": ListParams,
     "terminal": TerminalParams,
+    "scene": SceneParams,
+    "chart": ChartParams,
+    "timeline": TimelineParams,
+    "versus": VersusParams,
 }
 
 

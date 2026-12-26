@@ -1,0 +1,59 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<style>{{ ctx.keyframes }}</style>
+<div class="zone d-zone">
+  {%- if ctx.title %}
+  <div class="d-top" style="top: {{ '%.1f'|format(ctx.title_top) }}px;">{{ d.title(ctx.title, ctx.title_when) }}</div>
+  {%- endif %}
+  <div class="d-stage" style="{{ ctx.camera }}">
+    <svg class="d-lines" width="468" height="528" viewBox="0 0 468 528" aria-hidden="true">
+      {%- for l in ctx.lines %}
+      <g class="tone-{{ l.tone }}">
+        {%- if l.solid %}
+        <path id="{{ l.id }}" class="d-line" d="{{ l.d }}" pathLength="100" style="{{ d.enter('draw', l.when) }}"/>
+        <path class="d-head" d="M0 0-13-7.500V7.500Z" transform="translate({{ '%.1f %.1f'|format(*l.end) }}) rotate({{ l.angle }})" style="animation: fadeIn 0.15s linear {{ d.sec(l.when.start + l.when.dur * 0.8) }} both;"/>
+        {%- else %}
+        <path id="{{ l.id }}" class="{{ 'd-guide' if l.shown else 'd-hidden' }}" d="{{ l.d }}" style="animation: fadeIn 0.2s linear {{ d.sec(l.when.start) }} both;"/>
+        {%- endif %}
+      </g>
+      {%- endfor %}
+    </svg>
+    {%- for l in ctx.lines if l.solid %}
+    <div class="dot tone-{{ l.tone }} d-dot" aria-hidden="true" data-path="#{{ l.id }}" data-start="{{ '%.4f'|format(l.when.start + l.when.dur) }}" data-dur="1.5" data-loops="{{ l.loops }}"></div>
+    {%- endfor %}
+    {%- for c in ctx.cards %}
+    <div class="d-actor tone-{{ c.tone }}" style="left: {{ '%.1f'|format(c.x) }}px; top: {{ '%.1f'|format(c.top) }}px; width: {{ '%.1f'|format(c.w) }}px; {{ c.enter }}">
+      <div class="d-dimmer" style="{{ c.dim }}">
+        <div class="d-body" style="width: {{ '%.1f'|format(c.size) }}px; height: {{ '%.1f'|format(c.size) }}px; {{ c.motion }}">
+          {%- if c.hero and beat.backdrop %}
+          <div class="pic-piece" aria-hidden="true">{{ d.picture(beat) }}</div>
+          {%- else %}
+          {{ d.piece(c.art, c.fill) }}
+          {%- endif %}
+          {%- for m in c.marks %}
+          <div class="d-mark d-{{ m.mark }}" style="animation: pop {{ d.sec(m.when.dur) }} var(--spring) {{ d.sec(m.when.start) }} both{% if m.gone is not none %}, d-gone 0.15s linear {{ d.sec(m.gone) }} forwards{% endif %};">{{ d.mark_sign(m.mark) }}</div>
+          {%- endfor %}
+        </div>
+        <div class="d-label" style="font-size: {{ c.label_size }}px;">{{ c.label }}</div>
+        {%- if c.note %}
+        <div class="d-note" style="font-size: {{ c.note_size }}px;">{{ c.note }}</div>
+        {%- endif %}
+      </div>
+    </div>
+    {%- endfor %}
+    {%- for p in ctx.packets %}
+    <div class="dot d-packet tone-{{ p.tone }}" aria-hidden="true" data-path="#{{ p.path }}" data-start="{{ '%.4f'|format(p.when.start) }}" data-dur="{{ '%.4f'|format(p.when.dur) }}" data-loops="1" style="--p: {{ ctx.packet_size }}px;">{{ d.piece(p.art, p.fill) }}</div>
+    {%- endfor %}
+    {%- for b in ctx.bubbles %}
+    <div class="d-bubble" style="left: {{ '%.1f'|format(b.x) }}px; top: {{ '%.1f'|format(b.y) }}px; width: {{ '%.1f'|format(b.w) }}px; --tail: {{ '%.1f'|format(b.tail) }}px; animation: pop {{ d.sec(b.when.dur) }} var(--spring) {{ d.sec(b.when.start) }} both{% if b.gone is not none %}, d-gone 0.15s linear {{ d.sec(b.gone) }} forwards{% endif %};">{{ b.text }}</div>
+    {%- endfor %}
+  </div>
+  {%- if ctx.pills %}
+  <div class="d-foot{% if ctx.single_pill %} d-foot--one{% endif %}" style="top: {{ '%.1f'|format(ctx.tags_top) }}px;">
+    {%- for p in ctx.pills %}
+    <div class="d-pill tone-{{ p.tone }}" style="font-size: {{ p.size }}px; animation: pop {{ d.sec(p.when.dur) }} var(--ease) {{ d.sec(p.when.start) }} both{% if p.gone is not none %}, d-gone 0.15s linear {{ d.sec(p.gone) }} forwards{% endif %};">
+      {%- if p.mark %}<span class="d-pill-sign">{{ d.mark_sign(p.mark) }}</span>{% endif -%}
+      <span class="d-pill-text">{{ p.text }}</span></div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+</div>

@@ -1,0 +1,7 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<path class="l" d="M12 12v88a8 8 0 0 0 8 8h80a8 8 0 0 0 8-8V12"/>
+{%- for i in range(4) %}
+<rect class="k t" x="24" y="{{ 82 - i * 22 }}" width="72" height="17" rx="4"/>
+<rect class="c" x="24" y="{{ 82 - i * 22 }}" width="72" height="17" rx="4" style="{{ cell(i, 4) }}"/>
+{%- endfor %}
+</svg>

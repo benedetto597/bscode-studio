@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import Any
 
+from bscode_studio.render.html.art import resting
 from bscode_studio.render.html.kind_spec import KindSpec
 from bscode_studio.render.html.schedule import StepSpec, Timed, schedule
 from bscode_studio.render.html.textwidth import display_width
@@ -155,6 +156,7 @@ def plan_title_card(
     ribbon_size = 20 if not ribbon or display_width(ribbon) <= 12 else 18
 
     return {
+        "art": resting(params.art),
         "kicker": kicker,
         "pre": pre,
         "keyword": keyword,
@@ -210,6 +212,7 @@ def plan_keyword(
         chip_w = 408
 
     return {
+        "art": resting(params.art),
         "word": word,
         "word_size": word_size,
         "chip_size": chip_size,

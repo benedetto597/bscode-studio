@@ -35,6 +35,17 @@ SCENES = {
         "keyword",
         {"word": "GraphRAG", "chips": ["Busca por relaciones", "Une varios saltos", "Más lento"]},
     ),
+    "scene": (
+        "scene",
+        {
+            "rows": [
+                [{"id": "a", "art": "ram", "label": "RAM", "tone": "gray"}],
+                [{"id": "b", "art": "bot", "label": "Bot", "tone": "gray"}],
+            ],
+            "steps": [{"do": "show", "who": i} for i in "aba"],
+            "hero": "b",
+        },
+    ),
     "stat": (
         "stat",
         {
@@ -77,9 +88,8 @@ def _still(beat: Beat, backdrop: Backdrop | None, out: Path, t: float) -> np.nda
 
 
 @pytest.mark.browser
-@pytest.mark.parametrize("name", list(SCENES))
-def test_text_stays_in_its_zone_low_and_readable_over_a_busy_picture(name, tmp_path):
-    kind, params = SCENES[name]
+def test_text_stays_in_its_zone_low_and_readable_over_a_busy_picture(tmp_path):
+    kind, params = SCENES["title"]
     beat = one_beat(kind, params)
     picture = tmp_path / "b1.jpg"
     _picture(picture)
@@ -101,6 +111,31 @@ def test_text_stays_in_its_zone_low_and_readable_over_a_busy_picture(name, tmp_p
         assert np.percentile(beside, 95) < 0.36, f"{b['text'][:20]!r} sits on a bright picture"
 
 
+def _blue_box(shot: np.ndarray) -> tuple[int, int, int, int]:
+    """Bounds (x0, y0, x1, y1) of the bright blue of the test picture, below the pill."""
+    r, b = shot[118:, :, 0], shot[118:, :, 2]
+    ys, xs = np.nonzero((b > 200) & (r < 90))
+    return int(xs.min()), int(ys.min()) + 118, int(xs.max()), int(ys.max()) + 118
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("name", ["keyword", "stat", "scene"])
+def test_elsewhere_the_picture_is_one_framed_piece_and_the_text_keeps_its_place(name, tmp_path):
+    kind, params = SCENES[name]
+    beat = one_beat(kind, params)
+    picture = tmp_path / "b1.jpg"
+    _picture(picture)
+    boxes = measure_beat(beat, DEFAULT_BRAND_DIR, duration=4.0, backdrops={"b1": Backdrop(picture)})
+    assert_in_zone([Box(**b) for b in boxes])
+    assert min(b["fs"] for b in boxes if b["text"] and b["y"] > 122) >= 15
+    with_it = _still(beat, Backdrop(picture), tmp_path / "a.png", 3.9)
+    plain = _still(beat, None, tmp_path / "p.png", 3.9)
+    assert np.abs(with_it[20:70, 20:520] - plain[20:70, 20:520]).mean() < 1  # not a background
+    x0, y0, x1, y1 = _blue_box(with_it)
+    assert 24 <= x0 < x1 <= 516 and 120 <= y0 < y1 <= 672
+    assert (x1 - x0) * (y1 - y0) > 8000
+
+
 @pytest.mark.browser
 def test_the_picture_is_seen_from_second_zero_and_moves(tmp_path):
     beat = one_beat("title_card", {"text": "Índices"})
@@ -116,7 +151,7 @@ def test_the_picture_is_seen_from_second_zero_and_moves(tmp_path):
 
 @pytest.mark.browser
 def test_a_clip_plays_forwards_then_backwards_and_is_repeatable(tmp_path):
-    beat = one_beat("keyword", {"word": "Async"})
+    beat = one_beat("title_card", {"text": "Async"})
     folder = tmp_path / "b1"
     _frames(folder, 8)
     clip = Backdrop(folder, frames=8, fps=16)

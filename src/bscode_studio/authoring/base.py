@@ -11,6 +11,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from bscode_studio.ideas.models import Idea
+from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
 
 MAX_HASHTAGS = 5
@@ -113,6 +114,7 @@ def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
             "on_screen_text": beat.on_screen_text,
             "narration_es": beat.narration_es,
         }
+        | ({"object": pictured} if (pictured := pictured_object(beat)) else {})
         for beat in beats
     ]
     return render_prompt(

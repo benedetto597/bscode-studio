@@ -1,0 +1,9 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+{%- for i in range(3) %}
+{%- set y = 28 + i * 25 %}
+<path class="c" d="M20 {{ y + 5 }}a40 13 0 0 0 80 0v15a40 13 0 0 1-80 0Z" style="{{ cell(2 - i, 3) }}"/>
+{%- endfor %}
+<path class="f" d="M20 24v70a40 14 0 0 0 80 0V24"/>
+<ellipse class="k" cx="60" cy="24" rx="40" ry="14"/>
+<path class="l" d="M20 48a40 14 0 0 0 80 0M20 72a40 14 0 0 0 80 0"/>
+</svg>

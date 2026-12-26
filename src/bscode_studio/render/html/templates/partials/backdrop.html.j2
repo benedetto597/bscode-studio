@@ -1,9 +1,5 @@
-{%- set bd = beat.backdrop -%}
-<div class="bd-layer" aria-hidden="true"{% if bd.enter %} style="animation: {{ bd.enter }};"{% endif %}>
-      {%- if bd.frames %}
-      <canvas class="bd-pic" width="540" height="960" data-clip="{{ bd.url }}" data-frames="{{ bd.frames }}" data-fps="{{ bd.fps }}" data-start="{{ '%.4f'|format(beat.start) }}"></canvas>
-      {%- else %}
-      <img class="bd-pic" src="{{ bd.url }}" alt="" style="animation: {{ bd.push }};">
-      {%- endif %}
+{%- import 'partials/art.html.j2' as d with context -%}
+<div class="bd-layer" aria-hidden="true"{% if beat.backdrop.enter %} style="animation: {{ beat.backdrop.enter }};"{% endif %}>
+      {{ d.picture(beat) }}
       <div class="bd-scrim"></div>
     </div>

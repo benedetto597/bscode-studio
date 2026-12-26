@@ -1,8 +1,15 @@
+{%- import 'partials/art.html.j2' as d with context -%}
 <div class="c-stat-glow" aria-hidden="true"></div>
 <div class="zone c-stat-zone c-stat-n{{ ctx.count }}">
+  {%- if beat.backdrop %}
+  {{ d.framed(beat, ctx.steps[0]) }}
+  {%- endif %}
   <div class="c-stat-stack">
     {%- for item in ctx.cards %}
-    <article class="card c-stat-card{% if loop.first %} c-stat-card--lead{% endif %}" style="animation: rise {{ '%.4f'|format(item.card_dur) }}s var(--ease) {{ '%.4f'|format(item.card_start) }}s both;">
+    <article class="card c-stat-card{% if loop.first %} c-stat-card--lead{% endif %}{% if item.art %} c-stat-card--art{% endif %}" style="--art: {{ item.art_size }}px; animation: rise {{ '%.4f'|format(item.card_dur) }}s var(--ease) {{ '%.4f'|format(item.card_start) }}s both;">
+      {%- if item.art %}
+      <div class="c-stat-art tone-blue" aria-hidden="true">{{ d.piece(item.art.name, item.art.fill) }}</div>
+      {%- endif %}
       <div class="c-stat-head">
         <span class="c-stat-num" style="font-size: {{ item.num_size }}px;" data-count data-from="0" data-to="{{ item.to }}" data-start="{{ '%.4f'|format(item.count_start) }}" data-dur="{{ '%.4f'|format(item.count_dur) }}" data-decimals="{{ item.decimals }}">0</span>
         {%- if item.unit %}

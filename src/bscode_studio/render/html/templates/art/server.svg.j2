@@ -1,0 +1,10 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+{%- for r in range(3) %}
+<rect class="f" x="14" y="{{ 10 + r * 35 }}" width="92" height="29" rx="7"/>
+<circle class="s blinky" cx="28" cy="{{ 24.5 + r * 35 }}" r="4.5" style="animation-delay: {{ r * -0.45 }}s"/>
+{%- for j in range(4) %}
+<rect class="k" x="{{ 45 + j * 13.5 }}" y="{{ 18 + r * 35 }}" width="9" height="13" rx="2"/>
+<rect class="c" x="{{ 45 + j * 13.5 }}" y="{{ 18 + r * 35 }}" width="9" height="13" rx="2" style="{{ cell((2 - r) * 4 + j, 12) }}"/>
+{%- endfor %}
+{%- endfor %}
+</svg>

@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from bscode_studio.brand import Brand
+from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.spec import BACKDROP_KINDS, VisualBrief
 from bscode_studio.visuals.store import valid_beat_id
@@ -94,8 +95,11 @@ def motion_prompt(brief: VisualBrief) -> str:
 
 def _fallback_brief(beat: Beat) -> VisualBrief:
     topic = clean(beat.on_screen_text or "", limit=120)
+    pictured = pictured_object(beat)
     subject = (
-        clean(f"a simple symbolic illustration of the programming idea '{topic}'")
+        clean(f"a single {pictured}, alone and centered")
+        if pictured
+        else clean(f"a simple symbolic illustration of the programming idea '{topic}'")
         if topic
         else "a simple symbolic illustration of a programming concept"
     )

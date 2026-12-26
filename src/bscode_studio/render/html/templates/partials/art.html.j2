@@ -1,0 +1,39 @@
+{#- One drawn piece. ``name`` is its partial and ``fill`` says how full it is over time. -#}
+{%- macro piece(name, fill) -%}
+{%- set cell = fill.cell -%}
+{%- set needle = fill.needle -%}
+{%- include name -%}
+{%- endmacro -%}
+
+{%- macro sec(value) -%}{{ '%.4f'|format(value) }}s{%- endmacro -%}
+
+{%- macro enter(name, step, ease='var(--ease)') -%}
+animation: {{ name }} {{ sec(step.dur) }} {{ ease }} {{ sec(step.start) }} both;
+{%- endmacro -%}
+
+{%- macro title(view, step) -%}
+<div class="d-title" style="font-size: {{ view.size }}px; {{ enter('rise', step) }}">{{ view.text }}</div>
+{%- endmacro -%}
+
+{%- macro mark_sign(mark) -%}
+<svg viewBox="0 0 24 24" aria-hidden="true">
+{%- if mark == 'ok' -%}<path d="M5 12.500l5 5L19 7"/>
+{%- elif mark == 'fail' -%}<path d="M6 6l12 12M18 6 6 18"/>
+{%- else -%}<path d="M12 5v9M12 18.500v.200"/>
+{%- endif -%}
+</svg>
+{%- endmacro -%}
+
+{#- The AI picture or clip of a scene; whoever holds it decides the crop. -#}
+{%- macro picture(beat) -%}
+{%- set bd = beat.backdrop -%}
+{%- if bd.frames -%}
+<canvas class="bd-pic" width="540" height="960" data-clip="{{ bd.url }}" data-frames="{{ bd.frames }}" data-fps="{{ bd.fps }}" data-start="{{ '%.4f'|format(beat.start) }}"></canvas>
+{%- else -%}
+<img class="bd-pic" src="{{ bd.url }}" alt="" style="animation: {{ bd.push }};">
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro framed(beat, step) -%}
+<div class="pic-frame" aria-hidden="true" style="{{ enter('pic-in', step) }}">{{ picture(beat) }}</div>
+{%- endmacro -%}

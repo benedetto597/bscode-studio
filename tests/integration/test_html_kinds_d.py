@@ -1,0 +1,201 @@
+"""Kinds group D in Chromium: legible, inside the frame and moving with the voice."""
+
+from __future__ import annotations
+
+import pytest
+from html_kinds_support import assert_in_zone, one_beat, render_last_frame, texts
+
+from bscode_studio.voice.transcribe import Word
+
+pytestmark = pytest.mark.browser
+
+WIDE = "MICROSERVICIOS"
+
+
+def actor(i: str, art: str = "server", **over) -> dict:
+    return {
+        "id": i,
+        "art": art,
+        "label": f"Etiqueta {i} okm"[:14],
+        "note": "nota de 18 letras",
+    } | over
+
+
+def rows(*counts: int) -> list[list[dict]]:
+    names = iter("abcdef")
+    return [[actor(next(names)) for _ in range(n)] for n in counts]
+
+
+SCENE_STEPS = [
+    {"do": "show", "who": ["a", "b"]},
+    {"do": "link", "who": "a", "to": "b"},
+    {"do": "mark", "who": "a", "mark": "fail"},
+    {"do": "say", "who": "b", "text": "¡Ya no puedo más!!"},
+    {"do": "focus", "who": "a"},
+    {"do": "fill", "who": "b", "level": 1},
+    {"do": "tag", "text": "La conclusión de la escena", "mark": "ok"},
+    {"do": "tag", "text": "Y otra más por si acaso ok", "mark": "fail"},
+]
+CASES: dict[str, tuple[str, dict]] = {
+    **{
+        f"scene-{'-'.join(map(str, c))}": (
+            "scene",
+            {"title": "Un título de 24 letras m", "rows": rows(*c), "steps": SCENE_STEPS},
+        )
+        for c in ((2,), (3,), (1, 2), (3, 3), (1, 1, 1), (3, 2, 1), (2, 2, 2))
+    },
+    "scene-wide": (
+        "scene",
+        {
+            "rows": [[actor("a", label=WIDE, note="M" * 18), actor("b", label=WIDE), actor("c")]],
+            "steps": SCENE_STEPS[:4],
+        },
+    ),
+    "chart-lines": (
+        "chart",
+        {
+            "title": "Cuánto tarda en encontrar",
+            "x": "cantidad de datos",
+            "y": "tiempo de espera",
+            "series": [
+                {"label": "Cuadrática ok1", "shape": "quadratic", "tone": "orange"},
+                {"label": "Exponencial ok", "shape": "exponential"},
+                {"label": "Ordenar rápido", "shape": "nlogn", "tone": "green"},
+            ],
+            "note": "La conclusión en treinta letra",
+        },
+    ),
+    "chart-points": (
+        "chart",
+        {"series": [{"label": "Ventas", "points": [3, 5, 4, 9, 12]}], "x": "meses"},
+    ),
+    "chart-bars": (
+        "chart",
+        {
+            "title": "Cuánto tarda en encontrar",
+            "bars": [
+                {"label": "Una etiqueta de 20 m", "value": 1000000, "unit": "consulta"},
+                *({"label": f"Barra número {i}", "value": i, "unit": "ms"} for i in range(1, 5)),
+            ],
+            "x": "milisegundos ok",
+            "note": "La conclusión en treinta letra",
+        },
+    ),
+    "timeline": (
+        "timeline",
+        {
+            "title": "Un título de 24 letras m",
+            "events": [
+                {"when": "1.200 ms m", "label": "Una etiqueta de 24 letra", "art": "server"}
+                for _ in range(5)
+            ],
+        },
+    ),
+    "versus": (
+        "versus",
+        {
+            "title": "Un título de 24 letras m",
+            "left": {
+                "title": WIDE,
+                "art": "ram",
+                "level": 1,
+                "value": "1.000.000x",
+                "points": ["Punto de 18 letras", "MMMMMMMM MMMMMMMMM"],
+                "mark": "fail",
+            },
+            "right": {
+                "title": "Generador",
+                "art": "rocket",
+                "level": 0.4,
+                "value": "8 KB",
+                "points": ["Punto de 18 letras"],
+                "mark": "ok",
+            },
+        },
+    ),
+}
+
+
+@pytest.mark.parametrize("name", list(CASES))
+def test_longest_texts_stay_legible_and_inside(name):
+    kind, params = CASES[name]
+    boxes = render_last_frame(one_beat(kind, params, est_seconds=7), duration=7)
+    assert_in_zone(boxes)
+    scene = [b for b in boxes if b.y + b.h > 122 and b.text]
+    assert scene and min(b.fs for b in scene) >= 15
+
+
+def test_a_short_scene_still_ends_complete():
+    params = {"rows": rows(1, 2), "steps": SCENE_STEPS}
+    shown = " ".join(texts(render_last_frame(one_beat("scene", params), duration=2.0)))
+    for text in ("Etiqueta a", "Etiqueta b", "Etiqueta c", "¡Ya no puedo más!!", "La conclusión"):
+        assert text in shown
+
+
+def test_a_step_waits_for_its_word():
+    steps = [
+        {"do": "show", "who": "a"},
+        {"do": "show", "who": "b", "on": "atacante"},
+        {"do": "tag", "text": "Fin"},
+    ]
+    beat = one_beat("scene", {"rows": rows(2), "steps": steps})
+    words = [Word("la", 0.2, 0.4, 1), Word("atacante", 2.0, 2.6, 1), Word("llega", 2.7, 3.0, 1)]
+    seen = {at: " ".join(texts(render_last_frame(beat, words=words, at=at))) for at in (1.6, 2.7)}
+    assert "Etiqueta a" in seen[1.6] and "Etiqueta b" not in seen[1.6]
+    assert "Etiqueta b" in seen[2.7]
+
+
+@pytest.mark.parametrize(
+    ("kind", "params"),
+    [
+        (
+            "title_card",
+            {
+                "text": "¿Por qué Python es tan lento comparado con otros lenguajes?",
+                "emphasis": ["Python"],
+                "kicker": "Rendimiento",
+                "ribbon": "En 30 segundos",
+                "art": "gauge",
+            },
+        ),
+        (
+            "keyword",
+            {
+                "word": "Concurrencia",
+                "chips": ["Una etiqueta de 24 letra"] * 3,
+                "art": "neural",
+            },
+        ),
+        (
+            "stat",
+            {
+                "items": [
+                    {
+                        "value": 976919,
+                        "unit": "consulta",
+                        "label": "Consultas por segundo (pico)",
+                        "bar": 0.9,
+                        "art": "server",
+                    },
+                    {
+                        "value": 2.5,
+                        "unit": "ms",
+                        "label": "Latencia media con índice ok",
+                        "bar": 0.2,
+                        "art": "clock",
+                    },
+                    {
+                        "value": 100,
+                        "unit": "%",
+                        "label": "Cobertura de pruebas del ETL",
+                        "art": "shield",
+                    },
+                ]
+            },
+        ),
+    ],
+)
+def test_the_optional_piece_leaves_room_for_the_text(kind, params):
+    boxes = render_last_frame(one_beat(kind, params, est_seconds=5), duration=5)
+    assert_in_zone(boxes)
+    assert min(b.fs for b in boxes if b.text) >= 15

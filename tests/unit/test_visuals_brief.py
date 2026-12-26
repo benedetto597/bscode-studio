@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from bscode_studio.authoring.base import visuals_prompt
 from bscode_studio.authoring.chain import ChainAuthor
 from bscode_studio.authoring.claude_code import ClaudeCodeAuthor
 from bscode_studio.authoring.fake import FakeAuthor
@@ -192,3 +193,14 @@ def test_the_plan_is_kept_and_defaults_to_pro(tmp_path: Path):
     for file in data.iterdir():
         file.write_text("{broken", encoding="utf-8")
     assert load_plan(data) is GooglePlan.pro
+
+
+def test_in_a_drawn_scene_the_picture_is_its_main_piece():
+    rows = [[{"id": "a", "art": "ram", "label": "RAM"}, {"id": "b", "art": "bot", "label": "Bot"}]]
+    steps = [{"do": "show", "who": i} for i in "aba"]
+    drawn = beat("b7", "scene", {"rows": rows, "steps": steps, "hero": "b"})
+    assert [b.id for b in pick_beats(board(TITLE, FLOW, drawn), 3)] == ["b1", "b7"]
+    assert "Bot (bot)" in briefs_for(None, board(drawn), [drawn])[0].subject
+    prompt = visuals_prompt(board(drawn), [TITLE, drawn], None)
+    assert prompt.count('"object"') == 2  # the rule and this scene, not the title
+    assert "Bot (bot)" in prompt

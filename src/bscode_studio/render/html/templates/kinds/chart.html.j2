@@ -1,0 +1,60 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<div class="zone d-zone">
+  <div class="d-column">
+    {%- if ctx.title %}
+    {{ d.title(ctx.title, ctx.frame_when) }}
+    {%- endif %}
+    {%- if ctx.type == 'lines' %}
+    {%- set x0, y0, x1, y1 = ctx.plot %}
+    <div class="card d-chart" style="height: {{ ctx.card_h }}px; {{ d.enter('rise', ctx.frame_when) }}">
+      <svg class="d-lines" width="468" height="{{ ctx.card_h }}" viewBox="0 0 468 {{ ctx.card_h }}" aria-hidden="true">
+        {%- for k in range(1, 4) %}
+        <path class="d-gridline" d="M{{ x0 }} {{ y1 - k * (y1 - y0) / 4 }}H{{ x1 }}"/>
+        {%- endfor %}
+        <path class="d-axis" d="M{{ x0 }} {{ y0 - 12 }}V{{ y1 }}H{{ x1 + 10 }}" pathLength="100" style="{{ d.enter('draw', ctx.frame_when) }}"/>
+        {%- for s in ctx.series %}
+        <g class="tone-{{ s.tone }}">
+          {%- if s.area %}
+          <path class="d-area" d="{{ s.area }}" style="animation: fadeIn {{ d.sec(s.when.dur * 0.5) }} ease-out {{ d.sec(s.when.start + s.when.dur * 0.6) }} both;"/>
+          {%- endif %}
+          <path class="d-curve" d="{{ s.d }}" pathLength="100" style="animation: draw {{ d.sec(s.when.dur) }} ease-in-out {{ d.sec(s.when.start) }} both;"/>
+          {%- for p in s.dots %}
+          <circle class="d-point" cx="{{ '%.1f'|format(p[0]) }}" cy="{{ '%.1f'|format(p[1]) }}" r="4.500" style="animation: fadeIn 0.12s linear {{ d.sec(s.when.start + s.when.dur * loop.index0 / loop.length) }} both;"/>
+          {%- endfor %}
+          <circle class="d-end" cx="{{ '%.1f'|format(s.end[0]) }}" cy="{{ '%.1f'|format(s.end[1]) }}" r="7" style="animation: fadeIn 0.15s linear {{ d.sec(s.when.start + s.when.dur * 0.92) }} both;"/>
+        </g>
+        {%- endfor %}
+      </svg>
+      {%- for s in ctx.series %}
+      <div class="d-series tone-{{ s.tone }}" style="top: {{ '%.1f'|format(s.label_y) }}px; font-size: {{ s.label_size }}px; animation: fadeIn {{ d.sec(s.when.dur * 0.4) }} ease-out {{ d.sec(s.when.start + s.when.dur * 0.6) }} both;">{{ s.label }}</div>
+      {%- endfor %}
+      {%- if ctx.y %}
+      <div class="d-axis-y">{{ ctx.y }}</div>
+      {%- endif %}
+      {%- if ctx.x %}
+      <div class="d-axis-x">{{ ctx.x }}</div>
+      {%- endif %}
+    </div>
+    {%- else %}
+    <div class="card d-bars" style="gap: {{ ctx.gap }}px; {{ d.enter('rise', ctx.frame_when) }}">
+      {%- for b in ctx.bars %}
+      <div class="d-bar tone-{{ b.tone }}" style="animation: fadeIn {{ d.sec(b.when.dur * 0.3) }} ease-out {{ d.sec(b.when.start) }} both;">
+        <div class="d-bar-head">
+          <span class="d-bar-label" style="font-size: {{ b.label_size }}px;">{{ b.label }}</span>
+          <span class="d-bar-num" style="font-size: {{ ctx.num_size }}px;"><span data-count data-from="0" data-to="{{ b.to }}" data-start="{{ '%.4f'|format(b.when.start) }}" data-dur="{{ '%.4f'|format(b.when.dur) }}" data-decimals="{{ b.decimals }}">0</span>{% if b.unit %}<span class="d-bar-unit">{{ b.unit }}</span>{% endif %}</span>
+        </div>
+        <div class="d-bar-track" style="height: {{ ctx.bar_h }}px;" aria-hidden="true">
+          <div class="d-bar-fill" style="width: {{ b.pct }}%; {{ d.enter('fill', b.when) }}"></div>
+        </div>
+      </div>
+      {%- endfor %}
+      {%- if ctx.x %}
+      <div class="d-bars-x">{{ ctx.x }}</div>
+      {%- endif %}
+    </div>
+    {%- endif %}
+    {%- if ctx.note %}
+    <div class="d-pill tone-blue" style="font-size: {{ ctx.note.size }}px; {{ d.enter('pop', ctx.note.when) }}"><span class="d-pill-text">{{ ctx.note.text }}</span></div>
+    {%- endif %}
+  </div>
+</div>

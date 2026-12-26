@@ -1,0 +1,198 @@
+/* Drawn pieces (templates/art): line art in a 120x120 box. A piece takes its color from the
+ * tone of whatever holds it; only the brand palette is used. */
+
+.tone-blue {
+  --t: var(--accent);
+  --t-rgb: var(--accent-rgb);
+  --t-hi: var(--accent-tint);
+}
+
+.tone-green {
+  --t: var(--accent-2);
+  --t-rgb: var(--accent-2-rgb);
+  --t-hi: var(--accent-2);
+}
+
+.tone-orange {
+  --t: var(--warn);
+  --t-rgb: var(--warn-rgb);
+  --t-hi: var(--warn);
+}
+
+.tone-gray {
+  --t: var(--muted);
+  --t-rgb: var(--fg-rgb);
+  --t-hi: var(--fg);
+}
+
+.art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 0 9px rgba(var(--t-rgb), 0.42));
+}
+
+.art :is(.l, .f, .k, .w, .g, .track, .warnline) {
+  stroke: var(--t);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+
+.art .f {
+  fill: rgba(var(--t-rgb), 0.15);
+}
+
+.art .k {
+  fill: var(--deep);
+}
+
+.art .s {
+  fill: var(--t);
+}
+
+.art .c {
+  fill: var(--t);
+}
+
+.art .hole {
+  fill: var(--deep);
+}
+
+.art .none {
+  fill: none;
+}
+
+.art .w {
+  stroke: var(--fg);
+}
+
+.art .g {
+  stroke: var(--accent-2);
+}
+
+.art .track {
+  stroke: var(--line);
+  stroke-width: 9;
+}
+
+.art .warnline {
+  stroke: var(--warn);
+}
+
+.art .t {
+  stroke-width: 3;
+}
+
+.art .b {
+  stroke-width: 7;
+}
+
+/* Pieces that are alive on their own. */
+.art .spin,
+.art .sway,
+.art .bob {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.art .spin {
+  animation: art-spin 2.4s linear infinite;
+}
+
+.art .spin.slow {
+  animation-duration: 9s;
+}
+
+.art .sway {
+  animation: art-sway 3.2s ease-in-out infinite;
+}
+
+.art .bob {
+  animation: art-bob 3s ease-in-out infinite;
+}
+
+.art .blinky {
+  animation: art-blink 1.8s ease-in-out infinite;
+}
+
+@keyframes art-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes art-sway {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes art-bob {
+  0%,
+  100% {
+    transform: translateY(-3px);
+  }
+  50% {
+    transform: translateY(3px);
+  }
+}
+
+@keyframes art-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes art-cell-on {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes art-cell-off {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* A piece that opens a scene, above its text. It gives way when the text needs the room. */
+.lead-art {
+  flex: 0 1 158px;
+  min-height: 44px;
+  width: 158px;
+  margin-bottom: 16px;
+}
+
+.c-stat-card--art {
+  position: relative;
+  padding-right: calc(var(--art) + 34px) !important;
+}
+
+.c-stat-art {
+  position: absolute;
+  right: 22px;
+  top: calc(50% - var(--art) / 2);
+  width: var(--art);
+  height: var(--art);
+}
+
+.zone:has(> .lead-art) {
+  padding-bottom: 10px; /* the ribbon below is tilted and sticks out */
+}

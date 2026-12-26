@@ -21,8 +21,8 @@
   {% include "partials/pill.html.j2" %}
   {%- endfor %}
   {%- for beat in beats %}
-  <section class="beat {{ beat.kind_class }}{% if beat.backdrop %} has-backdrop{% endif %}" data-kind="{{ beat.kind }}" data-start="{{ '%.4f'|format(beat.start) }}" data-end="{{ '%.4f'|format(beat.end) }}" data-label="{{ beat.on_screen_text }}"{% if beat.animation %} style="animation: {{ beat.animation }};"{% endif %}>
-    {%- if beat.backdrop %}
+  <section class="beat {{ beat.kind_class }}{% if beat.backdrop and beat.backdrop.full %} has-backdrop{% endif %}" data-kind="{{ beat.kind }}" data-start="{{ '%.4f'|format(beat.start) }}" data-end="{{ '%.4f'|format(beat.end) }}" data-label="{{ beat.on_screen_text }}"{% if beat.animation %} style="animation: {{ beat.animation }};"{% endif %}>
+    {%- if beat.backdrop and beat.backdrop.full %}
     {% include "partials/backdrop.html.j2" %}
     {%- endif %}
     {%- set ctx = beat.ctx %}

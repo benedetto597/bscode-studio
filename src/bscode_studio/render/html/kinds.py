@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-from bscode_studio.render.html import kinds_a, kinds_b, kinds_c
+from bscode_studio.render.html import kinds_a, kinds_b, kinds_c, kinds_d
 from bscode_studio.render.html.kind_spec import KindSpec, PlanFn
 from bscode_studio.render.html.schedule import StepSpec, schedule
 from bscode_studio.storyboard.schema import Beat
@@ -28,7 +28,7 @@ def plan_fallback(
 
 FALLBACK = KindSpec("kinds/_fallback.html.j2", plan_fallback)
 
-REGISTRY: dict[str, KindSpec] = {**kinds_a.KINDS, **kinds_b.KINDS, **kinds_c.KINDS}
+REGISTRY: dict[str, KindSpec] = {**kinds_a.KINDS, **kinds_b.KINDS, **kinds_c.KINDS, **kinds_d.KINDS}
 
 
 def resolve(kind: str) -> KindSpec:

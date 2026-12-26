@@ -11,6 +11,7 @@ import unicodedata
 from collections.abc import Sequence
 from typing import Any
 
+from bscode_studio.render.html.art import resting
 from bscode_studio.render.html.kind_spec import KindSpec
 from bscode_studio.render.html.schedule import StepSpec, schedule
 from bscode_studio.render.html.textwidth import display_width
@@ -122,17 +123,27 @@ def plan_stat(
     base_num = 98 if count == 1 else (76 if count == 2 else 58)
     inner_w = 410 if count == 1 else (418 if count == 2 else 426)
 
+    art_size = 104 if count == 1 else (88 if count == 2 else 60)
+
     planned: list[dict[str, Any]] = []
     for item, step in zip(params.items, steps, strict=True):
         decimals = _count_decimals(item.value)
         fmt_len = max(_formatted_num_len(item.value, decimals), 1)
-        num_size = max(36, min(base_num, math.floor(inner_w / (0.62 * fmt_len))))
+        num_size = max(
+            36,
+            min(
+                base_num,
+                math.floor((inner_w - (art_size + 16 if item.art else 0)) / (0.62 * fmt_len)),
+            ),
+        )
         card_dur = min(0.38, step.dur)
         count_delay = min(0.10, step.dur * 0.2)
         count_start = step.start + count_delay
         count_dur = max(0.0, step.dur - count_delay)
         planned.append(
             {
+                "art": resting(item.art),
+                "art_size": art_size,
                 "to": _format_target(item.value, decimals),
                 "decimals": decimals,
                 "num_size": num_size,

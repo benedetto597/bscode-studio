@@ -5,8 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 
-# Scene kinds with little text: the only ones that stay readable over a picture.
-BACKDROP_KINDS = ("title_card", "keyword", "stat")
+# Behind the whole scene: only the opening card, which has little text.
+FULL_BACKDROP_KINDS = ("title_card",)
+# Every scene kind that can carry a picture. In the others it is one more piece of the scene.
+BACKDROP_KINDS = (*FULL_BACKDROP_KINDS, "keyword", "stat", "scene")
 
 
 class Engine(StrEnum):

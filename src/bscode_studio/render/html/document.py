@@ -17,7 +17,7 @@ from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
-from bscode_studio.visuals.spec import BACKDROP_KINDS
+from bscode_studio.visuals.spec import BACKDROP_KINDS, FULL_BACKDROP_KINDS
 from bscode_studio.voice.transcribe import Word
 
 EXIT_SECONDS = 0.30
@@ -112,11 +112,12 @@ def _beat_animation(index: int, total: int, start: float, end: float) -> str:
 def _backdrop_view(
     beat: Beat, backdrop: Backdrop | None, index: int, start: float, duration: float
 ) -> dict[str, Any] | None:
-    """What the template needs to draw ``backdrop`` behind ``beat``, or None. The opening
-    scene shows it from the first frame; the others fade it in."""
+    """What the template needs to draw ``backdrop`` in ``beat``, or None: behind the whole
+    scene, or as a piece of it. The opening scene shows it from the first frame."""
     if backdrop is None or beat.kind not in BACKDROP_KINDS:
         return None
     return {
+        "full": beat.kind in FULL_BACKDROP_KINDS,
         "url": staged_backdrop(beat.id, backdrop),
         "frames": backdrop.frames,
         "fps": backdrop.fps,

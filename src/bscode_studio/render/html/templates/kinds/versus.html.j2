@@ -1,0 +1,32 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<style>{{ ctx.keyframes }}</style>
+<div class="zone d-zone">
+  <div class="d-column">
+    {%- if ctx.title %}
+    {{ d.title(ctx.title, ctx.title_when) }}
+    {%- endif %}
+    <div class="d-versus">
+      {%- for s in ctx.sides %}
+      <div class="d-side-in" style="{{ d.enter('slideL' if loop.first else 'slideR', s.enter) }}">
+        <div class="card d-side tone-{{ s.tone }}"{% if s.verdict and s.mark == 'fail' %} style="animation: d-lose {{ d.sec(s.verdict.dur) }} linear {{ d.sec(s.verdict.start) }} forwards;"{% endif %}>
+          <div class="d-side-art">{{ d.piece(s.art, s.fill) }}</div>
+          <div class="d-side-title" style="font-size: {{ s.title_size }}px;">{{ s.title }}</div>
+          {%- if s.value %}
+          <div class="d-side-value" style="font-size: {{ s.value_size }}px; {{ d.enter('pop', s.detail) }}">{{ s.value }}</div>
+          {%- endif %}
+          {%- if s.meter is not none %}
+          <div class="d-meter" aria-hidden="true"><div style="width: {{ s.meter }}%; {{ d.enter('fill', s.detail) }}"></div></div>
+          {%- endif %}
+          {%- for p in s.points %}
+          <div class="d-side-point" style="font-size: {{ p.size }}px; animation: rise {{ d.sec(s.detail.dur * 0.7) }} var(--ease) {{ d.sec(s.detail.start + s.detail.dur * 0.3 * loop.index0) }} both;">{{ p.text }}</div>
+          {%- endfor %}
+        </div>
+        {%- if s.verdict %}
+        <div class="d-mark d-{{ s.mark }}" style="{{ d.enter('pop', s.verdict, 'var(--spring)') }}">{{ d.mark_sign(s.mark) }}</div>
+        {%- endif %}
+      </div>
+      {%- endfor %}
+      <div class="d-vs" style="{{ d.enter('fadeIn', ctx.vs_when) }}">VS</div>
+    </div>
+  </div>
+</div>

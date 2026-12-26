@@ -1,0 +1,11 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<rect class="f" x="17" y="9" width="86" height="102" rx="10"/>
+<circle class="k" cx="60" cy="48" r="28"/>
+<circle class="l t" cx="60" cy="48" r="16" stroke-dasharray="26 8"/>
+<circle class="s" cx="60" cy="48" r="4"/>
+<path class="w" d="M90 80 68 58"/>
+{%- for i in range(5) %}
+<rect class="k" x="{{ 27 + i * 13.6 }}" y="90" width="11" height="10" rx="2"/>
+<rect class="c" x="{{ 27 + i * 13.6 }}" y="90" width="11" height="10" rx="2" style="{{ cell(i, 5) }}"/>
+{%- endfor %}
+</svg>

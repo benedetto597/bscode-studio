@@ -1,0 +1,9 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<path class="l" d="M8 22v78M28 88v11h48V88"/>
+<rect class="f" x="8" y="32" width="104" height="56" rx="8"/>
+{%- for x in (38, 82) %}
+<circle class="k" cx="{{ x }}" cy="60" r="19"/>
+<path class="l t spin" d="M{{ x }} 60q-2-12 8-14M{{ x }} 60q12-2 14 8M{{ x }} 60q2 12-8 14M{{ x }} 60q-12 2-14-8"/>
+<circle class="s" cx="{{ x }}" cy="60" r="3"/>
+{%- endfor %}
+</svg>

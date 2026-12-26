@@ -1,0 +1,27 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<div class="zone d-zone">
+  <div class="d-column">
+    {%- if ctx.title %}
+    {{ d.title(ctx.title, ctx.title_when) }}
+    {%- endif %}
+    <div class="d-timeline">
+      {%- for e in ctx.events %}
+      <div class="d-event tone-{{ e.tone }}" style="height: {{ ctx.row_h }}px;">
+        <div class="d-when" style="font-size: {{ e.when_size }}px; {{ d.enter('slideL', e.when) }}">{{ e.when_text }}</div>
+        <div class="d-node" aria-hidden="true">
+          {%- if e.line %}
+          <i style="height: {{ ctx.row_h }}px; animation: d-grow {{ d.sec(e.line_when.dur) }} ease-in-out {{ d.sec(e.line_when.start) }} both;"></i>
+          {%- endif %}
+          <b style="{{ d.enter('pop', e.when, 'var(--spring)') }}"></b>
+        </div>
+        <div class="card d-moment" style="height: {{ ctx.row_h - 16 }}px; {{ d.enter('slideR', e.when) }}">
+          {%- if e.art %}
+          <div class="d-moment-art" style="width: {{ ctx.art_size }}px; height: {{ ctx.art_size }}px;">{{ d.piece(e.art, e.fill) }}</div>
+          {%- endif %}
+          <div class="d-moment-label" style="font-size: {{ e.label_size }}px;">{{ e.label }}</div>
+        </div>
+      </div>
+      {%- endfor %}
+    </div>
+  </div>
+</div>
