@@ -3,16 +3,26 @@
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Callable
 from typing import Any
 
 from pydantic import ValidationError
 
-from bscode_studio.authoring.base import Author, AuthorError, error_text
+from bscode_studio.authoring.base import (
+    Author,
+    AuthorError,
+    StoryboardRejected,
+    error_text,
+    retry_text,
+)
 from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
+
+log = logging.getLogger(__name__)
+REPAIR_EXTRA_ATTEMPTS = 1  # beat limits hide the storyboard-wide rules until beats are valid
 
 
 class ChainAuthor:
@@ -31,15 +41,28 @@ class ChainAuthor:
             if not callable(getattr(author, need, None)):
                 continue
             error: str | None = None
-            for _ in range(self.attempts):
+            reason: str | None = None
+            limit = self.attempts
+            attempt = 0
+            while attempt < limit:
+                attempt += 1
                 try:
                     result = call(author, error)
                 except (AuthorError, ValidationError, ValueError, json.JSONDecodeError) as exc:
-                    error = error_text(exc)
+                    rejected = isinstance(exc, StoryboardRejected)
+                    reason = str(exc) if rejected else error_text(exc)
+                    error = retry_text(exc)
+                    log.warning(
+                        "%s attempt %d failed: %s",
+                        author.name,
+                        attempt,
+                        " ".join(reason.split())[:500],
+                    )
+                    limit = self.attempts + (REPAIR_EXTRA_ATTEMPTS if rejected else 0)
                     continue
                 self.last_used = author.name
                 return result
-            failures.append(f"{author.name}: {error}")
+            failures.append(f"{author.name}: {reason}")
         summary = "; ".join(f[:500] for f in failures) or "no authors configured"
         raise AuthorError(f"all authors failed: {summary}")
 

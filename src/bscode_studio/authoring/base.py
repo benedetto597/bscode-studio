@@ -8,18 +8,33 @@ from importlib import resources
 from string import Template
 from typing import Any, Protocol
 
+from pydantic import ValidationError
+
 from bscode_studio.ideas.models import Idea
 from bscode_studio.storyboard.schema import Beat, Storyboard
 
 MAX_HASHTAGS = 5
 MAX_ERROR_CHARS = 2000
+MAX_ANSWER_CHARS = 12000
 DEFAULT_BRAND_COLORS = "background #0D1117, foreground #E6EDF3, accent #58A6FF, highlight #F2CC60"
+_RETRY_INSTRUCTION = (
+    "Your previous answer is below. Return the whole storyboard again: "
+    "correct every problem listed, respect every limit and keep the rest as it is."
+)
 
 _FENCE_RE = re.compile(r"^\s*```[a-zA-Z0-9_-]*\s*\n(.*?)\n?```\s*$", re.DOTALL)
 
 
 class AuthorError(Exception):
     """An author could not produce a usable result."""
+
+
+class StoryboardRejected(AuthorError):
+    """The author answered, but the storyboard breaks the rules. Keeps the answer to correct."""
+
+    def __init__(self, reason: str, answer: dict[str, Any]) -> None:
+        super().__init__(reason)
+        self.answer = answer
 
 
 class Author(Protocol):
@@ -145,11 +160,26 @@ def normalize_payload(raw: dict) -> dict:
 
 
 def parse_storyboard(raw: Any) -> Storyboard:
-    """Normalize then validate. Raises AuthorError (not an object) or ValidationError."""
+    """Normalize then validate. Raises AuthorError (not an object) or StoryboardRejected."""
     if not isinstance(raw, dict):
         raise AuthorError(f"storyboard payload is {type(raw).__name__}, expected an object")
-    return Storyboard.model_validate(normalize_payload(raw))
+    data = normalize_payload(raw)
+    try:
+        return Storyboard.model_validate(data)
+    except ValidationError as exc:
+        raise StoryboardRejected(error_text(exc), data) from exc
 
 
 def error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS]
+
+
+def retry_text(exc: BaseException) -> str:
+    """Build the error feedback sent to the author on the next attempt."""
+    if not isinstance(exc, StoryboardRejected):
+        return error_text(exc)
+    reason = str(exc)
+    compact = json.dumps(exc.answer, ensure_ascii=False, separators=(",", ":"))
+    if len(compact) > MAX_ANSWER_CHARS:
+        return reason
+    return f"{reason}\n\n{_RETRY_INSTRUCTION}\n{compact}"
