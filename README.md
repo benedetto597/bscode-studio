@@ -44,6 +44,7 @@ Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authorin
 - **Hybrid LLM authoring chain:** Generates Pydantic-validated bilingual storyboards via Claude Code CLI (`claude` subprocess with structured JSON output) and falls back automatically to the Google GenAI SDK (`GeminiAuthor`).
 - **HTML scene engine (motion style):** Every video is one HTML document per draft, animated with CSS on an absolute timeline and captured frame by frame in headless Chromium into ffmpeg (deterministic, checked by per-frame MD5). Ten built-in kinds (`title_card`, `keyword`, `concept_flow`, `code_reveal`, `terminal`, `array_steps`, `stat`, `compare`, `list`, `cta`) in the BSCode palette with bundled OFL fonts (`Inter`, `Inter Bold`, `JetBrains Mono NL`, `Noto Serif`); steps start on the spoken word when a voice alignment exists. LLM-authored `custom` scenes are HTML/SVG fragments passed through a strict allowlist sanitizer and a content-zone probe, with a `keyword` fallback.
 - **Terminal art loops:** Upload an image, GIF or video, or paste a YouTube, Reel or TikTok link, and the studio converts it frame by frame into brand-colored characters while the standalone Python program (Pillow only) that plays it in a real terminal is typed below. The loop has no intro or ending: the last frame flows into the first, the script scrolls as a ring, and the bright characters spell `bscode.dev`. Sound can come from the reference, a song link, an uploaded file, or be added when publishing. Rendered with numpy and Pillow, always left in review.
+- **Drafts with AI scenes, for free:** The "Borrador con IA" button in Crear turns one saved idea into a draft that only needs a voice. The simplest scenes (`title_card`, `keyword`, `stat`) get a brand-styled picture or clip as their background; the studio still draws every word, caption and logo. Pictures come from Gemini (Antigravity CLI, with a Google AI subscription) or from a FLUX.1-schnell Space on Hugging Face; clips from a Wan 2.2 Space. A scene whose engine fails or runs out of quota keeps its normal animation, so the draft always comes out. Each picture can be redone, replaced with an uploaded picture or clip, or removed.
 - **Single-take voice pipeline:** Cleans browser-recorded audio with `ffmpeg` 2-pass `loudnorm` (`-14 LUFS`, mono 48 kHz), extracts word timestamps with `faster-whisper` (`small`), aligns spoken narration to storyboard beats via fuzzy anchor matching, and lets the author nudge beat boundaries and re-render without re-recording.
 - **Captions, muxing & cover thumbnails:** Burns karaoke-style ASS captions directly into the final vertical video, generates Spanish and English `.srt`/`.vtt` tracks, and renders a `1080x1920` cover image with Playwright Chromium.
 - **Mobile approval panel (FastAPI + HTMX):** Phone-friendly UI served over loopback and exposed privately via `tailscale serve` (HTTPS), hardened with `TrustedHostMiddleware` (DNS rebinding guard), same-origin `Origin`/`Referer` checks on state-changing requests, and log redaction for tokens and OAuth query strings.
@@ -229,6 +230,8 @@ All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.e
 | `MIN_FREE_DISK_GB` | `5` | Minimum free disk space before skipping preview renders |
 | `AUTHOR_ORDER`, `CLAUDE_BIN` | `["claude","gemini"]`, `claude` | Ordered LLM author chain and Claude Code CLI binary |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset | Fallback Gemini API credentials (leave unset to disable Gemini) |
+| `AGY_BIN`, `AGY_IMAGE_MODEL` | `agy`, `gemini-4-hydrogen-low` | Antigravity CLI that draws the AI scenes with the Google subscription (no API key) |
+| `HF_TOKEN`, `HF_IMAGE_SPACE`, `HF_CLIP_SPACE` | unset, FLUX.1-schnell, Wan 2.2 | Hugging Face Spaces for AI scenes; the optional read token only raises the free daily quota |
 | `HANDLE`, `DEFAULT_REPO_URL`, `EXAMPLES_REPO` | `@bscodedev`, `https://github.com/benedetto597`, `benedetto597/bscode-examples` | Brand handle override (`HANDLE` wins over `brand/brand.toml`) and companion code examples repository |
 | `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GITLEAKS_PATH` | unset | Commit identity for `EXAMPLES_REPO` and optional path to `gitleaks` binary (unset = regex scan only) |
 | `TIMEZONE`, `SCHEDULE_DEFAULTS` | `America/Tegucigalpa`, YT `18:00` / IG & FB `19:00` / TT `20:00` | Default scheduling timezone and per-platform time slots |
@@ -282,10 +285,13 @@ Ideas from the external trend-radar project flow through a shared SQLite file at
 
 Everything runs locally for free except the optional Gemini fallback author (which uses Google Cloud credits when Claude Code fails; keep a budget alert configured if enabled). YouTube Data API usage is budgeted to stay within the default free daily quota (~3 Shorts/day).
 
+AI scenes never call a billed API: Gemini spends the weekly quota of the Google subscription and Hugging Face its free daily GPU minutes. A draft carries at most three pieces; the card "Imágenes con IA" in Estado switches between Google AI Pro (three from Gemini) and AI Plus (one).
+
 ### Known limitations
 
 - **YouTube unverified API lock:** Uploads from unverified Google API projects remain locked private until the compliance audit passes; the panel flags `Locked private` so visibility can be flipped in YouTube Studio in the meantime.
 - **Terminal art links:** Downloads use `yt-dlp` without cookies or an account, so private or login-only posts are refused and the panel asks for the file. Links are limited to 20 minutes. YouTube needs Node.js on `PATH`. Use references and songs you have the right to publish.
+- **AI scenes depend on free services:** The two Hugging Face Spaces are run by third parties and receive the scene description (and the picture, for a clip); they can be slow, full or gone. Both can be changed in `.env`. Higgsfield is listed but off, because its API needs a paid plan.
 - **TikTok inbox-only upload:** Unaudited TikTok apps only support inbox/draft uploads (`SEND_TO_USER_INBOX`); the video lands in TikTok drafts and the author taps Post in the app; the loop detects it. Direct Post (`TIKTOK_DIRECT_POST`) is built to TikTok's UX guidelines for the audit; until the audit passes it can only post privately.
 - **No placeholder captions in preview:** The silent preview omits captions; the mobile panel displays the full teleprompter script alongside it.
 - **Custom scene scope:** LLM-authored `custom` scenes are HTML/SVG fragments, never code: a strict allowlist (elements, attributes, CSS properties; no scripts, URLs or event handlers) refuses anything else, and the capture blocks every non-`file:` request.
@@ -330,6 +336,7 @@ bscode-studio/
 │   ├── storyboard/           # Pydantic Storyboard schema (custom scenes: render/html/sanitize.py)
 │   ├── thumbnail/            # Playwright Chromium 1080x1920 cover renderer
 │   ├── terminal_art/         # Reference -> looped character art: loop finder, script template, renderer, links, sound
+│   ├── visuals/              # AI scene backdrops: prompts, Gemini CLI, Hugging Face Spaces, plan limits, storage
 │   ├── voice/                # ffmpeg loudnorm cleanup, faster-whisper transcription, beat alignment
 │   ├── web/                  # FastAPI + HTMX mobile approval panel (routes, templates, static JS/CSS)
 │   ├── cli.py                # Typer CLI entrypoint (`bscode-studio`)

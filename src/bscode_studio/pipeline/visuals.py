@@ -106,22 +106,23 @@ def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[E
         return
     made: dict[str, Visual] = {}
     failures, give_up = 0, None
+    allowed_hf = Engine.huggingface in engines
     for brief in briefs_for(svc.author, sb, beats):
         if give_up is not None:
             record_visual(svc, draft_id, brief.beat_id, give_up)
             continue
+        allowed = from_gemini > 0
+        from_gemini -= allowed  # a try that fails also spends quota
         try:
-            made[brief.beat_id] = visual = svc.visual_maker.make(
-                brief, engines, mdir, allow_gemini=from_gemini > 0
-            )
+            made[brief.beat_id] = svc.visual_maker.make(brief, engines, mdir, allow_gemini=allowed)
         except Exception as exc:
             note = str(exc) if isinstance(exc, VisualError) else UNEXPECTED
             log.warning("no picture for %s/%s: %s", draft_id, brief.beat_id, type(exc).__name__)
             record_visual(svc, draft_id, brief.beat_id, note)
             failures += 1
-            if isinstance(exc, QuotaExhausted) or failures >= MAX_FAILURES:
+            # With both engines the quota that ran out is Hugging Face's: Gemini may still draw.
+            out_of_quota = isinstance(exc, QuotaExhausted) and not (from_gemini and allowed_hf)
+            if out_of_quota or failures >= MAX_FAILURES:
                 give_up = note
             continue
         save_visuals(mdir, made)
-        # Gemini out of quota for one scene is out of quota for the next one too.
-        from_gemini = from_gemini - 1 if visual.engine.startswith(Engine.gemini) else 0

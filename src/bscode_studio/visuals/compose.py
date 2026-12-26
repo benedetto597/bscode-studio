@@ -1,0 +1,85 @@
+"""Make an engine's picture fit the brand and the scene, whatever the engine understood.
+
+Engines drift: asked for blue shapes in the upper half, a free one drew yellow spheres in the
+middle, right under the title. So the palette and the place of the subject are set here."""
+
+from __future__ import annotations
+
+import numpy as np
+from PIL import Image, ImageColor
+
+from bscode_studio.brand import Brand
+
+WINDOW = (0.05, 0.36)  # part of the frame that the title, the keyword and the list leave free
+MIN_SCALE = 0.55
+FULL_FRAME = 0.85  # taller than this there is no single subject: it is a texture
+MAX_WARM = 0.35  # the second brand colour is for details
+FEATHER = 0.08
+_NOISE = 0.10
+
+
+def fit_brand(img: Image.Image, brand: Brand) -> Image.Image:
+    """``img`` in the brand palette and with its subject in the free part of the frame."""
+    return raise_subject(recolor(img, brand))
+
+
+def _unit(color: str) -> np.ndarray:
+    rgb = np.array(ImageColor.getrgb(color)[:3], dtype=np.float32)
+    return rgb / rgb.max()
+
+
+def recolor(img: Image.Image, brand: Brand) -> Image.Image:
+    """Keep the light and shade; warm colours become ``warn`` and the rest ``accent``."""
+    rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
+    value, low = rgb.max(axis=2), rgb.min(axis=2)
+    chroma = value - low
+    red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    warm = (red >= green) & (green > blue) & (chroma > 0.15)
+    if (chroma * warm).sum() > MAX_WARM * max(float(chroma.sum()), 1e-6):
+        warm = np.zeros_like(warm)
+    tint = np.where(warm[..., None], _unit(brand.warn), _unit(brand.accent))
+    saturation = chroma / np.maximum(value, 1e-6)
+    strength = np.clip(saturation * 1.6, 0.35, 1.0)[..., None]  # white glints stay light
+    out = value[..., None] * (1 - strength * (1 - tint))
+    return Image.fromarray(np.uint8(np.clip(out, 0, 1) * 255 + 0.5), "RGB")
+
+
+def _span(profile: np.ndarray) -> tuple[float, float]:
+    """Where 96 % of ``profile`` is, as fractions of its length."""
+    total = np.cumsum(profile) / profile.sum()
+    first, last = np.searchsorted(total, (0.02, 0.98))
+    return first / len(profile), (last + 1) / len(profile)
+
+
+def raise_subject(img: Image.Image) -> Image.Image:
+    """Move (and shrink, if it is too tall) the subject into :data:`WINDOW`."""
+    small = np.asarray(img.resize((90, 160)), dtype=np.float32) / 255
+    around = np.median(small.reshape(-1, 3), axis=0)
+    energy = np.abs(small - around).max(axis=2)
+    energy = np.where(energy > _NOISE, energy, 0)
+    if energy.sum() < 1:
+        return img
+    top, bottom = _span(energy.sum(axis=1))
+    left, right = _span(energy.sum(axis=0))
+    room = WINDOW[1] - WINDOW[0]
+    if bottom - top > FULL_FRAME or bottom <= WINDOW[1]:
+        return img
+    scale = max(MIN_SCALE, min(1.0, room / (bottom - top)))
+    width, height = img.size
+    size = (round(width * scale), round(height * scale))
+    x = round(width / 2 - (left + right) / 2 * size[0])
+    y = round((WINDOW[0] + room / 2) * height - (top + bottom) / 2 * size[1])
+    canvas = Image.new("RGB", img.size, tuple(int(c * 255 + 0.5) for c in around))
+    canvas.paste(img.resize(size, Image.Resampling.LANCZOS), (x, y), _soft_edges(size))
+    return canvas
+
+
+def _soft_edges(size: tuple[int, int]) -> Image.Image:
+    """Mask that fades the borders, so the moved picture melts into its own background."""
+
+    def ramp(length: int) -> np.ndarray:
+        distance = np.minimum(np.arange(length), np.arange(length)[::-1])
+        return np.clip(distance / (FEATHER * length), 0, 1)
+
+    mask = np.outer(ramp(size[1]), ramp(size[0]))
+    return Image.fromarray(np.uint8(mask * 255), "L")

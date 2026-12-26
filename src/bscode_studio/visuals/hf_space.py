@@ -13,6 +13,9 @@ from bscode_studio.visuals.spec import QuotaExhausted, VisualError
 
 log = logging.getLogger(__name__)
 
+# Seen in answers: "exceeded your GPU quota" and "exceeded your ZeroGPU runs limit".
+_QUOTA_MARKERS = ("quota", "runs limit")
+
 _MAX_SEED = 2_147_483_647
 
 
@@ -89,9 +92,12 @@ class HuggingFaceSpaces:
             except Exception as exc:
                 msg = _redact(str(exc), self.token)
                 log.warning("HF space %s failed (%s): %s", space, type(exc).__name__, msg)
-                if "quota" in msg.lower():
+                if any(marker in msg.lower() for marker in _QUOTA_MARKERS):
                     raise QuotaExhausted(
                         "Hugging Face ya no tiene cuota gratuita por hoy."
+                        if self.token
+                        else "Hugging Face ya no tiene cuota gratuita por hoy. "
+                        "Con una cuenta gratis da más."
                     ) from None
                 raise VisualError("Hugging Face no respondió.") from None
             finally:  # each client keeps a thread and a connection open until it is closed

@@ -1,0 +1,77 @@
+"""An engine's picture always ends in the brand palette and out of the way of the text."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from PIL import Image, ImageDraw
+
+from bscode_studio.brand import Brand
+from bscode_studio.visuals.compose import WINDOW, fit_brand, raise_subject, recolor
+
+SIZE = (270, 480)
+BLUE, ORANGE, YELLOW = "#2f81f7", "#f0883e", "#ffe080"
+
+
+def _picture(*shapes) -> Image.Image:
+    img = Image.new("RGB", SIZE, "#05070a")
+    for box, color in shapes:
+        ImageDraw.Draw(img).ellipse(box, fill=color)
+    return img
+
+
+def _rows(img) -> tuple[float, float]:
+    bright = np.asarray(img.convert("L")).max(axis=1) > 60
+    rows = np.flatnonzero(bright)
+    return rows[0] / img.height, (rows[-1] + 1) / img.height
+
+
+def test_yellow_shapes_in_the_middle_become_blue_ones_at_the_top():
+    out = fit_brand(_picture(((85, 190, 185, 290), YELLOW)), Brand())
+    assert out.size == SIZE
+    top, bottom = _rows(out)
+    assert WINDOW[0] - 0.02 <= top and bottom <= WINDOW[1] + 0.02
+    red, green, blue = out.getpixel((135, round((top + bottom) / 2 * SIZE[1])))
+    assert blue > green > red and blue > 150
+
+
+def test_a_small_warm_detail_keeps_the_second_colour():
+    img = _picture(((60, 30, 200, 160), BLUE), ((120, 80, 140, 100), ORANGE))
+    out = recolor(img, Brand())
+    red, green, blue = out.getpixel((130, 90))
+    assert red > green > blue
+    red, green, blue = out.getpixel((80, 95))
+    assert blue > green > red
+
+
+def test_a_subject_already_at_the_top_does_not_move():
+    img = _picture(((85, 40, 185, 140), BLUE))
+    assert raise_subject(img) is img
+
+
+def test_a_tall_subject_shrinks_but_stays_visible():
+    out = raise_subject(_picture(((60, 60, 210, 400), BLUE)))
+    top, bottom = _rows(out)
+    assert top >= 0 and 0.3 < bottom - top < 0.45
+
+
+@pytest.mark.parametrize("color", ["black", "#0d1117", "white"])
+def test_a_flat_picture_is_left_alone(color):
+    img = Image.new("RGB", SIZE, color)
+    assert raise_subject(img) is img
+    assert fit_brand(img, Brand()).size == SIZE
+
+
+def test_a_texture_that_fills_the_frame_does_not_move():
+    img = Image.new("RGB", SIZE, "black")
+    draw = ImageDraw.Draw(img)
+    for y in range(0, SIZE[1], 40):
+        draw.rectangle((0, y, SIZE[0], y + 15), fill=BLUE)
+    assert raise_subject(img) is img
+
+
+def test_the_moved_picture_has_no_visible_border():
+    img = Image.new("RGB", SIZE, "#101820")
+    ImageDraw.Draw(img).ellipse((85, 190, 185, 290), fill=BLUE)
+    out = np.asarray(raise_subject(img).convert("L"), dtype=int)
+    assert np.abs(np.diff(out[:, 5])).max() <= 2

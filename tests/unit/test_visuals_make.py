@@ -17,6 +17,7 @@ from bscode_studio.voice.clean import _resolve
 BRIEF = VisualBrief("b1", "a glowing cabinet", "drawers open")
 GEMINI, HF = frozenset({Engine.gemini}), frozenset({Engine.huggingface})
 BOTH = GEMINI | HF
+BRIGHT, DIM = "#ff0000", "#800000"
 
 
 class Engines:
@@ -46,15 +47,17 @@ class Engines:
         return out
 
 
-def _color(mdir: Path) -> str:
+def _drawn_by(mdir: Path) -> str:
+    """The palette is always the brand's, so each engine is told apart by its brightness."""
     with Image.open(image_path(mdir, "b1")) as img:
         r, g, b = img.getpixel((540, 960))
-    return max((r, "red"), (g, "green"), (b, "blue"))[1]
+    assert b > g > r
+    return "gemini" if b > 200 else "huggingface"
 
 
 def _make(engines, *, gemini=None, spaces=None, allow_gemini=True, mdir):
-    gemini = gemini or Engines("red")
-    spaces = spaces or Engines("blue")
+    gemini = gemini or Engines(BRIGHT)
+    spaces = spaces or Engines(DIM)
     maker = VisualMaker(gemini=gemini, spaces=spaces, brand=Brand())
     visual = maker.make(BRIEF, engines, mdir, allow_gemini=allow_gemini)
     return visual, gemini, spaces
@@ -64,7 +67,7 @@ def test_gemini_alone_draws_a_still_picture(tmp_path):
     visual, gemini, spaces = _make(GEMINI, mdir=tmp_path)
     assert (visual.beat_id, visual.engine, visual.frames, visual.note) == ("b1", "gemini", 0, "")
     assert (visual.subject, visual.motion) == (BRIEF.subject, BRIEF.motion)
-    assert _color(tmp_path) == "red"
+    assert _drawn_by(tmp_path) == "gemini"
     assert "a glowing cabinet" in gemini.images[0] and "#0d1117" in gemini.images[0].lower()
     assert not spaces.images and not spaces.clips
 
@@ -72,7 +75,7 @@ def test_gemini_alone_draws_a_still_picture(tmp_path):
 def test_hugging_face_alone_draws_and_animates(tmp_path):
     visual, gemini, spaces = _make(HF, mdir=tmp_path)
     assert (visual.engine, visual.frames, visual.note) == ("huggingface", 8, "")
-    assert _color(tmp_path) == "blue"
+    assert _drawn_by(tmp_path) == "huggingface"
     assert len(list(frames_dir(tmp_path, "b1").iterdir())) == 8
     assert "drawers open" in spaces.clips[0][1]
     assert not gemini.images
@@ -81,15 +84,15 @@ def test_hugging_face_alone_draws_and_animates(tmp_path):
 def test_with_both_gemini_draws_and_hugging_face_animates(tmp_path):
     visual, _, spaces = _make(BOTH, mdir=tmp_path)
     assert (visual.engine, visual.frames, visual.note) == ("gemini+huggingface", 8, "")
-    assert _color(tmp_path) == "red"
+    assert _drawn_by(tmp_path) == "gemini"
     assert not spaces.images
 
 
 @pytest.mark.parametrize("error", [QuotaExhausted("sin cuota"), VisualError("no responde")])
 def test_hugging_face_draws_when_gemini_cannot(tmp_path, error):
-    visual, _, spaces = _make(BOTH, gemini=Engines("red", image_error=error), mdir=tmp_path)
+    visual, _, spaces = _make(BOTH, gemini=Engines(BRIGHT, image_error=error), mdir=tmp_path)
     assert (visual.engine, visual.frames) == ("huggingface", 8)
-    assert _color(tmp_path) == "blue"
+    assert _drawn_by(tmp_path) == "huggingface"
     assert "Gemini" in visual.note
 
 
@@ -104,19 +107,19 @@ def test_past_the_plan_limit_hugging_face_draws_without_a_note(tmp_path):
 @pytest.mark.parametrize("error", [QuotaExhausted("sin cuota"), VisualError("no responde")])
 def test_without_a_clip_the_picture_stays_still(tmp_path, error):
     _make(HF, mdir=tmp_path)  # an earlier clip whose frames must not survive
-    visual, _, _ = _make(BOTH, spaces=Engines("blue", clip_error=error), mdir=tmp_path)
+    visual, _, _ = _make(BOTH, spaces=Engines(DIM, clip_error=error), mdir=tmp_path)
     assert (visual.engine, visual.frames) == ("gemini", 0)
     assert visual.note
-    assert _color(tmp_path) == "red"
+    assert _drawn_by(tmp_path) == "gemini"
     assert not frames_dir(tmp_path, "b1").exists()
 
 
 def test_without_any_picture_it_fails_and_keeps_what_there_was(tmp_path):
     _make(GEMINI, mdir=tmp_path)
-    broken = Engines("blue", image_error=QuotaExhausted("sin cuota"))
+    broken = Engines(DIM, image_error=QuotaExhausted("sin cuota"))
     with pytest.raises(QuotaExhausted):
         _make(HF, spaces=broken, mdir=tmp_path)
-    assert _color(tmp_path) == "red"
+    assert _drawn_by(tmp_path) == "gemini"
     with pytest.raises(VisualError):
         _make(BOTH, gemini=Engines("x", image_error=VisualError("a")), spaces=broken, mdir=tmp_path)
 

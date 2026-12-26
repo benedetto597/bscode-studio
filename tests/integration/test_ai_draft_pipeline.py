@@ -206,11 +206,18 @@ def test_one_failed_picture_leaves_a_normal_scene_and_a_note(studio):
 
 def test_without_quota_it_stops_asking_and_the_draft_still_comes_out(studio):
     svc, maker, render = studio(QuotaExhausted("Sin cuota."))
-    draft_id = _new(svc)
+    draft_id = _new(svc, HF)
     assert _draft(svc, draft_id).state == DraftState.awaiting_voice
     assert len(maker.calls) == 1
     assert render.calls == [(PREVIEW, [])]
     assert visual_notes(svc, draft_id) == dict.fromkeys(("b1", "b2", "b4"), "Sin cuota.")
+
+
+def test_one_engine_without_quota_does_not_stop_the_other(studio):
+    svc, maker, _ = studio(QuotaExhausted("Sin cuota."))
+    draft_id = _new(svc, BOTH)
+    assert maker.calls == [("b1", BOTH, True), ("b2", BOTH, True), ("b4", BOTH, True)]
+    assert visual_notes(svc, draft_id) == {"b1": "Sin cuota."}
 
 
 def test_two_failures_in_a_row_are_enough(studio):

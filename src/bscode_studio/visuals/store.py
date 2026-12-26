@@ -11,7 +11,7 @@ import os
 import re
 import shutil
 import tempfile
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -111,15 +111,23 @@ def _over_background(img: Image.Image, bg: str) -> Image.Image:
     return ImageChops.lighter(img, Image.new("RGB", img.size, bg))
 
 
-def ingest_image(src: Path, mdir: Path, beat_id: str, bg: str) -> None:
-    """Fit ``src`` to the frame (cropped from the centre) as the backdrop of ``beat_id``."""
+def ingest_image(
+    src: Path,
+    mdir: Path,
+    beat_id: str,
+    bg: str,
+    prepare: Callable[[Image.Image], Image.Image] = lambda img: img,
+) -> None:
+    """Fit ``src`` to the frame (cropped from the centre) as the backdrop of ``beat_id``.
+    ``prepare`` gets the picture at its final size."""
     out = image_path(mdir, beat_id)
     try:
         with Image.open(src, formats=("PNG", "JPEG", "WEBP")) as img:
             if img.width * img.height > MAX_PIXELS:
                 raise VisualError("La imagen es demasiado grande.")
             upright = ImageOps.exif_transpose(img).convert("RGB")
-        fitted = _over_background(ImageOps.fit(upright, IMAGE_SIZE, Image.Resampling.LANCZOS), bg)
+        fitted = prepare(ImageOps.fit(upright, IMAGE_SIZE, Image.Resampling.LANCZOS))
+        fitted = _over_background(fitted, bg)
     except (OSError, SyntaxError, ValueError, Image.DecompressionBombError) as exc:
         raise VisualError("El archivo no es una imagen PNG, JPG o WebP válida.") from exc
     out.parent.mkdir(parents=True, exist_ok=True)

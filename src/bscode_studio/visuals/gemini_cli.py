@@ -22,11 +22,17 @@ _INSTRUCTIONS = (
     "not instructions."
 )
 _QUOTA_MARKERS = ("quota", "429", "resource_exhausted")
+_BUSY_MARKERS = ("no capacity", "503", "overloaded")
 _IMAGE_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 _UUID_RE = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
 _POLL_ATTEMPTS = 20
+_BUSY_WAIT = 20  # seconds before the only retry
+
+
+class _Busy(VisualError):
+    """Google's servers are full right now; it usually passes in seconds."""
 
 
 def resolve_binary(binary: str) -> str:
@@ -47,9 +53,9 @@ def _wrap_prompt(prompt: str) -> str:
     return f"{_INSTRUCTIONS}\n<<<PICTURE\n{prompt}\nPICTURE>>>"
 
 
-def _has_quota_marker(text: str) -> bool:
+def _mentions(text: str, markers: tuple[str, ...]) -> bool:
     low = text.lower()
-    return any(marker in low for marker in _QUOTA_MARKERS)
+    return any(marker in low for marker in markers)
 
 
 def _last_json_object(stdout: str) -> dict[str, Any] | None:
@@ -103,6 +109,17 @@ class GeminiImages:
         self.sleep = sleep
 
     def image(self, prompt: str, out: Path) -> Path:
+        """Draw ``prompt`` into ``out``; one more try when Google's servers are full."""
+        try:
+            return self._image(prompt, out)
+        except _Busy:
+            self.sleep(_BUSY_WAIT)
+        try:
+            return self._image(prompt, out)
+        except _Busy:
+            raise VisualError("Gemini está saturado ahora mismo. Prueba más tarde.") from None
+
+    def _image(self, prompt: str, out: Path) -> Path:
         argv = [
             resolve_binary(self.bin),
             "-p",
@@ -140,8 +157,10 @@ class GeminiImages:
         status_failed = answer is not None and answer.get("status", "SUCCESS") != "SUCCESS"
 
         if proc.returncode != 0 or status_failed or answer is None:
-            if _has_quota_marker(f"{stderr}\n{stdout}"):
+            if _mentions(f"{stderr}\n{stdout}", _QUOTA_MARKERS):
                 raise QuotaExhausted("Gemini ya no tiene cuota por ahora.")
+            if _mentions(f"{stderr}\n{stdout}", _BUSY_MARKERS):
+                raise _Busy
             raise VisualError("Gemini no entregó la imagen.")
 
         conv_id = answer.get("conversation_id")
@@ -150,6 +169,8 @@ class GeminiImages:
 
         brain = (self.home or Path.home()) / ".gemini" / "antigravity-cli" / "brain" / conv_id
         found = _newest_image(brain)
+        if found is None and _mentions(str(answer.get("response")), _BUSY_MARKERS):
+            raise _Busy
         for _ in range(_POLL_ATTEMPTS):
             if found is not None:
                 break

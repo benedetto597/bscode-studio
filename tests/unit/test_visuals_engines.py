@@ -131,6 +131,30 @@ def test_gemini_without_quota_says_so(tmp_path, answer):
         _gemini(Agy(tmp_path, **answer), tmp_path).image("a cat", tmp_path / "o.jpg")
 
 
+BUSY = "Failed: transport error (Unavailable, HTTP 503): No capacity available for model x"
+
+
+@pytest.mark.parametrize("second_try_works", [True, False])
+def test_a_full_server_gets_one_more_try(tmp_path, second_try_works):
+    """Seen on 2026-12-26: the CLI ends well, without a picture, and tells why in its answer."""
+    busy = {"conversation_id": CONV, "status": "SUCCESS", "response": BUSY}
+    agy = Agy(tmp_path, stdout=json.dumps(busy))
+
+    def runner(argv, **kwargs):
+        if agy.calls and second_try_works:
+            agy.files, agy.stdout = ["cat.jpg"], None
+        return agy(argv, **kwargs)
+
+    engine = GeminiImages("agy", MODEL, runner=runner, home=tmp_path, sleep=agy.sleep)
+    if second_try_works:
+        assert engine.image("a cat", tmp_path / "o.jpg").is_file()
+    else:
+        with pytest.raises(VisualError, match="saturado") as err:
+            engine.image("a cat", tmp_path / "o.jpg")
+        assert not isinstance(err.value, QuotaExhausted)
+    assert len(agy.calls) == 2
+
+
 def test_a_picture_about_quotas_is_not_taken_for_an_error(tmp_path):
     body = {"conversation_id": CONV, "status": "SUCCESS", "response": "quota_429.jpg"}
     agy = Agy(tmp_path, files=["quota_429.jpg"], stdout=json.dumps(body))
@@ -213,10 +237,18 @@ def test_clip_from_a_space(tmp_path, answer):
     assert sent["input_image"]["path"].endswith("b1.jpg")
 
 
-def test_space_without_quota_says_so(tmp_path):
-    space = Space(RuntimeError("You have exceeded your GPU quota (60s requested vs. 3s left)."))
-    with pytest.raises(QuotaExhausted):
-        _spaces(space).image("a cat", tmp_path / "o.webp")
+@pytest.mark.parametrize(
+    "said",
+    [
+        "You have exceeded your GPU quota (60s requested vs. 3s left).",
+        "You have exceeded your ZeroGPU runs limit.",
+    ],
+)
+def test_space_without_quota_says_so_and_how_to_get_more(tmp_path, said):
+    for token, hint in ((TOKEN, False), (None, True)):
+        with pytest.raises(QuotaExhausted) as err:
+            _spaces(Space(RuntimeError(said)), token).image("a cat", tmp_path / "o.webp")
+        assert ("cuenta gratis" in str(err.value)) is hint
 
 
 @pytest.mark.parametrize(

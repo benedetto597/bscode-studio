@@ -9,6 +9,7 @@ from pathlib import Path
 
 from bscode_studio.brand import Brand
 from bscode_studio.visuals.brief import image_prompt, motion_prompt
+from bscode_studio.visuals.compose import fit_brand
 from bscode_studio.visuals.gemini_cli import GeminiImages
 from bscode_studio.visuals.hf_space import HuggingFaceSpaces
 from bscode_studio.visuals.spec import Engine, VisualBrief, VisualError
@@ -71,7 +72,13 @@ class VisualMaker:
                     raise last_error
                 raise VisualError("No hay ningún motor disponible para esta escena.")
 
-            ingest_image(raw_image, mdir, brief.beat_id, self.brand.bg)
+            ingest_image(
+                raw_image,
+                mdir,
+                brief.beat_id,
+                self.brand.bg,
+                prepare=lambda img: fit_brand(img, self.brand),
+            )
             shutil.rmtree(frames_dir(mdir, brief.beat_id), ignore_errors=True)
 
             frames = 0
