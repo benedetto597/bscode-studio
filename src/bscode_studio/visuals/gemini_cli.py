@@ -139,14 +139,9 @@ class GeminiImages:
         answer = _last_json_object(stdout)
         status_failed = answer is not None and answer.get("status", "SUCCESS") != "SUCCESS"
 
-        if _has_quota_marker(stderr):
-            raise QuotaExhausted("Gemini ya no tiene cuota por ahora.")
-        if proc.returncode != 0 or status_failed:
-            detail = json.dumps(answer) if answer is not None else stdout
-            if _has_quota_marker(detail):
+        if proc.returncode != 0 or status_failed or answer is None:
+            if _has_quota_marker(f"{stderr}\n{stdout}"):
                 raise QuotaExhausted("Gemini ya no tiene cuota por ahora.")
-            raise VisualError("Gemini no entregó la imagen.")
-        if answer is None:
             raise VisualError("Gemini no entregó la imagen.")
 
         conv_id = answer.get("conversation_id")

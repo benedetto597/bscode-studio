@@ -43,6 +43,9 @@ from bscode_studio.publish.youtube_auth import AuthMissing, load_youtube_service
 from bscode_studio.render.engine import RenderError, render_storyboard
 from bscode_studio.render.html.probe import check_custom_fragment
 from bscode_studio.thumbnail.render import render_thumbnail
+from bscode_studio.visuals.gemini_cli import GeminiImages
+from bscode_studio.visuals.hf_space import HuggingFaceSpaces
+from bscode_studio.visuals.make import VisualMaker
 
 log = logging.getLogger(__name__)
 
@@ -221,6 +224,15 @@ def build_publisher(settings: Settings, platform: Platform) -> Publisher:
     return ManualPublisher(platform)
 
 
+def _build_visual_maker(settings: Settings, brand: Brand) -> VisualMaker:
+    token = settings.hf_token.get_secret_value() if settings.hf_token else None
+    return VisualMaker(
+        gemini=GeminiImages(settings.agy_bin, settings.agy_image_model),
+        spaces=HuggingFaceSpaces(settings.hf_image_space, settings.hf_clip_space, token),
+        brand=brand,
+    )
+
+
 def build_services(settings: Settings) -> Services:
     sf = _session_factory(settings)
     brand = _load_brand()
@@ -251,6 +263,7 @@ def build_services(settings: Settings) -> Services:
             browsers_path=settings.playwright_browsers_path,
         ),
         publisher_factory=partial(build_publisher, settings),
+        visual_maker=_build_visual_maker(settings, brand),
     )
 
 

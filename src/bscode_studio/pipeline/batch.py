@@ -32,14 +32,20 @@ from bscode_studio.pipeline.services import (
     load_storyboard,
     write_json,
 )
+from bscode_studio.pipeline.visuals import AI_EVENT, add_visuals, author_note, engines_in
 from bscode_studio.render.footage import normalize_footage, resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
+from bscode_studio.visuals.spec import Engine
 
 log = logging.getLogger(__name__)
 
 RECENT_DAYS = 30
 GB = 1024**3
 ERR_LIMIT = 2000
+
+
+class IdeaTaken(Exception):
+    """The idea already has a draft, or is not in the queue any more."""
 
 
 def short_error(exc: BaseException) -> str:
@@ -72,7 +78,7 @@ def fail_draft(svc: Services, draft_id: str, message: str) -> None:
 # --- batch -------------------------------------------------------------------
 
 
-def _recent_keywords(session: Session, now: datetime) -> list[set[str]]:
+def recent_keywords(session: Session, now: datetime) -> list[set[str]]:
     since = now - timedelta(days=RECENT_DAYS)
     out: list[set[str]] = []
     for raw in session.scalars(select(Draft.storyboard_json).where(Draft.created_at >= since)):
@@ -84,16 +90,20 @@ def _recent_keywords(session: Session, now: datetime) -> list[set[str]]:
     return out
 
 
+def candidate_ideas(svc: Services, session: Session) -> list[Idea]:
+    """New ideas of the enabled lines, radar and manual, that never had a draft."""
+    lines = svc.settings.enabled_lines
+    candidates = svc.radar.fetch_new(lines) + fetch_local_new(session, lines)
+    known = {(d.idea_id, d.idea_source) for d in session.scalars(select(Draft))}
+    return [c for c in candidates if (c.id, c.source) not in known]
+
+
 def run_batch(svc: Services, now: datetime) -> list[str]:
     """Create up to ``drafts_per_batch`` drafts; returns the new draft ids."""
     s = svc.settings
     with svc.session_factory() as session:
-        candidates = svc.radar.fetch_new(s.enabled_lines) + fetch_local_new(
-            session, s.enabled_lines
-        )
-        known = {(d.idea_id, d.idea_source) for d in session.scalars(select(Draft))}
-        candidates = [c for c in candidates if (c.id, c.source) not in known]
-        picked = pick_ideas(session, s, candidates, _recent_keywords(session, now), now)
+        candidates = candidate_ideas(svc, session)
+        picked = pick_ideas(session, s, candidates, recent_keywords(session, now), now)
     ids: list[str] = []
     for pick in picked:
         try:
@@ -107,7 +117,9 @@ def run_batch(svc: Services, now: datetime) -> list[str]:
     return ids
 
 
-def _create_draft(svc: Services, idea: Idea, role: str) -> str:
+def open_draft(svc: Services, idea: Idea, engines: frozenset[Engine] = frozenset()) -> str:
+    """New ``authoring`` draft that takes ``idea``. With ``engines`` it will carry AI pictures.
+    Raises :class:`IdeaTaken` if another draft took the idea first."""
     with svc.session_factory() as session:
         draft = Draft(
             idea_id=idea.id,
@@ -116,16 +128,26 @@ def _create_draft(svc: Services, idea: Idea, role: str) -> str:
             state=DraftState.authoring,
         )
         session.add(draft)
-        session.flush()
+        session.flush()  # holds SQLite's write lock: from here on nobody else can take the idea
+        same = select(Draft.id).where(Draft.idea_id == idea.id, Draft.idea_source == idea.source)
+        if len(list(session.scalars(same))) > 1:
+            session.rollback()
+            raise IdeaTaken(idea.id)
         record_event(
             session,
             draft.id,
             "idea",
             {"title_hint": idea.title_hint, "keywords": idea.keywords, "language": idea.language},
         )
+        if engines:
+            record_event(session, draft.id, AI_EVENT, {"engines": sorted(engines)})
         set_idea_status(svc, session, draft, "selected")
         session.commit()
-        draft_id = draft.id
+        return draft.id
+
+
+def _create_draft(svc: Services, idea: Idea, role: str) -> str:
+    draft_id = open_draft(svc, idea)
     _author_draft(svc, draft_id, idea, note=None, role=role)
     return draft_id
 
@@ -244,7 +266,7 @@ def _author_draft(
 ) -> None:
     idea = guide(svc.session_factory, svc.settings, draft_id, idea, svc.clock(), role)
     try:
-        sb = svc.author.write_storyboard(idea, note=note)
+        sb = svc.author.write_storyboard(idea, note=author_note(svc, draft_id, note))
     except Exception as exc:
         log.warning("authoring failed for draft %s: %s", draft_id, short_error(exc))
         fail_draft(svc, draft_id, f"authoring failed: {short_error(exc)}")
@@ -276,6 +298,7 @@ def _author_draft(
     else:
         try:
             sb, codes = resolve_scenes(svc, draft_id, sb)
+            add_visuals(svc, draft_id, sb)
             svc.render(
                 sb,
                 [b.est_seconds for b in sb.beats],
@@ -489,6 +512,9 @@ def duplicate_draft(svc: Services, draft_id: str) -> str:
                 )
         record_event(session, new.id, "idea", dict(ev.payload) if ev else {})
         record_event(session, new.id, "duplicated_from", {"draft_id": draft_id})
+        engines = engines_in(session, draft_id)
+        if engines:
+            record_event(session, new.id, AI_EVENT, {"engines": sorted(engines)})
         session.commit()
         new_id = new.id
     if footage_sb is not None:

@@ -21,7 +21,13 @@ def _default_client(
 ) -> Any:
     from gradio_client import Client
 
-    return Client(space, token=token, download_files=download_files, verbose=verbose)
+    return Client(
+        space,
+        token=token,
+        download_files=download_files,
+        verbose=verbose,
+        analytics_enabled=False,
+    )
 
 
 def _handle_file(path: Path) -> Any:
@@ -72,6 +78,7 @@ class HuggingFaceSpaces:
 
     def _run(self, space: str, api_name: str, inputs: dict[str, Any], out: Path) -> Path:
         with tempfile.TemporaryDirectory(prefix="bscode-hf-", ignore_cleanup_errors=True) as tmp:
+            client = None
             try:
                 client = self.client_factory(
                     space, token=self.token, download_files=tmp, verbose=False
@@ -87,6 +94,10 @@ class HuggingFaceSpaces:
                         "Hugging Face ya no tiene cuota gratuita por hoy."
                     ) from None
                 raise VisualError("Hugging Face no respondió.") from None
+            finally:  # each client keeps a thread and a connection open until it is closed
+                close = getattr(client, "close", None)
+                if callable(close):
+                    close()
 
             src = _extract_path(raw, Path(tmp))
             out = Path(out)

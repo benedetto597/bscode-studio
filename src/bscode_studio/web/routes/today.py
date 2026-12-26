@@ -12,13 +12,12 @@ from sqlalchemy.orm import Session
 
 from bscode_studio.db.models import Draft, Example, Publication
 from bscode_studio.domain.enums import DraftState, Platform, PubStatus
-from bscode_studio.ideas.local import fetch_local_new
 from bscode_studio.ideas.select import count_usable
 from bscode_studio.learning import explain
 from bscode_studio.learning.store import scripted_storyboard
 from bscode_studio.learning.traits import traits_of
 from bscode_studio.pipeline import discard
-from bscode_studio.pipeline.batch import _recent_keywords
+from bscode_studio.pipeline.batch import candidate_ideas, recent_keywords
 from bscode_studio.pipeline.board import Bucket, Placement, place
 from bscode_studio.pipeline.platforms import active_platforms, paused_platforms
 from bscode_studio.pipeline.services import Services
@@ -91,13 +90,11 @@ class FilterLink:
 
 def usable_ideas(svc: Services) -> int | None:
     """Ideas the next batch could still pick; None if the queue cannot be read."""
-    lines = svc.settings.enabled_lines
     try:
         with svc.session_factory() as session:
-            known = {(d.idea_id, d.idea_source) for d in session.scalars(select(Draft))}
-            candidates = svc.radar.fetch_new(lines) + fetch_local_new(session, lines)
-            candidates = [c for c in candidates if (c.id, c.source) not in known]
-            return count_usable(candidates, _recent_keywords(session, svc.clock()))
+            return count_usable(
+                candidate_ideas(svc, session), recent_keywords(session, svc.clock())
+            )
     except Exception:
         log.exception("could not count usable ideas")
         return None

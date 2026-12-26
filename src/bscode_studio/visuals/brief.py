@@ -102,15 +102,18 @@ def _fallback_brief(beat: Beat) -> VisualBrief:
     return VisualBrief(beat_id=beat.id, subject=subject, motion=_FALLBACK_MOTION)
 
 
-def briefs_for(author: Any, sb: Storyboard, beats: list[Beat]) -> list[VisualBrief]:
-    """Ask ``author`` for one brief per beat; fall back per scene so this never raises."""
+def briefs_for(
+    author: Any, sb: Storyboard, beats: list[Beat], error: str | None = None
+) -> list[VisualBrief]:
+    """Ask ``author`` for one brief per beat; fall back per scene so this never raises.
+    ``error`` says what was wrong with the previous picture."""
     if not beats:
         return []
     described: dict[str, VisualScene] = {}
     describe = getattr(author, "describe_visuals", None)
     if callable(describe):
         try:
-            plan = describe(sb, beats)
+            plan = describe(sb, beats, error=error)
         except Exception as exc:
             log.warning("describe_visuals failed: %s", type(exc).__name__)
         else:

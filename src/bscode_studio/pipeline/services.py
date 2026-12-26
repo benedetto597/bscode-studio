@@ -24,6 +24,7 @@ from bscode_studio.render.engine import RenderPreset, render_storyboard
 from bscode_studio.render.html.probe import check_custom_fragment
 from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.thumbnail.render import render_thumbnail
+from bscode_studio.visuals.make import VisualMaker
 from bscode_studio.voice.transcribe import transcribe
 
 # Media layout: settings.media_dir/<draft_id>/<name>
@@ -70,6 +71,8 @@ class Services:
     thumbnail: Callable[..., Path] = render_thumbnail
     # Accepts or refuses an LLM ``custom`` fragment (raises with the reasons).
     probe_custom: Callable[..., None] = check_custom_fragment
+    # Draws the AI backdrops; None = no engine set up (tests)
+    visual_maker: VisualMaker | None = None
     brand: Brand = field(default_factory=Brand)
     brand_dir: Path = DEFAULT_BRAND_DIR
     preview_preset: RenderPreset = RenderPreset.preview
