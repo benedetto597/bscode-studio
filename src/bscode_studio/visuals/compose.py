@@ -10,7 +10,9 @@ from PIL import Image, ImageColor
 
 from bscode_studio.brand import Brand
 
-WINDOW = (0.05, 0.36)  # part of the frame that the title, the keyword and the list leave free
+# Part of the frame that stays free above the text and inside it while the camera moves closer.
+WINDOW = (0.11, 0.33)
+MAX_WIDTH = 0.8
 MIN_SCALE = 0.55
 FULL_FRAME = 0.85  # taller than this there is no single subject: it is a texture
 MAX_WARM = 0.35  # the second brand colour is for details
@@ -45,9 +47,9 @@ def recolor(img: Image.Image, brand: Brand) -> Image.Image:
 
 
 def _span(profile: np.ndarray) -> tuple[float, float]:
-    """Where 96 % of ``profile`` is, as fractions of its length."""
+    """Where 99 % of ``profile`` is, as fractions of its length."""
     total = np.cumsum(profile) / profile.sum()
-    first, last = np.searchsorted(total, (0.02, 0.98))
+    first, last = np.searchsorted(total, (0.005, 0.995))
     return first / len(profile), (last + 1) / len(profile)
 
 
@@ -62,9 +64,10 @@ def raise_subject(img: Image.Image) -> Image.Image:
     top, bottom = _span(energy.sum(axis=1))
     left, right = _span(energy.sum(axis=0))
     room = WINDOW[1] - WINDOW[0]
-    if bottom - top > FULL_FRAME or bottom <= WINDOW[1]:
+    fits = WINDOW[0] <= top and bottom <= WINDOW[1] and right - left <= MAX_WIDTH
+    if bottom - top > FULL_FRAME or fits:
         return img
-    scale = max(MIN_SCALE, min(1.0, room / (bottom - top)))
+    scale = max(MIN_SCALE, min(1.0, room / (bottom - top), MAX_WIDTH / (right - left)))
     width, height = img.size
     size = (round(width * scale), round(height * scale))
     x = round(width / 2 - (left + right) / 2 * size[0])

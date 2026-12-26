@@ -45,7 +45,7 @@ def test_a_small_warm_detail_keeps_the_second_colour():
 
 
 def test_a_subject_already_at_the_top_does_not_move():
-    img = _picture(((85, 40, 185, 140), BLUE))
+    img = _picture(((85, 56, 185, 154), BLUE))
     assert raise_subject(img) is img
 
 
@@ -60,6 +60,13 @@ def test_a_flat_picture_is_left_alone(color):
     img = Image.new("RGB", SIZE, color)
     assert raise_subject(img) is img
     assert fit_brand(img, Brand()).size == SIZE
+
+
+def test_a_wide_subject_shrinks_so_the_camera_does_not_cut_it():
+    img = _picture(((2, 60, 268, 140), BLUE))
+    bright = np.asarray(raise_subject(img).convert("L")).max(axis=0) > 60
+    columns = np.flatnonzero(bright)
+    assert 0.70 < (columns[-1] - columns[0]) / SIZE[0] < 0.84
 
 
 def test_a_texture_that_fills_the_frame_does_not_move():
