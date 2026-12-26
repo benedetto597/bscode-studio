@@ -7,7 +7,7 @@
 param(
     [string]$Ref = 'main',
     [string]$Stable,
-    [switch]$Restart  # restart the panel afterwards, to load the new code
+    [switch]$Restart  # restart the panel, to load the new code (or its new dependencies)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,29 +20,53 @@ function Invoke-Checked([string]$Exe, [string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') failed (exit $LASTEXITCODE)" }
 }
 
+function Test-StableRunning {
+    [bool](Get-CimInstance Win32_Process |
+        Where-Object { "$($_.ExecutablePath)".StartsWith("$Stable\.venv\", 'OrdinalIgnoreCase') })
+}
+
 $commit = git -C $main rev-parse --verify --quiet "$Ref^{commit}"
 if (-not $commit) { throw "Unknown version: $Ref" }
+$restartPanel = Join-Path $PSScriptRoot 'restart-panel.ps1'
+$python = Join-Path $Stable '.venv\Scripts\python.exe'
+
+# Written only after a complete install, so one that failed halfway is done again.
+$marker = Join-Path $Stable '.venv\installed-pyproject.txt'
+$wanted = git -C $main rev-parse "${commit}:pyproject.toml"
+$fresh = -not (Test-Path $python)
+$install = $fresh -or -not (Test-Path $marker) -or (Get-Content $marker) -ne $wanted
 
 if (Test-Path $Stable) {
     if (git -C $Stable status --porcelain) { throw "$Stable has local changes. Nothing was updated." }
-    $before = git -C $Stable rev-parse HEAD
-    Invoke-Checked git @('-C', $Stable, 'checkout', '--quiet', '--detach', $commit)
-} else {
-    $before = ''
-    Invoke-Checked git @('-C', $main, 'worktree', 'add', '--detach', $Stable, $commit)
 }
 
-$python = Join-Path $Stable '.venv\Scripts\python.exe'
-$fresh = -not (Test-Path $python)
-if ($fresh) { Invoke-Checked python @('-m', 'venv', (Join-Path $Stable '.venv')) }
-$changed = $before -and (git -C $Stable diff --name-only $before $commit -- pyproject.toml)
-if ($fresh -or $changed) {
-    # Same versions as the folder where they were tested.
-    $pins = Join-Path $Stable '.venv\tested-versions.txt'
-    & (Join-Path $main '.venv\Scripts\python.exe') -m pip freeze --exclude-editable |
-        Out-File -Encoding ascii $pins
-    Invoke-Checked $python @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '-e', $Stable, '-c', $pins)
+# Windows does not let pip replace bscode-studio.exe while the panel runs it.
+if ($install -and (Test-StableRunning)) {
+    if (-not $Restart) {
+        throw 'The panel is running and this version needs an install: add -Restart. Nothing was updated.'
+    }
+    & $restartPanel -StopOnly
 }
-Write-Host "Stable copy: $Stable at $(git -C $Stable log -1 --format='%h %s')"
-
-if ($Restart) { & (Join-Path $Stable 'scripts\restart-panel.ps1') }
+try {
+    if ($install -and (Test-StableRunning)) {
+        throw 'A scheduled task is running from the stable copy: try again later. Nothing was updated.'
+    }
+    if (Test-Path $Stable) {
+        Invoke-Checked git @('-C', $Stable, 'checkout', '--quiet', '--detach', $commit)
+    } else {
+        Invoke-Checked git @('-C', $main, 'worktree', 'add', '--detach', $Stable, $commit)
+    }
+    if ($fresh) { Invoke-Checked python @('-m', 'venv', (Join-Path $Stable '.venv')) }
+    if ($install) {
+        # Same versions as the folder where they were tested.
+        $pins = Join-Path $Stable '.venv\tested-versions.txt'
+        & (Join-Path $main '.venv\Scripts\python.exe') -m pip freeze --exclude-editable |
+            Out-File -Encoding ascii $pins
+        Remove-Item $marker -ErrorAction SilentlyContinue
+        Invoke-Checked $python @('-m', 'pip', 'install', '--quiet', '--disable-pip-version-check', '-e', $Stable, '-c', $pins)
+        $wanted | Out-File -Encoding ascii $marker
+    }
+    Write-Host "Stable copy: $Stable at $(git -C $Stable log -1 --format='%h %s')"
+} finally {
+    if ($Restart) { & $restartPanel }  # also after a failure: a stopped panel must come back
+}

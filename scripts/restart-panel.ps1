@@ -10,7 +10,8 @@ param(
     [string]$TaskName = 'BSCode Studio Panel',
     [int]$Port = 8765,
     [int]$StopTimeoutSeconds = 60,
-    [int]$TimeoutSeconds = 300
+    [int]$TimeoutSeconds = 300,
+    [switch]$StopOnly  # leave it stopped, for update-stable.ps1 to install dependencies
 )
 
 $ErrorActionPreference = 'Stop'
@@ -75,6 +76,11 @@ while ((Get-PortOwner) -or (Test-TaskRunning)) {
         throw "The old panel did not finish stopping within $StopTimeoutSeconds s. The panel is off: run this script again."
     }
     Start-Sleep -Seconds 1
+}
+
+if ($StopOnly) {
+    Write-Host 'Panel stopped.'
+    return
 }
 
 Start-ScheduledTask -TaskName $TaskName

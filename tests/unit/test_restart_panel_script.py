@@ -76,6 +76,7 @@ SCENARIOS = {
     "never_ready": {"boot": NEVER},
     "never_stops": {"release": NEVER},
     "port_taken": {"owner": 99},
+    "stop_only": {"release": 1, "flags": "-StopOnly"},
 }
 
 
@@ -85,10 +86,13 @@ def outputs() -> dict[str, str]:
     parts = [FAKE_WINDOWS]
     for name, values in SCENARIOS.items():
         state = {"release": 0, "boot": 0, "dies": NEVER, "owner": 12} | values
+        flags = state.pop("flags", "")
         parts.append("; ".join(f"${k} = {v}" for k, v in state.items()))
         parts.append("$global:sec = 0; $global:killed = $null; $global:started = $null")
         parts.append(f"'@@{name}'")
-        parts.append(f'try {{ & \'{SCRIPT}\'; "EXIT $LASTEXITCODE" }} catch {{ "THROW $_" }}')
+        parts.append(
+            f'try {{ & \'{SCRIPT}\' {flags}; "EXIT $LASTEXITCODE" }} catch {{ "THROW $_" }}'
+        )
     cmd = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", "-"]
     # "-Command -" runs a block typed on stdin only after an empty line
     code = "\n\n".join(parts) + "\n\n"
@@ -131,3 +135,8 @@ def test_stops_nothing_when_another_program_has_the_port(outputs):
     out = outputs["port_taken"]
     assert "THROW Port 8765 belongs to another program (PID 99, other.exe)" in out
     assert "KILL" not in out and "START" not in out
+
+
+def test_can_leave_the_panel_stopped(outputs):
+    out = outputs["stop_only"]
+    assert "KILL 11" in out and "Panel stopped." in out and "START" not in out

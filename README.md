@@ -190,7 +190,7 @@ The panel scheduled task runs hidden (no console window) and restarts up to 3 ti
 The tasks should not run the folder where you develop: a half-done change, or its migration, would reach the real data at 02:00. `scripts\update-stable.ps1` keeps `bscode-studio-estable` next to this folder, a git worktree with its own venv at one approved version. The `.env` stays in one place, so the tasks start in the folder that has it:
 
 ```powershell
-.\scripts\update-stable.ps1 -Ref main                                                  # create it, or move it to a new version (add -Restart to reload the panel)
+.\scripts\update-stable.ps1 -Ref main                                                  # create it, or move it to a new version (add -Restart to reload the panel; new dependencies need it)
 ..\bscode-studio-estable\scripts\register-tasks.ps1 -ConfigDir (Get-Location).Path     # point the batch and the panel at it (once)
 ```
 
@@ -231,7 +231,7 @@ All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.e
 | `AUTHOR_ORDER`, `CLAUDE_BIN` | `["claude","gemini"]`, `claude` | Ordered LLM author chain and Claude Code CLI binary |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | unset | Fallback Gemini API credentials (leave unset to disable Gemini) |
 | `AGY_BIN`, `AGY_IMAGE_MODEL` | `agy`, `gemini-4-hydrogen-low` | Antigravity CLI that draws the AI scenes with the Google subscription (no API key) |
-| `HF_TOKEN`, `HF_IMAGE_SPACE`, `HF_CLIP_SPACE` | unset, FLUX.1-schnell, Wan 2.2 | Hugging Face Spaces for AI scenes; the optional read token only raises the free daily quota |
+| `HF_TOKEN`, `HF_IMAGE_SPACE`, `HF_CLIP_SPACE` | unset, FLUX.1-schnell, Wan 2.2 | Hugging Face Spaces for AI scenes; without the read token of a free account the daily quota is only enough for a few pieces |
 | `HANDLE`, `DEFAULT_REPO_URL`, `EXAMPLES_REPO` | `@bscodedev`, `https://github.com/benedetto597`, `benedetto597/bscode-examples` | Brand handle override (`HANDLE` wins over `brand/brand.toml`) and companion code examples repository |
 | `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL`, `GITLEAKS_PATH` | unset | Commit identity for `EXAMPLES_REPO` and optional path to `gitleaks` binary (unset = regex scan only) |
 | `TIMEZONE`, `SCHEDULE_DEFAULTS` | `America/Tegucigalpa`, YT `18:00` / IG & FB `19:00` / TT `20:00` | Default scheduling timezone and per-platform time slots |
