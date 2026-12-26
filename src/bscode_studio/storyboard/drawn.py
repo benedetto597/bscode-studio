@@ -206,7 +206,7 @@ class Side(BaseModel):
     title: str = Field(min_length=1, max_length=14)
     art: str
     value: str | None = Field(default=None, max_length=10)
-    points: list[Annotated[str, Field(min_length=1, max_length=18)]] = Field(
+    points: list[Annotated[str, Field(min_length=1, max_length=24)]] = Field(
         default_factory=list, max_length=2
     )
     level: float | None = Field(default=None, ge=0, le=1)

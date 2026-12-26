@@ -11,16 +11,16 @@ Gemini had no weekly quota until 19:02, so Claude wrote the engine and the drawi
 
 ## Tasks
 
-- [ ] 1. Pieces: `storyboard/art.py` (names, which ones fill), `templates/art/*.svg.j2`,
+- [x] 1. Pieces: `storyboard/art.py` (names, which ones fill), `templates/art/*.svg.j2`,
   `static/kinds/art.css`. Test: names and files match; every piece renders only allowed colours.
-- [ ] 2. Schema: `SceneParams`, `ChartParams`, `TimelineParams`, `VersusParams`, `art` in `title_card`,
+- [x] 2. Schema: `SceneParams`, `ChartParams`, `TimelineParams`, `VersusParams`, `art` in `title_card`,
   `keyword` and `stat`. Test: references, limits and messages.
-- [ ] 3. Engine: `render/html/stage.py` (geometry of `scene`, pure), `render/html/kinds_d.py` (plans),
+- [x] 3. Engine: `render/html/stage.py` (geometry of `scene`, pure), `render/html/kinds_d.py` (plans),
   four templates, `static/kinds/kinds_d.css`. Test: zone, legibility, longest texts, same frame twice.
-- [ ] 4. Author: prompt, `authoring/rhythm.py`, one retry in the chain, learning labels.
-- [ ] 5. Captions with the current word highlighted.
-- [ ] 6. AI pictures as pieces: framed in `keyword` and `stat`, `hero` in `scene`.
-- [ ] 7. Real drafts on a copy of the data, full suite, checkpoint and README.
+- [x] 4. Author: prompt, `authoring/rhythm.py`, one retry in the chain, learning labels.
+- [x] 5. Captions with the current word highlighted.
+- [x] 6. AI pictures as pieces: framed in `keyword` and `stat`, `hero` in `scene`.
+- [x] 7. Real drafts on a copy of the data, full suite, checkpoint and README.
 
 ## Review Focus
 

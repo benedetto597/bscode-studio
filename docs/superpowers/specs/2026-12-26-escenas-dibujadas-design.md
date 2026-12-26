@@ -17,7 +17,7 @@ each. Text in boxes, few changes per scene.
   leaves the frame or goes off brand.
 - No picture quota for any of this. AI pictures become one more piece of the scene.
 - Captions show a short phrase with the word being said highlighted.
-- Drafts written before this keep rendering exactly as they did.
+- The scenes of drafts written before this keep rendering exactly as they did.
 
 Non-goals: copying the layout, colours or logo of the reference channel; news screenshots or quotes
 written by the author (it could invent them); AI voices; free drawing by the author on every scene.
@@ -57,8 +57,8 @@ the reasons; if the second one still breaks it, it is used anyway. A draft is ne
 
 ## Captions
 
-Phrases of up to five words or 26 characters. Said words white, the current one in the accent, the rest
-grey. One line, same place as before. The `.srt` files do not change.
+Phrases of up to five words or 22 characters, what fits on one line at this size. Said words white, the current one in the accent, the rest
+grey; key terms keep the accent once said. One line, same place as before. The `.srt` files do not change.
 
 ## AI pictures
 

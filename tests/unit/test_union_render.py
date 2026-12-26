@@ -335,11 +335,11 @@ def test_prompt_requires_sub_icon_and_sections():
     assert "orange serif" in lower
     assert "repeat" in lower
     # concept_flow objects, sub, icon, new icons, highlight bounds
-    assert '"sub"' in prompt and '"icon"' in prompt
+    assert "`sub`" in prompt and "`icon`" in prompt
     assert "help-circle" in prompt and "list" in prompt
     assert "at most 2" in lower
     # array_steps title & tagline
-    assert '"title"' in prompt and '"tagline"' in prompt
+    assert "title:" in prompt and "tagline:" in prompt
     assert "22" in prompt and "24" in prompt
     # sections required
     assert "2-4 sections" in lower

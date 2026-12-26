@@ -244,7 +244,7 @@ def plan_scene(
                     "gone": None,
                     "text": text,
                     "size": fit_px(text, ZONE_W - 46 - (34 if step.mark else 0), 26, 17),
-                    "tone": _MARK_TONE.get(step.mark or "", "blue"),
+                    "tone": _MARK_TONE.get(step.mark or "", "accent"),
                     "mark": step.mark,
                     "when": when,
                 }

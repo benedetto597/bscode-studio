@@ -126,7 +126,7 @@ def route(a: Spot, b: Spot) -> Line:
 def camera(spot: Spot, stage: Stage, scale: float) -> str:
     """CSS transform (origin 0 0) that moves in on ``spot`` without losing the others."""
     mid_y = (stage.top + stage.tags_top) / 2
-    pull = 0.45
+    pull = 0.2  # any more and the neighbour's label leaves the frame
     x = spot.cx + pull * (ZONE_W / 2 - spot.cx) - scale * spot.cx
     y = spot.cy + pull * (mid_y - spot.cy) - scale * spot.cy
     return f"translate({x:.1f}px, {y:.1f}px) scale({scale:g})"

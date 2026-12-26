@@ -1,7 +1,7 @@
 {%- import 'partials/art.html.j2' as d with context -%}
 <div class="zone">
   {%- if ctx.art and not beat.backdrop %}
-  <div class="lead-art tone-blue" aria-hidden="true" style="{{ d.enter(ctx.key_anim, ctx.hook_key) }}">{{ d.piece(ctx.art.name, ctx.art.fill) }}</div>
+  <div class="lead-art tone-accent" aria-hidden="true" style="{{ d.enter(ctx.key_anim, ctx.hook_key) }}">{{ d.piece(ctx.art.name, ctx.art.fill) }}</div>
   {%- endif %}
   <div class="tc-glow" aria-hidden="true" style="animation: fadeIn {{ '%.4f'|format(ctx.step_keyword.dur) }}s var(--ease) {{ '%.4f'|format(ctx.step_keyword.start) }}s both;"></div>
   {%- if ctx.kicker %}

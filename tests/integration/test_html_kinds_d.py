@@ -100,7 +100,7 @@ CASES: dict[str, tuple[str, dict]] = {
                 "art": "ram",
                 "level": 1,
                 "value": "1.000.000x",
-                "points": ["Punto de 18 letras", "MMMMMMMM MMMMMMMMM"],
+                "points": ["Micro a milisegundos ok", "Un punto de 24 letras m"],
                 "mark": "fail",
             },
             "right": {
@@ -199,3 +199,23 @@ def test_the_optional_piece_leaves_room_for_the_text(kind, params):
     boxes = render_last_frame(one_beat(kind, params, est_seconds=5), duration=5)
     assert_in_zone(boxes)
     assert min(b.fs for b in boxes if b.text) >= 15
+
+
+def test_the_same_second_is_always_the_same_picture(tmp_path):
+    """Frames are captured by several browsers at once: fans, eyes and packets must agree."""
+    params = {
+        "rows": [
+            [actor("a", "gpu"), actor("b", "bot")],
+            [actor("c", "gauge"), actor("d", "clock")],
+        ],
+        "steps": [
+            {"do": "show", "who": ["a", "b", "c", "d"]},
+            {"do": "send", "who": "a", "to": "d"},
+            {"do": "fill", "who": "c", "level": 0.9},
+            {"do": "focus", "who": "c"},
+        ],
+    }
+    beat, shots = one_beat("scene", params), [tmp_path / "1.jpg", tmp_path / "2.jpg"]
+    for shot in shots:
+        render_last_frame(beat, at=2.3, shot=shot)
+    assert shots[0].read_bytes() == shots[1].read_bytes()

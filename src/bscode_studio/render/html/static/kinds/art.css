@@ -1,10 +1,17 @@
 /* Drawn pieces (templates/art): line art in a 120x120 box. A piece takes its color from the
  * tone of whatever holds it; only the brand palette is used. */
 
-.tone-blue {
+.tone-accent {
   --t: var(--accent);
   --t-rgb: var(--accent-rgb);
   --t-hi: var(--accent-tint);
+}
+
+/* Always blue: in a video with another accent, a piece still tells itself apart. */
+.tone-blue {
+  --t: var(--blue);
+  --t-rgb: var(--blue-rgb);
+  --t-hi: var(--blue-tint);
 }
 
 .tone-green {

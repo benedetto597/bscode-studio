@@ -4,6 +4,19 @@ Updated: 2026-12-26 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## Drawn scenes (branch `feat/escenas-dibujadas`, 2026-12-26, not merged)
+
+Spec `docs/superpowers/specs/2026-12-26-escenas-dibujadas-design.md`, plan `docs/superpowers/plans/2026-12-26-escenas-dibujadas.md`. Gemini had no quota until 19:02, so Claude wrote it.
+
+- **What it does**: 54 drawn pieces (`templates/art/`, names in `storyboard/art.py`) and four kinds: `scene`, `chart`, `timeline`, `versus` (`storyboard/drawn.py`, `render/html/kinds_d.py`, geometry in `stage.py`). `title_card`, `keyword` and `stat` accept an optional `art`.
+- **The author**: new rules in `prompts/storyboard.md`; `authoring/rhythm.py` sends a dull storyboard back once and uses it anyway if the retry fails. The longest retry takes 25,752 of the 29,000 characters allowed in the command line.
+- **Captions**: up to five words or 22 characters, the current word in the accent.
+- **AI pictures**: full frame only on `title_card`; framed in `keyword` and `stat`; in `scene` they replace the drawing of the `hero`.
+- **Checked**: the 46 saved drafts with a storyboard build the same page as before (styles aside). Three real scripts from Claude used the new kinds without being asked twice for taste; final render time per second of video did not change.
+- **To add a piece**: one file in `templates/art/`, its name in `PIECES` and in the prompt; the tests compare the three.
+
+Next step: ask Edgar for the merge to `main`, the push and the update of `bscode-studio-estable`. No database migration.
+
 ## Draft with AI scenes (merged to `main`, 2026-12-26)
 
 Spec `docs/superpowers/specs/2026-12-26-borrador-con-ia-design.md`, plan `docs/superpowers/plans/2026-12-26-borrador-con-ia.md`. Gemini implemented the engines (T-0240) and the panel (T-0244); Claude wrote the acceptance tests, the renderer layer, the draft pipeline and the reviews.

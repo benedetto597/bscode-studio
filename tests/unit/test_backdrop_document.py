@@ -29,10 +29,11 @@ def _beat(beat_id: str, kind: str, params: dict) -> Beat:
     )
 
 
-def _board() -> Storyboard:
+def _board(second: str = "keyword") -> Storyboard:
+    params = {"keyword": {"word": "B-tree"}, "title_card": {"text": "B-tree"}}[second]
     beats = [
         _beat("b1", "title_card", {"text": "Índices en SQL"}),
-        _beat("b2", "keyword", {"word": "B-tree"}),
+        _beat("b2", second, params),
         _beat("b3", "cta", {"repo_label": "github.com/x/y"}),
     ]
     return Storyboard.model_construct(beats=beats, accent="blue")
@@ -70,17 +71,25 @@ def test_the_picture_pushes_in_on_the_clock_of_its_scene():
 
 
 def test_the_first_scene_shows_its_backdrop_at_once_and_later_ones_fade_in():
-    html = _build(b1=Backdrop(Path("b1.jpg")), b2=Backdrop(Path("b2.jpg")))
+    pictures = {"b1": Backdrop(Path("b1.jpg")), "b2": Backdrop(Path("b2.jpg"))}
+    html = build_document(_board("title_card"), DURS, Brand(), fps=30, backdrops=pictures)
     assert "bdIn" not in _section(html, 0)
     assert "bdIn 0.40s ease-out 3.0000s both" in _section(html, 1)
 
 
 def test_a_clip_lists_its_frames_for_the_runtime():
     html = _build(b2=Backdrop(Path("b2"), frames=16, fps=16))
-    layer = _section(html, 1).split("bd-layer")[1].split("bd-scrim")[0]
+    layer = _section(html, 1).split("pic-frame")[1].split("kw-word")[0]
     assert "<canvas" in layer and "<img" not in layer
     for attr in ('data-clip="bg/b2/"', 'data-frames="16"', 'data-fps="16"', 'data-start="3.0000"'):
         assert attr in layer
+
+
+def test_outside_the_opening_card_the_picture_is_a_framed_piece():
+    second = _section(_build(b2=Backdrop(Path("b2.jpg"))), 1)
+    assert "has-backdrop" not in second and "bd-layer" not in second
+    assert second.index("pic-frame") < second.index("kw-word")
+    assert 'aria-hidden="true"' in second.split("pic-frame")[1].split(">")[0]
 
 
 @pytest.mark.parametrize("name", ["b3", "nope"])
