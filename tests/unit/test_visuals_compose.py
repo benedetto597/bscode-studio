@@ -7,7 +7,14 @@ import pytest
 from PIL import Image, ImageDraw
 
 from bscode_studio.brand import Brand
-from bscode_studio.visuals.compose import WINDOW, fit_brand, raise_subject, recolor
+from bscode_studio.visuals.compose import (
+    MAX_ZOOM,
+    WINDOW,
+    fit_brand,
+    piece_zoom,
+    raise_subject,
+    recolor,
+)
 
 SIZE = (270, 480)
 BLUE, ORANGE, YELLOW = "#2f81f7", "#f0883e", "#ffe080"
@@ -82,3 +89,29 @@ def test_the_moved_picture_has_no_visible_border():
     ImageDraw.Draw(img).ellipse((85, 190, 185, 290), fill=BLUE)
     out = np.asarray(raise_subject(img).convert("L"), dtype=int)
     assert np.abs(np.diff(out[:, 5])).max() <= 2
+
+
+@pytest.mark.parametrize(
+    ("half_width", "half_height", "zoom"),
+    [
+        (0.40, 0.03, 1.05),  # the widest allowed: whole, almost without margin
+        (0.13, 0.075, MAX_ZOOM),  # a small compact object comes closer
+        (0.50, 0.50, 1.0),  # a picture without a single subject
+    ],
+)
+def test_a_piece_shows_its_subject_as_large_as_it_fits(half_width, half_height, zoom):
+    img = Image.new("RGB", (540, 960), "#0d1117")
+    x, y = 540 * half_width, 960 * half_height
+    middle = 960 * sum(WINDOW) / 2 if half_height < 0.5 else 480
+    box = (270 - x, middle - y, 270 + x, middle + y)
+    draw = ImageDraw.Draw(img)
+    if half_height < 0.5:
+        draw.rectangle(box, fill="#2f81f7")
+    else:
+        for row in range(0, 960, 80):
+            draw.rectangle((0, row, 539, row + 30), fill="#2f81f7")
+    assert piece_zoom(img) == pytest.approx(zoom, abs=0.05)
+
+
+def test_a_piece_without_a_subject_is_shown_as_it_is():
+    assert piece_zoom(Image.new("RGB", (540, 960), "#0d1117")) == 1.0

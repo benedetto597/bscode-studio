@@ -17,6 +17,7 @@ from bscode_studio.render.html.capture import Backdrop, still
 from bscode_studio.render.html.document import build_document
 from bscode_studio.render.html.probe import measure_beat
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.compose import MAX_WIDTH, WINDOW
 from bscode_studio.visuals.store import Visual, frames_dir, image_path, save_visuals
 from bscode_studio.voice.clean import run_ffmpeg
 
@@ -134,6 +135,25 @@ def test_elsewhere_the_picture_is_one_framed_piece_and_the_text_keeps_its_place(
     x0, y0, x1, y1 = _blue_box(with_it)
     assert 24 <= x0 < x1 <= 516 and 120 <= y0 < y1 <= 672
     assert (x1 - x0) * (y1 - y0) > 8000
+
+
+@pytest.mark.browser
+@pytest.mark.parametrize("name", ["keyword", "scene"])
+def test_the_widest_subject_is_seen_whole_in_its_piece(name, tmp_path):
+    """A real balance lost both pans: a subject may take ``MAX_WIDTH`` of the picture."""
+    img = Image.new("RGB", (1080, 1920), BRAND.bg)
+    draw = ImageDraw.Draw(img)
+    left, right = round(540 - 540 * MAX_WIDTH), round(540 + 540 * MAX_WIDTH)
+    y = round(1920 * sum(WINDOW) / 2)
+    draw.rectangle((left, y - 60, left + 60, y + 60), fill=(255, 0, 0))
+    draw.rectangle((right - 60, y - 60, right, y + 60), fill=(0, 255, 0))
+    img.save(tmp_path / "b1.jpg", quality=95)
+    beat = one_beat(*SCENES[name])
+    shot = _still(beat, Backdrop(tmp_path / "b1.jpg"), tmp_path / "s.png", 3.9)[120:672]
+    r, g, b = shot[..., 0], shot[..., 1], shot[..., 2]
+    ends = [(r > 200) & (g < 70) & (b < 70), (g > 200) & (r < 70) & (b < 70)]
+    widths = [np.ptp(np.nonzero(e)[1]) if e.any() else 0 for e in ends]
+    assert min(widths) >= 0.8 * max(widths) > 4
 
 
 @pytest.mark.browser

@@ -9,6 +9,7 @@ from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 from markupsafe import Markup
+from PIL import Image
 
 from bscode_studio.brand import Brand
 from bscode_studio.brand_tokens import DEEP, css_tokens, font_faces, tint
@@ -17,6 +18,7 @@ from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.compose import piece_zoom
 from bscode_studio.visuals.spec import BACKDROP_KINDS, FULL_BACKDROP_KINDS
 from bscode_studio.voice.transcribe import Word
 
@@ -123,7 +125,17 @@ def _backdrop_view(
         "fps": backdrop.fps,
         "enter": f"bdIn {BACKDROP_FADE:.2f}s ease-out {start:.4f}s both" if index else "",
         "push": f"bdPush {duration:.4f}s linear {start:.4f}s both",
+        "width": f"{100 * _piece_zoom(backdrop):.1f}%" if beat.kind == "scene" else "",
     }
+
+
+def _piece_zoom(backdrop: Backdrop) -> float:
+    source = backdrop.source / "0001.jpg" if backdrop.frames else backdrop.source
+    try:
+        with Image.open(source) as img:
+            return piece_zoom(img)
+    except OSError:  # a missing file leaves the scene without its picture, never without a video
+        return 1.0
 
 
 def custom_fragment(code: str | None, start: float) -> Markup | None:

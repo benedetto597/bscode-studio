@@ -25,7 +25,7 @@
       <div class="d-dimmer" style="{{ c.dim }}">
         <div class="d-body" style="width: {{ '%.1f'|format(c.size) }}px; height: {{ '%.1f'|format(c.size) }}px; {{ c.motion }}">
           {%- if c.hero and beat.backdrop %}
-          <div class="pic-piece" aria-hidden="true">{{ d.picture(beat) }}</div>
+          <div class="pic-piece" aria-hidden="true" style="--pic-w: {{ beat.backdrop.width }};">{{ d.picture(beat) }}</div>
           {%- else %}
           {{ d.piece(c.art, c.fill) }}
           {%- endif %}

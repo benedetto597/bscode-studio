@@ -17,6 +17,8 @@ MIN_SCALE = 0.55
 FULL_FRAME = 0.85  # taller than this there is no single subject: it is a texture
 MAX_WARM = 0.35  # the second brand colour is for details
 FEATHER = 0.08
+PIECE_ROOM = 0.84  # of a small piece: the camera moves up to 12 % closer
+MAX_ZOOM = 1.6
 _NOISE = 0.10
 
 
@@ -53,16 +55,37 @@ def _span(profile: np.ndarray) -> tuple[float, float]:
     return first / len(profile), (last + 1) / len(profile)
 
 
-def raise_subject(img: Image.Image) -> Image.Image:
-    """Move (and shrink, if it is too tall) the subject into :data:`WINDOW`."""
-    small = np.asarray(img.resize((90, 160)), dtype=np.float32) / 255
+def _subject(img: Image.Image) -> tuple[np.ndarray, tuple[float, float, float, float] | None]:
+    """Color around the subject and its box (left, top, right, bottom) in fractions, or None."""
+    small = np.asarray(img.convert("RGB").resize((90, 160)), dtype=np.float32) / 255
     around = np.median(small.reshape(-1, 3), axis=0)
     energy = np.abs(small - around).max(axis=2)
     energy = np.where(energy > _NOISE, energy, 0)
     if energy.sum() < 1:
-        return img
+        return around, None
     top, bottom = _span(energy.sum(axis=1))
     left, right = _span(energy.sum(axis=0))
+    return around, (left, top, right, bottom)
+
+
+def piece_zoom(img: Image.Image) -> float:
+    """Width of a 9:16 picture, in widths of the square piece that shows its :data:`WINDOW`,
+    that makes the subject as large as it can be without losing its ends."""
+    _, box = _subject(img)
+    if box is None:
+        return 1.0
+    left, top, right, bottom = box
+    middle = sum(WINDOW) / 2
+    reach = 2 * max(0.5 - left, right - 0.5, (middle - top) * 16 / 9, (bottom - middle) * 16 / 9)
+    return float(min(MAX_ZOOM, max(1.0, PIECE_ROOM / reach)))
+
+
+def raise_subject(img: Image.Image) -> Image.Image:
+    """Move (and shrink, if it is too tall) the subject into :data:`WINDOW`."""
+    around, box = _subject(img)
+    if box is None:
+        return img
+    left, top, right, bottom = box
     room = WINDOW[1] - WINDOW[0]
     fits = WINDOW[0] <= top and bottom <= WINDOW[1] and right - left <= MAX_WIDTH
     if bottom - top > FULL_FRAME or fits:

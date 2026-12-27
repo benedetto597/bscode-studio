@@ -15,10 +15,10 @@ Spec `docs/superpowers/specs/2026-12-26-escenas-dibujadas-design.md`, plan `docs
 - **Checked**: the 46 saved drafts with a storyboard build the same page as before (styles aside). Three real scripts from Claude used the new kinds without being asked twice for taste; final render time per second of video did not change.
 - **Always the brand blue**: `sb.accent` no longer colors a video (four scripts in a row asked for orange). Orange is only for what goes wrong or is slow, green for what works. The field stays so that saved drafts load.
 - **A scene never opens empty**: its first step does not wait for its word (two seconds of bare background in a real script before this).
-- **Not checked**: new AI pictures inside these scenes. Hugging Face and Gemini were both out of quota that afternoon; an AI script was rendered with a picture made earlier the same day.
+- **With new AI pictures** (2026-12-26, a copy of the databases, engine Gemini): script and three pictures in 373 s, all in the palette. A picture inside a `scene` now comes as close as its subject allows (`piece_zoom`): a balance had lost both pans.
 - **To add a piece**: one file in `templates/art/`, its name in `PIECES` and in the prompt; the tests compare the three.
 
-Next step: one real draft with new AI pictures when there is quota. The drafts saved before were not regenerated. No database migration.
+Next step: nothing pending here. The drafts saved before were not regenerated. No database migration.
 
 ## Draft with AI scenes (merged to `main`, 2026-12-26)
 
