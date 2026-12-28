@@ -475,8 +475,15 @@
     announce(msg);
   });
 
+  // --- service worker (offline fallback for the installed panel) ------------------------
+  function initServiceWorker() {
+    if (!("serviceWorker" in navigator) || !window.isSecureContext) return;
+    navigator.serviceWorker.register("/sw.js").catch(function () { /* ignore */ });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initConfirmDialog();
+    initServiceWorker();
     var hash = (location.hash || "").slice(1);
     var hashTab = hash ? document.getElementById("tab-" + hash) : null;
     if (hashTab) {

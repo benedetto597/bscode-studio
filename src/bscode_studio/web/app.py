@@ -38,6 +38,7 @@ from bscode_studio.web.routes import (
     drafts,
     learning,
     publications,
+    pwa,
     status,
     terminal,
     today,
@@ -54,6 +55,8 @@ CONTENT_SECURITY_POLICY = (
     "media-src 'self' blob:; "
     "font-src 'self'; "
     "connect-src 'self'; "
+    "manifest-src 'self'; "
+    "worker-src 'self'; "
     "form-action 'self'; "
     "base-uri 'none'; "
     "frame-ancestors 'none'"
@@ -198,6 +201,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
     app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
     for module in (
         access,
+        pwa,
         today,
         create,
         ai_draft,

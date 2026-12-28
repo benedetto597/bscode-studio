@@ -186,6 +186,8 @@ bscode-studio doctor
 
 The panel scheduled task runs hidden (no console window) and restarts up to 3 times (1 minute apart) on exit. To load new code, run `scripts\restart-panel.ps1`: `schtasks /End` only stops the hidden PowerShell host, so the script stops the whole process tree, waits until the port is free, runs the task again and waits for the panel to answer. On a busy machine this can take a few minutes; the script waits up to 5 and says whether the panel is still starting or has failed.
 
+To install the panel as an app on Android or desktop, open its HTTPS address in Chrome and choose the three-dot menu > *Install app*. It opens in its own window, though it still needs the PC on and Tailscale connected (when the PC is off, a static offline page explains what to check). If the icon drawing changes, edit `src/bscode_studio/web/static/app/icon.svg` and run `python scripts/make_app_icons.py`; if `offline.*` changes, bump `CACHE` in `src/bscode_studio/web/static/app/sw.js`. Note that two apps hosted on the same host with different ports look the same to Android links (Android ignores the port), so a link from another app must name the package.
+
 ### Code the scheduled tasks run
 
 The tasks should not run the folder where you develop: a half-done change, or its migration, would reach the real data at 02:00. `scripts\update-stable.ps1` keeps `bscode-studio-estable` next to this folder, a git worktree with its own venv at one approved version. The `.env` stays in one place, so the tasks start in the folder that has it:
