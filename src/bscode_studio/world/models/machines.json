@@ -1,0 +1,57 @@
+{
+  "server": {"about": "server cabinet; its slatted front opens and shows fans, memory and disks", "parts": [
+    {"shape": "box", "size": [3.6, 0.16, 2], "tone": "white"},
+    {"shape": "box", "size": [3.6, 0.16, 2], "at": [0, 2.24, 0], "tone": "white"},
+    {"shape": "box", "size": [0.16, 2.4, 2], "at": [-1.72, 0, 0], "n": 2, "step": [3.44, 0, 0], "tone": "white"},
+    {"shape": "box", "size": [3.4, 2.2, 0.12], "at": [0, 0.1, -0.92], "tone": "deep"},
+    {"shape": "ring", "size": [0.86, 0.12], "at": [-1.1, 1.62, 0.1], "axis": "z", "tone": "metal"},
+    {"shape": "ring", "size": [0.86, 0.12], "at": [-0.08, 1.62, 0.1], "axis": "z", "tone": "metal"},
+    {"shape": "box", "size": [0.16, 0.05, 0.34], "at": [-1.1, 1.62, 0.08], "axis": "z", "around": [7, 0.2], "tone": "slate", "role": "spin"},
+    {"shape": "box", "size": [0.16, 0.05, 0.34], "at": [-0.08, 1.62, 0.08], "axis": "z", "around": [7, 0.2], "tone": "slate", "role": "spin"},
+    {"shape": "cyl", "size": [0.2, 0.16], "at": [-1.1, 1.62, 0.12], "axis": "z", "tone": "main"},
+    {"shape": "cyl", "size": [0.2, 0.16], "at": [-0.08, 1.62, 0.12], "axis": "z", "tone": "main"},
+    {"shape": "box", "size": [0.08, 0.9, 0.9], "at": [0.72, 1.16, 0.1], "n": 4, "step": [0.22, 0, 0], "tone": "tint"},
+    {"shape": "box", "size": [3.2, 0.08, 1.5], "at": [0, 1.04, 0.1], "tone": "slate"},
+    {"shape": "box", "size": [0.9, 0.7, 1.2], "at": [-1.05, 0.18, 0.15], "tone": "main"},
+    {"shape": "box", "size": [0.9, 0.22, 1.2], "at": [0, 0.18, 0.15], "n": 3, "step": [0, 0.27, 0], "tone": "slate"},
+    {"shape": "ball", "size": [0.08, 0.08, 0.08], "at": [0.32, 0.25, 0.76], "n": 3, "step": [0, 0.27, 0], "tone": "green", "finish": "glow"},
+    {"shape": "cyl", "size": [0.7, 0.7], "at": [1.08, 0.18, 0.2], "tone": "tint"},
+    {"shape": "box", "size": [3.56, 2.36, 0.1], "at": [0, 0.02, 1.04], "tone": "white", "role": "lid", "pivot": [0, 2.4, 1]},
+    {"shape": "box", "size": [0.12, 2, 0.08], "at": [-1.5, 0.2, 1.12], "n": 13, "step": [0.25, 0, 0], "tone": "main", "role": "lid"}
+  ]},
+  "rack": {"about": "tall data centre rack with many units and small lights", "parts": [
+    {"shape": "box", "size": [1.6, 3.8, 1.5], "tone": "slate"},
+    {"shape": "box", "size": [1.4, 0.3, 0.1], "at": [0, 0.25, 0.76], "n": 9, "step": [0, 0.38, 0], "tone": "deep"},
+    {"shape": "box", "size": [0.7, 0.07, 0.06], "at": [-0.2, 0.37, 0.8], "n": 9, "step": [0, 0.38, 0], "tone": "main"},
+    {"shape": "ball", "size": [0.09, 0.09, 0.09], "at": [0.5, 0.36, 0.82], "n": 9, "step": [0, 0.38, 0], "tone": "tint", "finish": "glow"}
+  ]},
+  "chip": {"about": "processor with pins, seen as a big square with a shiny lid", "parts": [
+    {"shape": "box", "size": [2.6, 0.26, 2.6], "at": [0, 0.2, 0], "tone": "main"},
+    {"shape": "box", "size": [1.7, 0.2, 1.7], "at": [0, 0.44, 0], "tone": "metal"},
+    {"shape": "box", "size": [0.9, 0.05, 0.9], "at": [0, 0.63, 0], "tone": "tint"},
+    {"shape": "box", "size": [0.12, 0.24, 0.5], "at": [-1.05, 0.02, 1.3], "n": 8, "step": [0.3, 0, 0], "tone": "metal"},
+    {"shape": "box", "size": [0.12, 0.24, 0.5], "at": [-1.05, 0.02, -1.3], "n": 8, "step": [0.3, 0, 0], "tone": "metal"},
+    {"shape": "box", "size": [0.5, 0.24, 0.12], "at": [1.3, 0.02, -1.05], "n": 8, "step": [0, 0, 0.3], "tone": "metal"},
+    {"shape": "box", "size": [0.5, 0.24, 0.12], "at": [-1.3, 0.02, -1.05], "n": 8, "step": [0, 0, 0.3], "tone": "metal"}
+  ]},
+  "laptop": {"about": "open laptop with a lit screen", "parts": [
+    {"shape": "box", "size": [2.8, 0.16, 1.9], "tone": "metal"},
+    {"shape": "box", "size": [0.2, 0.05, 0.2], "at": [-1.1, 0.15, -0.55], "n": 9, "step": [0.275, 0, 0], "tone": "deep"},
+    {"shape": "box", "size": [0.2, 0.05, 0.2], "at": [-1.1, 0.15, -0.28], "n": 9, "step": [0.275, 0, 0], "tone": "deep"},
+    {"shape": "box", "size": [0.2, 0.05, 0.2], "at": [-1.1, 0.15, -0.01], "n": 9, "step": [0.275, 0, 0], "tone": "deep"},
+    {"shape": "box", "size": [0.9, 0.03, 0.5], "at": [0, 0.15, 0.55], "tone": "slate"},
+    {"shape": "box", "size": [2.8, 1.8, 0.12], "at": [0, 0.12, -1.1], "rot": [-12, 0, 0], "tone": "metal"},
+    {"shape": "box", "size": [2.56, 1.56, 0.05], "at": [0, 0.25, -1.03], "rot": [-12, 0, 0], "tone": "deep"},
+    {"shape": "box", "size": [1.3, 0.12, 0.05], "at": [-0.45, 1.42, -1.08], "rot": [-12, 0, 0], "tone": "tint", "finish": "glow"},
+    {"shape": "box", "size": [1.9, 0.12, 0.05], "at": [-0.15, 1.13, -1.02], "rot": [-12, 0, 0], "tone": "main", "finish": "glow"},
+    {"shape": "box", "size": [1, 0.12, 0.05], "at": [-0.6, 0.83, -0.96], "rot": [-12, 0, 0], "tone": "main", "finish": "glow"}
+  ]},
+  "phone": {"about": "standing smartphone with a lit screen", "parts": [
+    {"shape": "box", "size": [1.5, 3, 0.2], "tone": "slate"},
+    {"shape": "box", "size": [1.36, 2.84, 0.05], "at": [0, 0.08, 0.1], "tone": "deep"},
+    {"shape": "box", "size": [1.1, 0.42, 0.06], "at": [0, 2.05, 0.14], "tone": "main"},
+    {"shape": "box", "size": [0.3, 0.3, 0.06], "at": [-0.4, 1.45, 0.14], "n": 3, "step": [0.4, 0, 0], "tone": "tint"},
+    {"shape": "box", "size": [0.3, 0.3, 0.06], "at": [-0.4, 1, 0.14], "n": 3, "step": [0.4, 0, 0], "tone": "main"},
+    {"shape": "box", "size": [0.5, 0.06, 0.06], "at": [0, 0.28, 0.14], "tone": "white"}
+  ]}
+}

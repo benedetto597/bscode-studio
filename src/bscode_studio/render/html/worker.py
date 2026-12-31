@@ -11,7 +11,9 @@ from pathlib import Path
 from bscode_studio.brand import load_brand
 from bscode_studio.pipeline.services import load_storyboard
 from bscode_studio.render.html.document import build_document
+from bscode_studio.render.html.world_view import WorldView
 from bscode_studio.voice.transcribe import Word
+from bscode_studio.world.schema import World
 
 
 def run(job_path: Path) -> Path:
@@ -43,6 +45,17 @@ def run(job_path: Path) -> Path:
         beat_id: Backdrop(Path(b["source"]), int(b["frames"]), int(b["fps"]))
         for beat_id, b in (job.get("backdrops") or {}).items()
     }
+    raw_world = job.get("world")
+    world = (
+        WorldView(
+            World.model_validate(raw_world["world"]),
+            frozenset(raw_world["beats"]),
+            int(raw_world["samples"]),
+            float(raw_world["scale"]),
+        )
+        if raw_world
+        else None
+    )
     html = build_document(
         sb,
         durations,
@@ -51,6 +64,7 @@ def run(job_path: Path) -> Path:
         words=words,
         custom_html=custom_code,
         backdrops=backdrops,
+        world=world,
     )
 
     return capture(
@@ -65,6 +79,7 @@ def run(job_path: Path) -> Path:
         on_frame=print_progress,
         logo=brand.logo,
         backdrops=backdrops,
+        world=world is not None,
     )
 
 

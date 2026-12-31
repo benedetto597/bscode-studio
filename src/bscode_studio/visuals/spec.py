@@ -11,9 +11,22 @@ FULL_BACKDROP_KINDS = ("title_card",)
 BACKDROP_KINDS = (*FULL_BACKDROP_KINDS, "keyword", "stat", "scene")
 
 
+# Scenes a 3D world can carry alone, with their headline over it. The others (code, terminal,
+# charts...) say something the world cannot, so they stay as they are.
+WORLD_KINDS = (
+    *BACKDROP_KINDS,
+    "concept_flow",
+    "compare",
+    "list",
+    "timeline",
+    "versus",
+)
+
+
 class Engine(StrEnum):
     gemini = "gemini"
     huggingface = "huggingface"
+    claude = "claude"
 
 
 class VisualError(Exception):

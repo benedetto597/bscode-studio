@@ -1,0 +1,17 @@
+<div class="w-top">
+  <div class="w-head{% if ctx.hook %} w-hook{% endif %}" style="font-size: {{ ctx.px }}px;">
+    {%- for w in ctx.words %}
+    <span class="w-word{% if w.key %} w-key{% endif %}" style="animation: {{ 'w-hook-in' if ctx.opening else 'w-in' }} 0.42s var(--ease) {{ '%.4f'|format(w.at) }}s both;">{{ w.text }}</span>
+    {%- endfor %}
+  </div>
+  {%- if ctx.stats %}
+  <div class="w-stats">
+    {%- for s in ctx.stats %}
+    <div class="w-stat" style="animation: w-in 0.4s var(--ease) {{ '%.4f'|format(s.start) }}s both;">
+      <div class="w-num" style="font-size: {{ ctx.stat_px }}px;"><span data-count data-from="0" data-to="{{ s.to }}" data-start="{{ '%.4f'|format(s.start) }}" data-dur="{{ '%.4f'|format(s.dur) }}" data-decimals="{{ s.decimals }}">0</span>{{ s.unit }}</div>
+      <div class="w-label">{{ s.label }}</div>
+    </div>
+    {%- endfor %}
+  </div>
+  {%- endif %}
+</div>

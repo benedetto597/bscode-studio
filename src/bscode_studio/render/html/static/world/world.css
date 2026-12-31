@@ -1,0 +1,120 @@
+/* A 3D world behind the scenes. Only in documents that have one. */
+
+.has-world {
+  animation: none; /* the camera of the world already moves */
+}
+
+.has-world > .grid,
+.has-world > .glow-bg,
+.has-world > .vignette {
+  display: none;
+}
+
+#world {
+  position: absolute;
+  inset: 0;
+  width: 540px;
+  height: 960px;
+}
+
+/* A usual scene over the world: the world stays there, almost dark. */
+.w-dim {
+  position: absolute;
+  inset: -40px;
+  background: rgba(var(--deep-rgb), 0.88);
+}
+
+.pill > span {
+  background: rgba(var(--deep-rgb), 0.78);
+}
+
+.w-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 128px 36px 90px;
+  background: linear-gradient(
+    rgba(var(--deep-rgb), 0.86),
+    rgba(var(--deep-rgb), 0.62) 62%,
+    transparent
+  );
+}
+
+.w-head {
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--fg);
+  text-shadow: 0 3px 16px rgba(var(--deep-rgb), 0.9);
+}
+
+.w-word {
+  display: inline-block;
+}
+
+.w-key {
+  color: var(--accent-tint);
+  text-shadow:
+    0 0 26px rgba(var(--accent-rgb), 0.85),
+    0 3px 14px rgba(var(--deep-rgb), 0.9);
+}
+
+.w-stats {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.w-stat {
+  flex: 1 1 0;
+  text-align: center;
+}
+
+.w-num {
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--accent-tint);
+  text-shadow: 0 0 30px rgba(var(--accent-rgb), 0.7);
+}
+
+.w-label {
+  margin-top: 6px;
+  font-size: 18px;
+  line-height: 1.1;
+  color: var(--fg);
+}
+
+@keyframes w-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Frame 0 is what the feed shows first: the hook only moves, it is never see-through. */
+@keyframes w-hook-in {
+  from {
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes w-dim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

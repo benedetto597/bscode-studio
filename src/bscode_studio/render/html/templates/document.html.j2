@@ -8,20 +8,31 @@
 {{ accent_override_css }}
 {{ base_css }}
 </style>
+{%- if world %}
+<script src="world/three.min.js"></script>
+<script src="world/world.js"></script>
+<script type="application/json" id="world-data">{{ world.json }}</script>
+{%- endif %}
 <script>
 {{ runtime_js }}
 </script>
 </head>
 <body>
-<div class="stage" style="--total-dur: {{ '%.4f'|format(total_duration) }}s;">
+<div class="stage{% if world %} has-world{% endif %}" style="--total-dur: {{ '%.4f'|format(total_duration) }}s;">
   <div class="grid"></div>
   <div class="glow-bg"></div>
   <div class="vignette"></div>
+  {%- if world %}
+  <canvas id="world" data-samples="{{ world.samples }}" data-scale="{{ world.scale }}"></canvas>
+  {%- endif %}
   {%- for pill in pills %}
   {% include "partials/pill.html.j2" %}
   {%- endfor %}
   {%- for beat in beats %}
   <section class="beat {{ beat.kind_class }}{% if beat.backdrop and beat.backdrop.full %} has-backdrop{% endif %}" data-kind="{{ beat.kind }}" data-start="{{ '%.4f'|format(beat.start) }}" data-end="{{ '%.4f'|format(beat.end) }}" data-label="{{ beat.on_screen_text }}"{% if beat.animation %} style="animation: {{ beat.animation }};"{% endif %}>
+    {%- if beat.dim %}
+    <div class="w-dim" style="animation: w-dim-in 0.40s ease-out {{ '%.4f'|format(beat.start) }}s both;"></div>
+    {%- endif %}
     {%- if beat.backdrop and beat.backdrop.full %}
     {% include "partials/backdrop.html.j2" %}
     {%- endif %}

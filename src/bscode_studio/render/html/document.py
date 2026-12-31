@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from importlib import resources
@@ -16,11 +17,13 @@ from bscode_studio.brand_tokens import DEEP, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
 from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_logo
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
+from bscode_studio.render.html.world_view import WORLD_TEMPLATE, WorldView, plan_headline
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.compose import piece_zoom
 from bscode_studio.visuals.spec import BACKDROP_KINDS, FULL_BACKDROP_KINDS
 from bscode_studio.voice.transcribe import Word
+from bscode_studio.world.timeline import plan_world
 
 EXIT_SECONDS = 0.30
 BACKDROP_FADE = 0.40
@@ -138,6 +141,30 @@ def _piece_zoom(backdrop: Backdrop) -> float:
         return 1.0
 
 
+def _world_view(
+    world: WorldView,
+    sb: Storyboard,
+    durations: Sequence[float],
+    brand: Brand,
+    fps: int,
+    words: Sequence[Word] | None,
+    free: Mapping[str, list[int]],
+) -> dict[str, Any]:
+    data = plan_world(world.world, sb, durations, brand, fps=fps, words=words)
+    for shot in data["shots"]:
+        if shot["beat_id"] in free:
+            shot["safe"] = free[shot["beat_id"]]
+    cursor, dims = 0.0, []
+    for beat, dur in zip(sb.beats, durations, strict=True):
+        if beat.id not in world.beats:
+            dims.append([round(cursor + BACKDROP_FADE, 4), round(cursor + float(dur), 4)])
+        cursor += float(dur)
+    data["dims"] = dims
+    # "<" cannot close the script element that carries the data.
+    raw = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    return {"json": Markup(raw), "samples": world.samples, "scale": world.scale}
+
+
 def custom_fragment(code: str | None, start: float) -> Markup | None:
     """The sanitized fragment on the video clock, or None (unsafe, missing, or old Python
     code left in a draft's cache): the beat then renders as its keyword fallback."""
@@ -159,9 +186,10 @@ def build_document(
     words: Sequence[Word] | None = None,
     custom_html: dict[str, str] | None = None,
     backdrops: Mapping[str, Backdrop] | None = None,
+    world: WorldView | None = None,
 ) -> str:
     """Render a full self-contained HTML document for ``sb``. ``backdrops`` go by beat id; the
-    caller stages their files (see ``capture``)."""
+    caller stages their files and those of ``world`` (see ``capture``)."""
     custom_html = custom_html or {}
     backdrops = backdrops or {}
     if len(durations) != len(sb.beats):
@@ -198,11 +226,17 @@ def build_document(
 
     beat_views: list[dict[str, Any]] = []
     n_beats = len(sb.beats)
+    free: dict[str, list[int]] = {}
     for i, (beat, dur, start, end) in enumerate(
         zip(sb.beats, durations, starts, ends, strict=True)
     ):
         template, kind_class, ctx = None, "", {}
-        if beat.kind == "custom":
+        in_world = world is not None and beat.id in world.beats
+        if in_world:
+            template, kind_class = WORLD_TEMPLATE, "kind-world"
+            ctx = plan_headline(beat, start, float(dur), fps, words)
+            free[beat.id] = ctx["free"]
+        elif beat.kind == "custom":
             fragment = custom_fragment(custom_html.get(beat.id), start)
             if fragment is not None:
                 template, kind_class, ctx = CUSTOM_TEMPLATE, "kind-custom", {"html": fragment}
@@ -223,7 +257,10 @@ def build_document(
                 "animation": _beat_animation(i, n_beats, start, end),
                 "template": template,
                 "ctx": ctx,
-                "backdrop": _backdrop_view(beat, backdrops.get(beat.id), i, start, float(dur)),
+                "backdrop": None
+                if in_world
+                else _backdrop_view(beat, backdrops.get(beat.id), i, start, float(dur)),
+                "dim": world is not None and not in_world,
             }
         )
 
@@ -231,6 +268,8 @@ def build_document(
     css = _static_text("base.css") + "\n" + _kind_css()
     if any(view["backdrop"] for view in beat_views):
         css += "\n" + _static_text("backdrop.css")
+    if world is not None:
+        css += "\n" + _static_text("world/world.css")
     template = _jinja_env().get_template("document.html.j2")
     return template.render(
         font_faces_css=Markup(font_faces(brand, "fonts")),
@@ -243,4 +282,5 @@ def build_document(
         total_duration=total_duration,
         pills=pills,
         beats=beat_views,
+        world=_world_view(world, sb, durations, brand, fps, words, free) if world else None,
     )

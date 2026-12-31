@@ -4,17 +4,20 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import shutil
 import subprocess
 import tempfile
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 from bscode_studio.files import put_in_place
+from bscode_studio.render.html.world_view import stage_world
 from bscode_studio.voice.clean import _resolve as resolve_binary
 
 log = logging.getLogger(__name__)
@@ -30,6 +33,20 @@ _CHROMIUM_ARGS = [
     "--num-raster-threads=1",
     "--disable-partial-raster",
 ]
+
+
+# A 3D world needs the graphics card; without one, Chromium draws it on the processor.
+_WORLD_ARGS = [
+    *(a for a in _CHROMIUM_ARGS if not a.startswith("--disable-gpu")),
+    "--enable-gpu",
+    "--ignore-gpu-blocklist",
+    "--enable-unsafe-swiftshader",
+    *(["--use-angle=d3d11"] if os.name == "nt" else []),
+]
+
+
+def _launch(pw, world: bool):
+    return pw.chromium.launch(headless=True, args=_WORLD_ARGS if world else _CHROMIUM_ARGS)
 
 
 def _check_deadline(deadline: float, timeout: float) -> float:
@@ -103,6 +120,7 @@ def _stage_document(
     assets: Path,
     logo: str | None = None,
     backdrops: Mapping[str, Backdrop] | None = None,
+    world: bool = False,
 ) -> Path:
     index_file = tmp_path / "index.html"
     index_file.write_text(html, encoding="utf-8")
@@ -112,6 +130,8 @@ def _stage_document(
     if logo:
         stage_logo(assets, logo, tmp_path)
     stage_backdrops(backdrops or {}, tmp_path)
+    if world:
+        stage_world(tmp_path)
     return index_file
 
 
@@ -179,6 +199,58 @@ def print_progress(index: int, total: int) -> None:
         print(f"frame {done}/{total}", flush=True)
 
 
+def stills(
+    html: str,
+    assets: Path,
+    shots: Sequence[tuple[float, Path]],
+    *,
+    width: int,
+    height: int,
+    timeout: float = 60.0,
+    logo: str | None = None,
+    backdrops: Mapping[str, Backdrop] | None = None,
+    world: bool = False,
+) -> list[dict[str, Any]]:
+    """Render the frame at each moment of ``shots`` (seconds, PNG) in one browser session.
+    With a ``world``, returns how each thing is seen in each scene (``report`` in world.js)."""
+    scale = _validate_dimensions(width, height)
+
+    from playwright.sync_api import sync_playwright
+
+    pairs = [(t, Path(out).resolve()) for t, out in shots]
+    parts = [out.with_name(out.stem + ".part.png") for _, out in pairs]
+    for _, out in pairs:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    assets = Path(assets)
+    deadline = time.monotonic() + float(timeout)
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="html-still-") as tmp:
+            index_file = _stage_document(Path(tmp), html, assets, logo, backdrops, world)
+            _check_deadline(deadline, timeout)
+            with sync_playwright() as pw:
+                browser = _launch(pw, world)
+                try:
+                    _, page, _ = _open_scene(browser, index_file, scale, deadline, timeout)
+                    for (t, _), part in zip(pairs, parts, strict=True):
+                        _check_deadline(deadline, timeout)
+                        _seek_and_flush(page, t)
+                        page.screenshot(path=str(part), type="png", scale="device")
+                    facts = page.evaluate("() => window.__world.report()") if world else []
+                finally:
+                    browser.close()
+        for (_, out), part in zip(pairs, parts, strict=True):
+            put_in_place(part, out)
+        return facts
+    except BaseException:
+        for part in parts:
+            try:
+                part.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
+
+
 def still(
     html: str,
     assets: Path,
@@ -191,37 +263,9 @@ def still(
     backdrops: Mapping[str, Backdrop] | None = None,
 ) -> Path:
     """Render one frame of ``html`` at ``t`` seconds to a ``width x height`` PNG."""
-    scale = _validate_dimensions(width, height)
-
-    from playwright.sync_api import sync_playwright
-
-    out_png = Path(out_png).resolve()
-    out_png.parent.mkdir(parents=True, exist_ok=True)
-    part = out_png.with_name(out_png.stem + ".part.png")
-    assets = Path(assets)
-    deadline = time.monotonic() + float(timeout)
-
-    try:
-        with tempfile.TemporaryDirectory(prefix="html-still-") as tmp:
-            index_file = _stage_document(Path(tmp), html, assets, backdrops=backdrops)
-            _check_deadline(deadline, timeout)
-            with sync_playwright() as pw:
-                browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)
-                try:
-                    _, page, _ = _open_scene(browser, index_file, scale, deadline, timeout)
-                    _check_deadline(deadline, timeout)
-                    _seek_and_flush(page, t)
-                    page.screenshot(path=str(part), type="png", scale="device")
-                finally:
-                    browser.close()
-        put_in_place(part, out_png)
-        return out_png
-    except BaseException:
-        try:
-            part.unlink(missing_ok=True)
-        except OSError:
-            pass
-        raise
+    size = {"width": width, "height": height}
+    stills(html, assets, [(t, out_png)], **size, timeout=timeout, backdrops=backdrops)
+    return Path(out_png).resolve()
 
 
 def capture(
@@ -238,11 +282,13 @@ def capture(
     poster: Path | None = None,
     logo: str | None = None,
     backdrops: Mapping[str, Backdrop] | None = None,
+    world: bool = False,
 ) -> Path:
     """Render ``html`` to ``out`` at ``width x height @ fps`` for exactly ``frames`` frames.
 
     ``logo`` is the brand's logo file, relative to ``assets``, for documents that show it;
-    ``backdrops`` are the pictures and clips behind its scenes, by beat id.
+    ``backdrops`` are the pictures and clips behind its scenes, by beat id; ``world``: the
+    document draws a 3D world.
     If ``poster`` is given, also writes a PNG of the final frame from the same Chromium session."""
     scale = _validate_dimensions(width, height)
     if fps <= 0:
@@ -300,10 +346,10 @@ def capture(
     ff: subprocess.Popen[bytes] | None = None
     try:
         with tempfile.TemporaryDirectory(prefix="html-scene-") as tmp:
-            index_file = _stage_document(Path(tmp), html, assets, logo, backdrops)
+            index_file = _stage_document(Path(tmp), html, assets, logo, backdrops, world)
             _check_deadline(deadline, timeout)
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(headless=True, args=_CHROMIUM_ARGS)
+                browser = _launch(pw, world)
                 try:
                     _, page, cdp = _open_scene(browser, index_file, scale, deadline, timeout)
 

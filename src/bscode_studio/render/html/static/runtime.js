@@ -168,6 +168,9 @@
         c.ctx.drawImage(frame, 0, 0, c.el.width, c.el.height);
       }
     }
+
+    // 6. The 3D world behind the scenes, when the document has one.
+    if (window.__world) window.__world.seek(time);
   };
 
   window.__ready = (async () => {
@@ -197,6 +200,7 @@
         });
       })
     );
+    if (window.__startWorld) await window.__startWorld();
     window.__seek(0);
     return true;
   })();

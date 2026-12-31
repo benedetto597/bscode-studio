@@ -23,13 +23,15 @@ from typing import Any, ClassVar
 
 from bscode_studio.render.footage import resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
-from bscode_studio.visuals.spec import BACKDROP_KINDS
+from bscode_studio.visuals.spec import BACKDROP_KINDS, WORLD_KINDS, Engine
 from bscode_studio.visuals.store import CLIP_FPS, frames_dir, image_path, load_visuals
 from bscode_studio.voice.transcribe import Word
+from bscode_studio.world.store import load_world
 
 log = logging.getLogger(__name__)
 
 LOG_TAIL_LINES = 40
+WORLD_TIME = 3  # how much longer a video with a 3D world may take
 
 # Only what Windows needs for Chromium/ffmpeg to start, plus HOME on POSIX (R15).
 ENV_ALLOWLIST = (
@@ -59,15 +61,18 @@ class RenderPreset:
     height: int
     fps: int
     timeout: int  # seconds for the whole worker run
+    # A 3D world: renders averaged per frame and its size, in times 540 x 960.
+    world_samples: int = 12
+    world_scale: float = 1.0
 
     test: ClassVar[RenderPreset]
     preview: ClassVar[RenderPreset]
     final: ClassVar[RenderPreset]
 
 
-RenderPreset.test = RenderPreset(270, 480, 10, 120)
-RenderPreset.preview = RenderPreset(540, 960, 15, 600)
-RenderPreset.final = RenderPreset(1080, 1920, 30, 1800)
+RenderPreset.test = RenderPreset(270, 480, 10, 120, world_samples=3, world_scale=0.5)
+RenderPreset.preview = RenderPreset(540, 960, 15, 600, world_samples=10)
+RenderPreset.final = RenderPreset(1080, 1920, 30, 1800, world_samples=14, world_scale=1.5)
 
 
 def build_worker_env(parent: Mapping[str, str] | None = None) -> dict[str, str]:
@@ -208,7 +213,22 @@ def _backdrops(sb: Storyboard, mdir: Path) -> dict[str, dict[str, Any]]:
             "fps": CLIP_FPS,
         }
         for beat_id, v in load_visuals(mdir).items()
-        if kinds.get(beat_id) in BACKDROP_KINDS
+        if kinds.get(beat_id) in BACKDROP_KINDS and v.engine != Engine.claude
+    }
+
+
+def _world(sb: Storyboard, mdir: Path, preset: RenderPreset) -> dict[str, Any] | None:
+    """The 3D world of the draft and the scenes that are only that world, if it has one."""
+    drawn = {k for k, v in load_visuals(mdir).items() if v.engine == Engine.claude}
+    beats = [b.id for b in sb.beats if b.id in drawn and b.kind in WORLD_KINDS]
+    world = load_world(mdir) if beats else None
+    if world is None:
+        return None
+    return {
+        "world": world.model_dump(mode="json"),
+        "beats": beats,
+        "samples": preset.world_samples,
+        "scale": preset.world_scale,
     }
 
 
@@ -245,4 +265,14 @@ def render_storyboard(
         "browsers_path": effective_browsers_path(browsers_path),
         "backdrops": _backdrops(sb, out.parent),
     }
-    return run_worker("bscode_studio.render.html.worker", job, out, timeout=preset.timeout)
+    module = "bscode_studio.render.html.worker"
+    world = _world(sb, out.parent, preset)
+    if world is not None:
+        timeout = preset.timeout * WORLD_TIME
+        with_world = job | {"world": world}
+        with_world["preset"] = {**job["preset"], "timeout": timeout}
+        try:
+            return run_worker(module, with_world, out, timeout=timeout)
+        except RenderError as exc:  # never lose a draft for its scenery
+            log.warning("rendering %s without its world: %s", out.name, exc)
+    return run_worker(module, job, out, timeout=preset.timeout)
