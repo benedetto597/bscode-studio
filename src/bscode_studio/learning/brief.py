@@ -18,6 +18,7 @@ from bscode_studio.learning.model import (
     Observation,
 )
 from bscode_studio.learning.traits import TOPIC_LABELS, describe, describe_en
+from bscode_studio.storyboard.patterns import PATTERNS
 
 EXPLOIT, EXPLORE, ASKED = "explotar", "explorar", "pedido"
 MAX_BONUS, BONUS_PER_LIFT = 12.0, 40.0  # radar points
@@ -26,7 +27,7 @@ WORRYING_LEAK = 0.25
 TRIAL_EVERY = 3
 
 # What the author can decide. The theme comes with the idea and the hour is Edgar's.
-AUTHOR_TRAITS = ("gancho", "largo_gancho", "segunda_escena", "guion")
+AUTHOR_TRAITS = ("gancho", "largo_gancho", "segunda_escena", "guion", "patron")
 # In order of preference when several were tried equally little.
 EXPERIMENTS: tuple[Key, ...] = (
     *(
@@ -49,6 +50,7 @@ EXPERIMENTS: tuple[Key, ...] = (
             "concept_flow",
         )
     ),
+    *(("patron", name) for name in PATTERNS),
     *(("gancho", kind) for kind in ("afirmacion", "pregunta", "por_que", "como")),
     *(("guion", size) for size in ("corto", "medio", "largo")),
 )

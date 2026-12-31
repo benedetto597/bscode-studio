@@ -925,8 +925,12 @@
         const depth = this.camera.position.distanceTo(pos);
         const unit = depth * px * (s.a ? 46 : 36); // plate height on screen, in design pixels
         mesh.scale.setScalar(unit * k);
-        // Never outside the screen.
+        // Never outside the screen, and never naming something that is not on it.
         const q = pos.clone().project(this.camera);
+        if (Math.abs(q.x) > 1.05 || q.y < -1.02) {
+          mesh.visible = false;
+          continue;
+        }
         q.x = clamp(q.x, -0.64, 0.64);
         mesh.position.copy(q.unproject(this.camera));
       }

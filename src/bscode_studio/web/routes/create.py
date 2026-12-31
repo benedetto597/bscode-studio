@@ -17,6 +17,7 @@ from bscode_studio.pipeline import lyrics
 from bscode_studio.pipeline.board import Bucket, Placement, place
 from bscode_studio.pipeline.platforms import active_platforms, paused_platforms
 from bscode_studio.pipeline.services import Services
+from bscode_studio.storyboard.patterns import PATTERNS, pattern_key
 from bscode_studio.web.common import (
     DraftCard,
     build_draft_card,
@@ -94,11 +95,17 @@ def create_idea(request: Request):
         "create_idea.html",
         nav="create",
         saved=request.query_params.get("ok") == "1",
+        patterns=PATTERNS,
     )
 
 
 @router.post("/ideas")
-def add_idea(request: Request, title: str = Form(""), keywords: str = Form("")):
+def add_idea(
+    request: Request,
+    title: str = Form(""),
+    keywords: str = Form(""),
+    pattern: str = Form(""),
+):
     svc = svc_of(request)
     title = title.strip()[:200]
     if not title:
@@ -106,7 +113,7 @@ def add_idea(request: Request, title: str = Form(""), keywords: str = Form("")):
     kws = [k.strip() for k in keywords.split(",") if k.strip()][:12]
     line = (svc.settings.enabled_lines or ["educacion"])[0]
     with svc.session_factory() as session:
-        add_local_idea(session, title, kws, content_line=line)
+        add_local_idea(session, title, kws, content_line=line, pattern=pattern_key(pattern))
     return _redirect(request, "/create/idea?ok=1")
 
 

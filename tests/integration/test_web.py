@@ -115,6 +115,14 @@ def test_add_idea_from_panel(env):
     with svc.session_factory() as s:
         (idea,) = s.scalars(select(LocalIdea))
         assert idea.title_hint == "Big O" and json.loads(idea.keywords) == ["python", "big-o"]
+        assert json.loads(idea.evidence) == []
+    page = client.get("/create/idea").text
+    assert 'value="por_dentro"' in page and "Que lo elija el guionista" in page
+    client.post("/ideas", data={"title": "RAM", "pattern": "por_dentro"})
+    client.post("/ideas", data={"title": "ROM", "pattern": "inventado"})
+    with svc.session_factory() as s:
+        kept = {i.title_hint: json.loads(i.evidence) for i in s.scalars(select(LocalIdea))}
+    assert kept["RAM"] == [{"type": "pattern", "value": "por_dentro"}] and kept["ROM"] == []
 
 
 # --- Draft page --------------------------------------------------------------------------

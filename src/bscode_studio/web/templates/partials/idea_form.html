@@ -6,5 +6,13 @@
   <label>Palabras clave <small>separadas por comas</small>
     <input name="keywords" maxlength="300" placeholder="python, arrays" autocomplete="off">
   </label>
+  <label>Cómo contarla <small>opcional</small>
+    <select name="pattern">
+      <option value="">Que lo elija el guionista</option>
+      {%- for key, p in patterns.items() %}
+      <option value="{{ key }}">{{ p.label[0]|upper }}{{ p.label[1:] }}: «{{ p.example }}»</option>
+      {%- endfor %}
+    </select>
+  </label>
   <button class="btn btn-primary" type="submit">Guardar idea</button>
 </form>

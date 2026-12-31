@@ -33,6 +33,7 @@ from bscode_studio.learning.brief import (
 from bscode_studio.learning.model import Key
 from bscode_studio.learning.store import Learned, load_learned
 from bscode_studio.learning.traits import OTHER
+from bscode_studio.learning.variety import seen_lately
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +132,12 @@ def guide(
     role: str = ASKED,
 ) -> Idea:
     """The idea with hints for the author; the reasons stay in the draft's ``learning`` event."""
+    try:
+        with session_factory() as session:
+            art, patterns = seen_lately(session, draft_id)
+        idea = replace(idea, seen_art=art, seen_patterns=patterns)
+    except Exception:
+        log.exception("learning: draft %s may repeat drawings", draft_id)
     try:
         with session_factory() as session:
             learned = load_learned(session, ZoneInfo(settings.timezone), now)

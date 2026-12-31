@@ -10,6 +10,7 @@ import unicodedata
 from collections.abc import Iterable
 from datetime import datetime
 
+from bscode_studio.storyboard.patterns import FREE, PATTERNS, label
 from bscode_studio.storyboard.schema import Storyboard, count_words
 
 OTHER = "otros"
@@ -133,6 +134,7 @@ VALUES: dict[str, tuple[str, ...]] = {
         "custom",
     ),
     "guion": ("corto", "medio", "largo"),
+    "patron": (*PATTERNS, FREE),
     "estilo": ("cajas", "movimiento"),
     "franja": ("noche", "manana", "tarde"),
 }
@@ -143,6 +145,7 @@ TRAIT_LABELS: dict[str, str] = {
     "largo_gancho": "Largo del gancho",
     "segunda_escena": "Segunda escena",
     "guion": "Largo del guion",
+    "patron": "Formato",
     "estilo": "Estilo visual",
     "franja": "Hora de publicación",
 }
@@ -260,12 +263,15 @@ def traits_of(sb: Storyboard) -> dict[str, str]:
         "largo_gancho": "corto" if count_words(sb.hook_es) <= SHORT_HOOK_WORDS else "largo",
         "segunda_escena": sb.beats[1].kind,
         "guion": _script_length(sum(count_words(b.narration_es) for b in sb.beats)),
+        "patron": sb.pattern or FREE,
         "estilo": "movimiento" if new_style else "cajas",
     }
 
 
 def describe(trait: str, value: str) -> str:
     """Short Spanish phrase for the panel."""
+    if trait == "patron":
+        return f"formato: {label(value)}"
     return _SPANISH.get((trait, value), value.replace("_", " "))
 
 
@@ -273,6 +279,8 @@ def describe_en(trait: str, value: str) -> str:
     """The same for the script author, naming the beat kind as the schema does."""
     if trait == "segunda_escena":
         return f"a second scene of kind `{value}`"
+    if trait == "patron":
+        return "no pattern of the list" if value == FREE else f"the pattern `{value}`"
     if trait == "tema":
         return f"the topic {TOPIC_LABELS.get(value, value)}"
     return _ENGLISH.get((trait, value), value.replace("_", " "))

@@ -34,6 +34,7 @@ def add_local_idea(
     keywords: list[str],
     content_line: str = "educacion",
     language: str = "es",
+    pattern: str | None = None,
 ) -> Idea:
     row = LocalIdea(
         created_at=utcnow(),
@@ -42,7 +43,7 @@ def add_local_idea(
         language=language,
         title_hint=title_hint,
         keywords=json.dumps(keywords),
-        evidence=json.dumps([]),
+        evidence=json.dumps([{"type": "pattern", "value": pattern}] if pattern else []),
         score=0.0,
         status="new",
         source="manual",

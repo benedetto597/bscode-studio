@@ -24,6 +24,7 @@ from bscode_studio.storyboard.drawn import (
     optional_piece,
 )
 from bscode_studio.storyboard.explain import EXPLAIN_MODELS
+from bscode_studio.storyboard.patterns import pattern_key
 
 Kind = Literal[
     "title_card",
@@ -47,6 +48,10 @@ Kind = Literal[
     "layers",
     "zoom",
 ]
+PatternName = Literal[
+    "inventar", "transformar", "contra_pronostico", "invisible", "imposible", "trucos", "escala",
+    "confusion", "literal", "decision", "por_dentro",
+]  # fmt: skip
 Accent = Literal["blue", "green", "orange"]
 
 MIN_BEATS, MAX_BEATS = 4, 8
@@ -422,6 +427,7 @@ class Storyboard(BaseModel):
     hook_es: str
     summary_en: str
     keywords: list[str]
+    pattern: PatternName | None = None  # how the idea is told
     accent: Accent = "blue"  # kept for saved drafts; every video is drawn in the brand blue
     audio_rights: Literal["original", "library_only", "none"] = "none"
     repo_url: str | None = None
@@ -434,6 +440,11 @@ class Storyboard(BaseModel):
     @property
     def uses_footage(self) -> bool:
         return self.footage_path is not None
+
+    @field_validator("pattern", mode="before")
+    @classmethod
+    def _known_pattern(cls, v: Any) -> str | None:
+        return pattern_key(v)
 
     @field_validator("footage_path")
     @classmethod

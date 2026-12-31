@@ -17,6 +17,14 @@ $note
 
 $idea_guidance
 
+# How to tell it
+
+Every video follows one pattern; put its name in the top-level field `pattern`. $pattern_choice The hooks are only examples of the tone: write your own about this idea, and promise nothing that the video does not show.
+
+$pattern_catalog
+
+Whatever the pattern: one world from beginning to end (the same objects come back and change instead of being replaced), a reason for every new piece, a comparison with something from daily life when the mechanism is abstract, and a last idea that sends the viewer back to the first image.
+
 # Previous attempt error (optional, fix every problem listed)
 
 $error
@@ -83,6 +91,6 @@ $art_recent
 
 ## Other top-level fields
 
-`title_es`, `title_en`, `hook_es`, `summary_en`, `keywords` (3-8 lowercase terms), `audio_rights` ("none"), `repo_url`.
+`title_es`, `title_en`, `pattern`, `hook_es`, `summary_en`, `keywords` (3-8 lowercase terms), `audio_rights` ("none"), `repo_url`.
 
 Work silently, then output only the JSON object.

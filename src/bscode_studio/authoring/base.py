@@ -12,6 +12,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from bscode_studio.ideas.models import Idea
+from bscode_studio.storyboard import patterns
 from bscode_studio.storyboard.art import FILLABLE, catalog
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -73,10 +74,14 @@ def render_prompt(template: str, **fields: Any) -> str:
 
     An ``idea`` field expands to ``$idea_*`` placeholders and a ``beat`` field to
     ``$beat_json``/``$beat_seconds``. None renders as empty text; unknown
-    placeholders are left untouched. The drawings an author may use are always there.
+    placeholders are left untouched. The drawings and patterns an author may use are always there.
     Use ``$$`` for a literal dollar sign.
     """
-    values = {"art_catalog": catalog(), "art_fillable": ", ".join(FILLABLE)}
+    values = {
+        "art_catalog": catalog(),
+        "art_fillable": ", ".join(FILLABLE),
+        "pattern_catalog": patterns.catalog(),
+    }
     idea = fields.pop("idea", None)
     if idea is not None:
         values.update(
@@ -90,6 +95,17 @@ def render_prompt(template: str, **fields: Any) -> str:
                 f"{', '.join(idea.seen_art)}."
                 if idea.seen_art
                 else ""
+            ),
+            pattern_choice=(
+                f"Edgar asked for `{idea.pattern}`: use that one."
+                if idea.pattern
+                else "Choose the one that fits the idea best, not the first that works."
+                + (
+                    f" The last videos used {', '.join(f'`{p}`' for p in idea.seen_patterns)}:"
+                    " prefer another one when two fit as well."
+                    if idea.seen_patterns
+                    else ""
+                )
             ),
         )
     beat = fields.pop("beat", None)

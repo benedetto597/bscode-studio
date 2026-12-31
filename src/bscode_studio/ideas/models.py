@@ -6,6 +6,8 @@ import json
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from bscode_studio.storyboard.patterns import pattern_key
+
 
 @dataclass(frozen=True)
 class Idea:
@@ -22,6 +24,17 @@ class Idea:
     source: Literal["radar", "manual"]
     guidance: str = ""  # hints for the script author, learned from published Shorts
     seen_art: tuple[str, ...] = ()  # drawings used a lot in the last videos
+    seen_patterns: tuple[str, ...] = ()  # ways of telling the last ones, newest first
+
+    @property
+    def pattern(self) -> str | None:
+        """The way of telling it that Edgar asked for."""
+        asked = (
+            e.get("value")
+            for e in self.evidence
+            if isinstance(e, dict) and e.get("type") == "pattern"
+        )
+        return pattern_key(next(asked, None))
 
 
 def parse_json_list(raw: str | None) -> list[Any]:
