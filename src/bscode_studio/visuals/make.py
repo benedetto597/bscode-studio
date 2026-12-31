@@ -36,6 +36,7 @@ from bscode_studio.visuals.store import (
 log = logging.getLogger(__name__)
 
 _GEMINI_FALLBACK_NOTE = "Gemini no pudo dibujar esta escena; la hizo Hugging Face."
+_STUDIO_CAMERA_NOTE = "La cámara la mueve el estudio."
 _SHEET_WIDTH = 360  # of each frame that is reviewed
 
 # Looks at a JPEG (one picture, or three moments of a clip) made from a brief.
@@ -95,7 +96,7 @@ class VisualMaker:
                 prepare=lambda img: fit_brand(img, self.brand),
             )
             shutil.rmtree(frames_dir(mdir, brief.beat_id), ignore_errors=True)
-            frames = self._animate(brief, mdir, tmp_dir, critic, notes) if use_hf else 0
+            frames, move = self._animate(brief, mdir, tmp_dir, critic, notes) if use_hf else (0, "")
 
         both = pic_engine is Engine.gemini and frames > 0
         return Visual(
@@ -105,6 +106,8 @@ class VisualMaker:
             motion=brief.motion,
             note=" ".join(notes),
             frames=frames,
+            style=brief.style,
+            move=move,
         )
 
     def _draw(
@@ -134,9 +137,9 @@ class VisualMaker:
         tmp_dir: Path,
         critic: Critic | None,
         notes: list[str],
-    ) -> int:
-        """Frames written; 0 when the picture stays still. A clip is never asked for twice: the
-        free quota only covers a few a day."""
+    ) -> tuple[int, str]:
+        """Frames written and movement style; ``(0, "")`` when the picture stays still. A clip is
+        never asked for twice: the free quota only covers a few a day."""
         folder = frames_dir(mdir, brief.beat_id)
         spend(hf_clips=1)
         try:
@@ -151,9 +154,12 @@ class VisualMaker:
                 shutil.rmtree(folder, ignore_errors=True)
                 raise VisualError(f"el clip no quedó bien ({verdict.problem or 'se deforma'})")
         except VisualError as exc:
+            if brief.move == "camara":
+                notes.append(_STUDIO_CAMERA_NOTE)
+                return 0, brief.move
             notes.append(f"Sin movimiento: {exc}")
-            return 0
-        return frames
+            return 0, ""
+        return frames, brief.move
 
     def _fitted(self, raw: Path, tmp_dir: Path) -> Path:
         """``raw`` as it will be seen, without touching the picture the draft has."""

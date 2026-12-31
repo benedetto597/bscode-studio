@@ -12,7 +12,7 @@ from sqlalchemy import select
 
 from bscode_studio.db.models import Event
 from bscode_studio.db.session import record_event
-from bscode_studio.pipeline.choice import choice_of, record_look
+from bscode_studio.pipeline.choice import choice_of, free_styles, record_look, settle
 from bscode_studio.pipeline.services import Services
 from bscode_studio.pipeline.worlds import draw
 from bscode_studio.storyboard.schema import Beat, Storyboard
@@ -21,6 +21,7 @@ from bscode_studio.visuals.make import Critic
 from bscode_studio.visuals.plan import GooglePlan, limits, load_plan
 from bscode_studio.visuals.spec import Engine, QuotaExhausted, VisualBrief, VisualError
 from bscode_studio.visuals.store import Visual, save_visuals
+from bscode_studio.visuals.styles import AUTO, FIRST
 from bscode_studio.world.make import world_beats
 
 log = logging.getLogger(__name__)
@@ -143,9 +144,44 @@ def critic_of(svc: Services, beat: Beat) -> Critic | None:
         return None
 
     def critic(sheet: bytes, brief: VisualBrief, clip: bool) -> PictureReview:
-        return review(sheet, brief.subject, brief.motion, beat.narration_es, clip)
+        return review(
+            sheet, brief.subject, brief.motion, beat.narration_es, clip, brief.style, brief.move
+        )
 
     return critic
+
+
+def scene_briefs(
+    svc: Services,
+    draft_id: str,
+    sb: Storyboard,
+    beats: list[Beat],
+    engines: frozenset[Engine],
+    error: str | None = None,
+) -> list[VisualBrief]:
+    """Ask the author for ``beats`` in the styles of the draft, settling any AUTO choice."""
+    choice = choice_of(svc, draft_id)
+    asked = {e: choice.style(e) for e in (Engine.gemini, Engine.huggingface) if e in engines}
+
+    def offer(engine: Engine) -> tuple[str, ...]:
+        if engine not in asked:
+            return (FIRST[engine],)
+        return free_styles(svc, draft_id, engine) if asked[engine] == AUTO else (asked[engine],)
+
+    briefs = briefs_for(
+        svc.author,
+        sb,
+        beats,
+        error,
+        styles=offer(Engine.gemini),
+        moves=offer(Engine.huggingface),
+    )
+    if briefs:
+        picked = {Engine.gemini: briefs[0].style, Engine.huggingface: briefs[0].move}
+        for engine, wanted in asked.items():
+            if wanted == AUTO:
+                settle(svc, draft_id, engine, picked[engine])
+    return briefs
 
 
 def may_redraw(svc: Services, engines: frozenset[Engine]) -> bool:
@@ -169,7 +205,7 @@ def _make_all(
     world_failed = bool(visual_notes(svc, draft_id))
     redraw = may_redraw(svc, engines)
     by_id = {b.id: b for b in beats}
-    for brief in briefs_for(svc.author, sb, beats):
+    for brief in scene_briefs(svc, draft_id, sb, beats, engines):
         if give_up is not None:
             record_visual(svc, draft_id, brief.beat_id, give_up)
             continue

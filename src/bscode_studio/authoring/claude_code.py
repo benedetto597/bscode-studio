@@ -178,9 +178,16 @@ class ClaudeCodeAuthor:
         return ArtBrief.model_validate(payload)
 
     def describe_visuals(
-        self, sb: Storyboard, beats: list[Beat], error: str | None = None
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        error: str | None = None,
+        styles: Sequence[str] = ("objeto_3d",),
+        moves: Sequence[str] = ("accion",),
     ) -> VisualPlan:
-        payload = self._call(visuals_prompt(sb, beats, error), visual_plan_schema())
+        payload = self._call(
+            visuals_prompt(sb, beats, error, styles, moves), visual_plan_schema(styles, moves)
+        )
         return VisualPlan.model_validate(payload)
 
     def choose_look(
@@ -197,10 +204,17 @@ class ClaudeCodeAuthor:
         return Direction.model_validate(payload)
 
     def review_picture(
-        self, image: bytes, subject: str, motion: str, narration: str, clip: bool
+        self,
+        image: bytes,
+        subject: str,
+        motion: str,
+        narration: str,
+        clip: bool,
+        look: str = "objeto_3d",
+        move: str = "accion",
     ) -> PictureReview:
         """``image``: a picture, or three moments of a clip side by side."""
-        prompt = picture_review_prompt(subject, motion, narration, clip)
+        prompt = picture_review_prompt(subject, motion, narration, clip, look, move)
         payload = self._call(prompt, picture_review_schema(), image=image)
         return PictureReview.model_validate(payload)
 

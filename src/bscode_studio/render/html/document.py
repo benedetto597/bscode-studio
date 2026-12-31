@@ -128,13 +128,18 @@ def _backdrop_view(
     scene, or as a piece of it. The opening scene shows it from the first frame."""
     if backdrop is None or beat.kind not in BACKDROP_KINDS:
         return None
+    move = (
+        f"bdTravel {duration:.4f}s ease-in-out {start:.4f}s both"
+        if backdrop.travel
+        else f"bdPush {duration:.4f}s linear {start:.4f}s both"
+    )
     return {
         "full": beat.kind in FULL_BACKDROP_KINDS,
         "url": staged_backdrop(beat.id, backdrop),
         "frames": backdrop.frames,
         "fps": backdrop.fps,
         "enter": f"bdIn {BACKDROP_FADE:.2f}s ease-out {start:.4f}s both" if index else "",
-        "push": f"bdPush {duration:.4f}s linear {start:.4f}s both",
+        "push": move,
         "width": f"{100 * _piece_zoom(backdrop):.1f}%" if beat.kind == "scene" else "",
     }
 

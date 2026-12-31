@@ -100,6 +100,7 @@ class Backdrop:
     source: Path
     frames: int = 0  # 0 = still picture
     fps: int = 16
+    travel: bool = False  # move the camera toward the subject by code
 
 
 def staged_backdrop(beat_id: str, backdrop: Backdrop) -> str:

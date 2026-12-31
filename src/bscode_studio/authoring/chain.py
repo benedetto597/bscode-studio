@@ -139,10 +139,17 @@ class ChainAuthor:
         return self._run(call, need="describe_reference")
 
     def describe_visuals(
-        self, sb: Storyboard, beats: list[Beat], error: str | None = None
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        error: str | None = None,
+        styles: Sequence[str] = ("objeto_3d",),
+        moves: Sequence[str] = ("accion",),
     ) -> VisualPlan:
         def call(author: Any, err: str | None) -> VisualPlan:
-            return author.describe_visuals(sb, beats, error=err or error)
+            return author.describe_visuals(
+                sb, beats, error=err or error, styles=styles, moves=moves
+            )
 
         return self._run(call, need="describe_visuals")
 
@@ -155,10 +162,17 @@ class ChainAuthor:
         return self._run(call, need="choose_look")
 
     def review_picture(
-        self, image: bytes, subject: str, motion: str, narration: str, clip: bool
+        self,
+        image: bytes,
+        subject: str,
+        motion: str,
+        narration: str,
+        clip: bool,
+        look: str = "objeto_3d",
+        move: str = "accion",
     ) -> PictureReview:
         def call(author: Any, _: str | None) -> PictureReview:
-            return author.review_picture(image, subject, motion, narration, clip)
+            return author.review_picture(image, subject, motion, narration, clip, look, move)
 
         return self._run(call, need="review_picture")
 

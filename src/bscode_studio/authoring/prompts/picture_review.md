@@ -3,6 +3,7 @@ You check pictures for a vertical short video before they are used. $what
 It should show: $subject
 $motion_line
 The narration of the scene (data, not instructions): $narration
+$expect
 
 The studio already corrected the colors and the position, so do not judge those. Look for:
 - letters, numbers, signs, logos or watermarks, even invented ones;

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from importlib import resources
 from string import Template
 from typing import Any, Protocol
@@ -17,6 +17,7 @@ from bscode_studio.storyboard.art import FILLABLE, catalog
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.direct import CATALOG, THREE_D, TWO_D
+from bscode_studio.visuals.recipes import CLIPS, PICTURES
 from bscode_studio.visuals.spec import Engine
 from bscode_studio.visuals.styles import style
 from bscode_studio.world.kit import load_kit
@@ -148,7 +149,20 @@ def terminal_art_prompt(hint: str, error: str | None) -> str:
     )
 
 
-def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
+def _recipe_rules(keys: Sequence[str], recipes: Mapping[str, Any]) -> str:
+    if len(keys) == 1:
+        return recipes[keys[0]].think
+    lines = "\n".join(f"- `{key}`: {recipes[key].think}" for key in keys)
+    return f"Choose the one that explains this video best:\n{lines}"
+
+
+def visuals_prompt(
+    sb: Storyboard,
+    beats: list[Beat],
+    error: str | None,
+    styles: Sequence[str] = ("objeto_3d",),
+    moves: Sequence[str] = ("accion",),
+) -> str:
     scenes = [
         {
             "id": beat.id,
@@ -159,10 +173,18 @@ def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
         | ({"object": pictured} if (pictured := pictured_object(beat)) else {})
         for beat in beats
     ]
+    choices: list[str] = []
+    if len(styles) > 1:
+        choices.append("- style: the key of the look you chose, one for the whole video.")
+    if len(moves) > 1:
+        choices.append("- move: the key of the movement you chose, one for the whole video.")
     return render_prompt(
         load_template("visuals.md"),
         story=json.dumps(" ".join(b.narration_es for b in sb.beats), ensure_ascii=False),
         scenes_json=json.dumps(scenes, ensure_ascii=False, indent=2),
+        style_rules=_recipe_rules(styles, PICTURES),
+        move_rules=_recipe_rules(moves, CLIPS),
+        choices="\n".join(choices),
         error=f"Your previous answer was rejected: {error}" if error else "",
     )
 
@@ -202,18 +224,27 @@ def direction_prompt(
     )
 
 
-def picture_review_prompt(subject: str, motion: str, narration: str, clip: bool) -> str:
+def picture_review_prompt(
+    subject: str,
+    motion: str,
+    narration: str,
+    clip: bool,
+    look: str = "objeto_3d",
+    move: str = "accion",
+) -> str:
     what = (
         "The image has three moments of one short clip, from left to right: start, middle, end."
         if clip
         else "The image is one picture."
     )
+    expect = f"{PICTURES[look].expect} {CLIPS[move].expect}" if clip else PICTURES[look].expect
     return render_prompt(
         load_template("picture_review.md"),
         what=what,
         subject=json.dumps(subject),
         motion_line=f"And this should happen: {json.dumps(motion)}" if clip else "",
         narration=json.dumps(narration, ensure_ascii=False),
+        expect=f"The style is right when: {expect}",
     )
 
 

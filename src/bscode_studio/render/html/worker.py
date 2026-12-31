@@ -42,7 +42,12 @@ def run(job_path: Path) -> Path:
 
     frames = sum(round(d * fps) for d in durations)
     backdrops = {
-        beat_id: Backdrop(Path(b["source"]), int(b["frames"]), int(b["fps"]))
+        beat_id: Backdrop(
+            Path(b["source"]),
+            int(b["frames"]),
+            int(b["fps"]),
+            travel=bool(b.get("travel", False)),
+        )
         for beat_id, b in (job.get("backdrops") or {}).items()
     }
     raw_world = job.get("world")
