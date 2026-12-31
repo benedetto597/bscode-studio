@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from importlib import resources
 from string import Template
 from typing import Any, Protocol
@@ -13,13 +14,15 @@ from pydantic import ValidationError
 from bscode_studio.ideas.models import Idea
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.world.kit import load_kit
+from bscode_studio.world.schema import World
 
 MAX_HASHTAGS = 5
 MAX_ERROR_CHARS = 2000
 MAX_ANSWER_CHARS = 12000
 DEFAULT_BRAND_COLORS = "background #0D1117, foreground #E6EDF3, accent #58A6FF, highlight #F2CC60"
 _RETRY_INSTRUCTION = (
-    "Your previous answer is below. Return the whole storyboard again: "
+    "Your previous answer is below. Return the whole answer again: "
     "correct every problem listed, respect every limit and keep the rest as it is."
 )
 
@@ -30,12 +33,20 @@ class AuthorError(Exception):
     """An author could not produce a usable result."""
 
 
-class StoryboardRejected(AuthorError):
-    """The author answered, but the storyboard breaks the rules. Keeps the answer to correct."""
+class AnswerRejected(AuthorError):
+    """The author answered, but the answer breaks the rules. Keeps it to be corrected."""
 
     def __init__(self, reason: str, answer: dict[str, Any]) -> None:
         super().__init__(reason)
         self.answer = answer
+
+
+class StoryboardRejected(AnswerRejected):
+    """A storyboard that breaks the rules."""
+
+
+class WorldRejected(AnswerRejected):
+    """A 3D world that cannot be drawn."""
 
 
 class Author(Protocol):
@@ -124,6 +135,76 @@ def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
     )
 
 
+def _world_scenes(sb: Storyboard, beats: list[Beat]) -> str:
+    """The scenes that need a shot, and the others so the story is not lost."""
+    chosen = {b.id for b in beats}
+    scenes = []
+    for beat in sb.beats:
+        scene = {"id": beat.id, "seconds": beat.est_seconds, "narration_es": beat.narration_es}
+        if beat.id in chosen:
+            scene["headline"] = beat.on_screen_text
+            if pictured := pictured_object(beat):
+                scene["object"] = pictured
+        else:
+            scene["no_shot"] = f"drawn by the studio as {beat.kind}; the world waits behind"
+        scenes.append(scene)
+    return json.dumps(scenes, ensure_ascii=False, indent=1)
+
+
+def _kit_lines() -> str:
+    lines = []
+    for name, model in load_kit().items():
+        roles = sorted(model.roles() - {"spin"})
+        extra = f" [has {', '.join(roles)}]" if roles else ""
+        lines.append(f"- {name}: {model.about}{extra}")
+    return "\n".join(lines)
+
+
+def world_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
+    return render_prompt(
+        load_template("world.md"),
+        scenes_json=_world_scenes(sb, beats),
+        kit=_kit_lines(),
+        kit_size=len(load_kit()),
+        error=f"Your previous answer was rejected: {error}" if error else "",
+    )
+
+
+def world_review_prompt(
+    sb: Storyboard,
+    beats: list[Beat],
+    world: World,
+    problems: list[str],
+    request: str | None,
+    error: str | None,
+) -> str:
+    """``request``: what Edgar wants changed; then the answer must be a corrected world."""
+    notes = []
+    if problems:
+        notes.append("Measured on the frames:\n" + "\n".join(f"- {p}" for p in problems))
+    if request:
+        notes.append(
+            f"The owner of the channel asks for a change, so good must be false: {request}"
+        )
+    if error:
+        notes.append(f"Your previous answer was rejected: {error}")
+    shown = [s.beat_id for s in world.shots]
+    rules = render_prompt(
+        load_template("world.md").split("## The table", 1)[1].split("Small example", 1)[0],
+        kit=_kit_lines(),
+        kit_size=len(load_kit()),
+    )
+    raw = world.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
+    return render_prompt(
+        load_template("world_review.md"),
+        order=", ".join(f"{b} (2)" for b in shown),
+        scenes_json=_world_scenes(sb, beats),
+        world_json=json.dumps(raw, ensure_ascii=False, separators=(",", ":")),
+        problems="\n\n".join(notes),
+        rules=f"The format, for reference.\n\n## The table{rules}",
+    )
+
+
 def lyrics_prompt(
     artist: str, title: str, lines: list[str], languages: tuple[str, ...], error: str | None
 ) -> str:
@@ -190,13 +271,27 @@ def parse_storyboard(raw: Any) -> Storyboard:
         raise StoryboardRejected(error_text(exc), data) from exc
 
 
+def parse_world(raw: Any, check: Callable[[World], list[str]]) -> World:
+    """Validate a world; ``check`` lists what else is wrong. Raises WorldRejected with both."""
+    if not isinstance(raw, dict):
+        raise AuthorError(f"world payload is {type(raw).__name__}, expected an object")
+    try:
+        world = World.model_validate(raw)
+    except ValidationError as exc:
+        problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:10]]
+        raise WorldRejected("; ".join(problems)[:MAX_ERROR_CHARS], raw) from exc
+    if problems := check(world):
+        raise WorldRejected("; ".join(problems)[:MAX_ERROR_CHARS], raw)
+    return world
+
+
 def error_text(exc: BaseException) -> str:
     return f"{type(exc).__name__}: {exc}"[:MAX_ERROR_CHARS]
 
 
 def retry_text(exc: BaseException) -> str:
     """Build the error feedback sent to the author on the next attempt."""
-    if not isinstance(exc, StoryboardRejected):
+    if not isinstance(exc, AnswerRejected):
         return error_text(exc)
     reason = str(exc)
     compact = json.dumps(exc.answer, ensure_ascii=False, separators=(",", ":"))

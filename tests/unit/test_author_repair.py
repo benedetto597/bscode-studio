@@ -15,12 +15,10 @@ from bscode_studio.authoring.base import (
     AuthorError,
     StoryboardRejected,
     parse_storyboard,
-    storyboard_prompt,
 )
 from bscode_studio.authoring.chain import ChainAuthor
 from bscode_studio.authoring.claude_code import ClaudeCodeAuthor
 from bscode_studio.ideas.models import Idea
-from bscode_studio.storyboard.schema import storyboard_json_schema
 
 IDEA = Idea(
     id="i1",
@@ -145,7 +143,7 @@ def test_a_huge_answer_is_left_out_of_the_retry():
 
 
 def test_the_longest_retry_fits_in_a_windows_command_line():
-    """CreateProcess takes 32767 characters, quotes escaped, and the prompt is an argument."""
+    """CreateProcess takes 32767 characters, so the prompt goes by stdin, never as an argument."""
     data = payload(LONG_CHIP)
     spare = MAX_ANSWER_CHARS - len(compact(data))
     assert spare > 0
@@ -153,9 +151,16 @@ def test_the_longest_retry_fits_in_a_windows_command_line():
     author = JsonAuthor("claude", data, payload())
     ChainAuthor([author]).write_storyboard(IDEA)
     assert compact(data) in author.errors[1]
-    prompt = storyboard_prompt(IDEA, None, author.errors[1])
-    argv = ClaudeCodeAuthor("claude")._argv(prompt, storyboard_json_schema())
-    assert len(subprocess.list2cmdline(argv)) < 29000  # leaves room for the note and guidance
+    sent = {}
+
+    def runner(argv, **kwargs):
+        sent.update(argv=argv, prompt=kwargs["input"])
+        out = {"subtype": "success", "structured_output": payload()}
+        return SimpleNamespace(returncode=0, stdout=json.dumps(out), stderr="")
+
+    ClaudeCodeAuthor("claude", runner=runner).write_storyboard(IDEA, error=author.errors[1])
+    assert compact(data) in sent["prompt"]
+    assert len(subprocess.list2cmdline(sent["argv"])) < 29000
 
 
 def test_every_rejected_attempt_is_logged_on_one_line(caplog):
@@ -172,8 +177,8 @@ def test_the_claude_author_sends_its_previous_answer_in_the_prompt():
     prompts: list[str] = []
     answers = [payload(LONG_CHIP), payload()]
 
-    def runner(argv, **_kwargs):
-        prompts.append(argv[2])
+    def runner(_argv, **kwargs):
+        prompts.append(kwargs["input"])
         out = {"subtype": "success", "is_error": False, "structured_output": answers.pop(0)}
         return SimpleNamespace(returncode=0, stdout=json.dumps(out), stderr="")
 

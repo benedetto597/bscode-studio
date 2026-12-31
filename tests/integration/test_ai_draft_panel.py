@@ -86,7 +86,7 @@ def test_crear_offers_the_draft_first(panel):
     assert len(links) == 4
 
 
-def test_the_form_lists_his_ideas_first_and_both_engines_ticked(panel):
+def test_the_form_lists_his_ideas_first_and_the_engines_ticked(panel):
     svc, _, client = panel
     with svc.session_factory() as s:
         s.add(
@@ -106,7 +106,8 @@ def test_the_form_lists_his_ideas_first_and_both_engines_ticked(panel):
     assert "Mi &lt;b&gt;idea" in html
     assert 'value="radar:a"' not in html  # it already has a draft
     engines = _inputs(html, "engines")
-    assert [re.search(r'value="(\w+)"', e)[1] for e in engines] == ["gemini", "huggingface"]
+    names = [re.search(r'value="(\w+)"', e)[1] for e in engines]
+    assert names == ["claude", "gemini", "huggingface"]
     assert all("checked" in e for e in engines)
 
 

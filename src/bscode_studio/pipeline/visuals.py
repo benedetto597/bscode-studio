@@ -13,11 +13,13 @@ from sqlalchemy.orm import Session
 from bscode_studio.db.models import Event
 from bscode_studio.db.session import record_event
 from bscode_studio.pipeline.services import Services
+from bscode_studio.pipeline.worlds import make_world
 from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.visuals.brief import briefs_for, pick_beats
 from bscode_studio.visuals.plan import limits, load_plan
 from bscode_studio.visuals.spec import Engine, QuotaExhausted, VisualError
 from bscode_studio.visuals.store import Visual, save_visuals
+from bscode_studio.world.make import world_beats
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +28,16 @@ FAILED_EVENT = "visual_failed"
 CHANGED_EVENT = "visual_changed"
 MAX_FAILURES = 2  # an engine that is down must not hold the queue for every scene
 UNEXPECTED = "No se pudo crear la imagen."
+WORLD_NOTE = (
+    "The whole video happens in one miniature 3D world on a table, animated by code: the camera "
+    "flies through it while things fall in, open, fill up, multiply, break and connect. Write "
+    "the narration for it: one concrete everyday comparison (a warehouse, a gate, a conveyor, a "
+    "tank...) that starts in the first sentence and grows until the last, where each new thing "
+    "arrives because the previous one was not enough. Name physical things and what happens to "
+    "them, with exact verbs and real numbers. Use `title_card` first and then mostly `scene`, "
+    "`keyword`, `stat`, `compare` and `concept_flow`, with an `on_screen_text` of 2 to 5 words; "
+    "code, terminal or a chart only once, and only if the idea needs it."
+)
 AI_NOTE = (
     "This video also shows AI illustrations. One fills the opening `title_card`; the others are "
     "one more piece of a later beat: framed in `keyword` or `stat`, or in place of the drawing "
@@ -52,9 +64,11 @@ def engines_of(svc: Services, draft_id: str) -> frozenset[Engine]:
 
 def author_note(svc: Services, draft_id: str, note: str | None) -> str | None:
     """Edgar's note, plus what the script author must know when the draft uses pictures."""
-    if not engines_of(svc, draft_id):
+    engines = engines_of(svc, draft_id)
+    if not engines:
         return note
-    return f"{note}\n\n{AI_NOTE}" if note else AI_NOTE
+    extra = WORLD_NOTE if Engine.claude in engines else AI_NOTE
+    return f"{note}\n\n{extra}" if note else extra
 
 
 def record_visual(svc: Services, draft_id: str, beat_id: str, note: str | None) -> None:
@@ -92,10 +106,25 @@ def add_visuals(svc: Services, draft_id: str, sb: Storyboard) -> None:
     """Make the pictures of a draft that asked for them. Never raises."""
     try:
         engines = engines_of(svc, draft_id)
-        if engines:
-            _make_all(svc, draft_id, sb, engines)
+        if Engine.claude in engines and _add_world(svc, draft_id, sb):
+            return
+        if pictures := engines - {Engine.claude}:
+            _make_all(svc, draft_id, sb, pictures)
     except Exception as exc:
         log.warning("visuals of draft %s failed: %s", draft_id, type(exc).__name__)
+
+
+def _add_world(svc: Services, draft_id: str, sb: Storyboard) -> bool:
+    """The whole video as one 3D world. False: the other engines, if any, take over."""
+    try:
+        make_world(svc, draft_id, sb)
+    except Exception as exc:
+        note = str(exc) if isinstance(exc, VisualError) else UNEXPECTED
+        log.warning("no world for %s: %s", draft_id, type(exc).__name__)
+        for beat in world_beats(sb):
+            record_visual(svc, draft_id, beat.id, note)
+        return False
+    return True
 
 
 def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[Engine]) -> None:
@@ -109,6 +138,7 @@ def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[E
     made: dict[str, Visual] = {}
     failures, give_up = 0, None
     allowed_hf = Engine.huggingface in engines
+    world_failed = bool(visual_notes(svc, draft_id))
     for brief in briefs_for(svc.author, sb, beats):
         if give_up is not None:
             record_visual(svc, draft_id, brief.beat_id, give_up)
@@ -117,6 +147,8 @@ def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[E
         from_gemini -= allowed  # a try that fails also spends quota
         try:
             made[brief.beat_id] = svc.visual_maker.make(brief, engines, mdir, allow_gemini=allowed)
+            if world_failed:
+                record_visual(svc, draft_id, brief.beat_id, None)  # its note is out of date
         except Exception as exc:
             note = str(exc) if isinstance(exc, VisualError) else UNEXPECTED
             log.warning("no picture for %s/%s: %s", draft_id, brief.beat_id, type(exc).__name__)

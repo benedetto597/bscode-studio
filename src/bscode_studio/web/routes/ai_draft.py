@@ -19,7 +19,6 @@ from starlette.datastructures import FormData, UploadFile
 from bscode_studio.db.models import Draft, Job
 from bscode_studio.pipeline import ai_draft, batch, visual_edits
 from bscode_studio.pipeline.services import Services
-from bscode_studio.visuals.brief import pick_beats
 from bscode_studio.visuals.plan import GooglePlan, save_plan
 from bscode_studio.visuals.spec import Engine, VisualError
 from bscode_studio.visuals.store import image_path, valid_beat_id
@@ -114,7 +113,7 @@ def _check_scene(svc: Services, draft_id: str, beat: str) -> str | None:
         if draft is None:
             raise HTTPException(404)
         sb = storyboard_of(draft)
-    if sb is None or beat not in {b.id for b in pick_beats(sb, len(sb.beats))}:
+    if sb is None or beat not in {b.id for b in visual_edits.editable_beats(svc, draft_id, sb)}:
         raise HTTPException(404)
     return visual_edits.visual_blocker(svc, draft_id)
 
@@ -151,13 +150,15 @@ def _submit_visual(
 
 
 @router.post("/drafts/{draft_id}/visuals/{beat}/redo")
-def redo_visual(request: Request, draft_id: str, beat: str):
-    """Queue generating a fresh AI visual for one scene."""
+def redo_visual(request: Request, draft_id: str, beat: str, wish: str = Form("")):
+    """Queue generating a fresh AI visual for one scene, optionally as Edgar describes it."""
     svc = svc_of(request)
     blocker = _check_scene(svc, draft_id, beat)
     if blocker:
         return flash(request, blocker, 409)
-    return _submit_visual(request, draft_id, lambda: visual_edits.redo_visual(svc, draft_id, beat))
+    return _submit_visual(
+        request, draft_id, lambda: visual_edits.redo_visual(svc, draft_id, beat, wish)
+    )
 
 
 @router.post("/drafts/{draft_id}/visuals/{beat}/remove")

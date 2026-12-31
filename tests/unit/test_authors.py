@@ -131,8 +131,8 @@ def test_claude_custom_scene_uses_code_schema_and_returns_code():
     argv = runner.calls[0].args[0]
     schema = json.loads(argv[argv.index("--json-schema") + 1])
     assert schema["required"] == ["code"]
-    assert "bad import" in argv[2]
-    assert "HTML fragment" in argv[2]
+    prompt = runner.calls[0].kwargs["input"]
+    assert "bad import" in prompt and "HTML fragment" in prompt
 
 
 def test_claude_author_decodes_with_replacement():
@@ -157,7 +157,7 @@ def test_claude_custom_scene_prompt_uses_brand_colors():
     beat = Storyboard.model_validate(load_fixture()).beats[1]
     author = ClaudeCodeAuthor("claude", runner=runner, brand_colors="accent #ABCDEF")
     author.write_custom_scene(beat)
-    assert "accent #ABCDEF" in runner.calls[0].args[0][2]
+    assert "accent #ABCDEF" in runner.calls[0].kwargs["input"]
 
 
 def test_claude_custom_scene_prompt_defaults_to_default_brand_colors():
@@ -165,7 +165,7 @@ def test_claude_custom_scene_prompt_defaults_to_default_brand_colors():
     runner = FakeRunner(stdout=envelope(structured_output={"code": code}))
     beat = Storyboard.model_validate(load_fixture()).beats[1]
     ClaudeCodeAuthor("claude", runner=runner).write_custom_scene(beat)
-    assert DEFAULT_BRAND_COLORS in runner.calls[0].args[0][2]
+    assert DEFAULT_BRAND_COLORS in runner.calls[0].kwargs["input"]
 
 
 # --- Gemini ---------------------------------------------------------------

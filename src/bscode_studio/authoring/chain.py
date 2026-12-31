@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from bscode_studio.authoring.base import (
+    AnswerRejected,
     Author,
     AuthorError,
     StoryboardRejected,
@@ -21,6 +22,7 @@ from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
 from bscode_studio.visuals.brief import VisualPlan
+from bscode_studio.world.schema import World
 
 log = logging.getLogger(__name__)
 REPAIR_EXTRA_ATTEMPTS = 1  # beat limits hide the storyboard-wide rules until beats are valid
@@ -58,7 +60,7 @@ class ChainAuthor:
                 try:
                     result = call(author, error)
                 except (AuthorError, ValidationError, ValueError, json.JSONDecodeError) as exc:
-                    rejected = isinstance(exc, StoryboardRejected)
+                    rejected = isinstance(exc, AnswerRejected)
                     reason = str(exc) if rejected else error_text(exc)
                     error = retry_text(exc)
                     log.warning(
@@ -142,3 +144,32 @@ class ChainAuthor:
             return author.describe_visuals(sb, beats, error=err or error)
 
         return self._run(call, need="describe_visuals")
+
+    def write_world(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        check: Callable[[World], list[str]],
+        error: str | None = None,
+    ) -> World:
+        def call(author: Any, err: str | None) -> World:
+            return author.write_world(sb, beats, check, error=err or error)
+
+        return self._run(call, need="write_world")
+
+    def review_world(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        world: World,
+        sheet: bytes,
+        check: Callable[[World], list[str]],
+        problems: list[str],
+        request: str | None = None,
+    ) -> World | None:
+        def call(author: Any, err: str | None) -> World | None:
+            return author.review_world(
+                sb, beats, world, sheet, check, problems, request=request, error=err
+            )
+
+        return self._run(call, need="review_world")

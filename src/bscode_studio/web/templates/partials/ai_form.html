@@ -27,6 +27,13 @@
     <legend>Motores</legend>
     <div class="ai-choices">
       <label class="ai-choice">
+        <input type="checkbox" name="engines" value="claude" checked>
+        <span class="ai-choice-body">
+          <span class="ai-choice-title">Claude</span>
+          <span class="ai-choice-meta">Todo el video en una maqueta 3D animada</span>
+        </span>
+      </label>
+      <label class="ai-choice">
         <input type="checkbox" name="engines" value="gemini" checked>
         <span class="ai-choice-body">
           <span class="ai-choice-title">Gemini</span>
@@ -48,6 +55,7 @@
         </span>
       </label>
     </div>
+    <p class="hint">Con Claude marcado, los otros dos solo entran si Claude falla.</p>
   </fieldset>
 
   <button class="btn btn-primary" type="submit">Crear borrador</button>

@@ -47,6 +47,8 @@ from bscode_studio.thumbnail.render import render_thumbnail
 from bscode_studio.visuals.gemini_cli import GeminiImages
 from bscode_studio.visuals.hf_space import HuggingFaceSpaces
 from bscode_studio.visuals.make import VisualMaker
+from bscode_studio.world.make import WorldMaker
+from bscode_studio.world.stills import WorldPhotographer
 
 log = logging.getLogger(__name__)
 
@@ -265,6 +267,9 @@ def build_services(settings: Settings) -> Services:
         ),
         publisher_factory=partial(build_publisher, settings),
         visual_maker=_build_visual_maker(settings, brand),
+        world_maker=WorldMaker(
+            WorldPhotographer(settings.brand_dir, settings.playwright_browsers_path)
+        ),
     )
 
 

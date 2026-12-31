@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
+from collections.abc import Callable
 from typing import Any
 
 from bscode_studio.authoring.base import (
@@ -12,18 +13,28 @@ from bscode_studio.authoring.base import (
     AuthorError,
     lyrics_prompt,
     parse_storyboard,
+    parse_world,
     scene_prompt,
     storyboard_prompt,
     strip_code_fences,
     terminal_art_prompt,
     visuals_prompt,
+    world_prompt,
+    world_review_prompt,
 )
 from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode, lyrics_code_schema
 from bscode_studio.storyboard.schema import Beat, Storyboard, storyboard_json_schema
 from bscode_studio.terminal_art.brief import ArtBrief, brief_schema
 from bscode_studio.visuals.brief import VisualPlan, visual_plan_schema
+from bscode_studio.world.schema import World, world_json_schema
 
+WORLD_TIMEOUT = 900  # a whole world is a long answer
+REVIEW_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"good": {"type": "boolean"}, "world": world_json_schema()},
+    "required": ["good"],
+}
 SCENE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {"code": {"type": "string"}},
@@ -56,11 +67,11 @@ class ClaudeCodeAuthor:
         self.runner = runner
         self.brand_colors = brand_colors
 
-    def _argv(self, prompt: str, schema: dict[str, Any]) -> list[str]:
+    def _argv(self, schema: dict[str, Any]) -> list[str]:
+        """The prompt goes by stdin: Windows cuts a command line at 32767 characters."""
         return [
             self.bin,
             "-p",
-            prompt,
             "--output-format",
             "json",
             "--json-schema",
@@ -72,13 +83,20 @@ class ClaudeCodeAuthor:
             "--disable-slash-commands",
         ]
 
-    def _call(self, prompt: str, schema: dict[str, Any], image: bytes | None = None) -> Any:
+    def _call(
+        self,
+        prompt: str,
+        schema: dict[str, Any],
+        image: bytes | None = None,
+        timeout: int | None = None,
+    ) -> Any:
         """``image`` (JPEG) travels inside the message, so no file tool is ever enabled."""
-        argv, extra = self._argv(prompt, schema), {}
+        argv, message = self._argv(schema), prompt
+        timeout = max(self.timeout, timeout or 0)
         if image is not None:
-            argv[2:3] = ["--input-format", "stream-json", "--verbose"]
+            argv[2:2] = ["--input-format", "stream-json", "--verbose"]
             argv[argv.index("--output-format") + 1] = "stream-json"
-            extra["input"] = _image_message(prompt, image)
+            message = _image_message(prompt, image)
         try:
             proc = self.runner(
                 argv,
@@ -86,11 +104,11 @@ class ClaudeCodeAuthor:
                 text=True,
                 encoding="utf-8",
                 errors="replace",  # a stray non-UTF-8 byte must not escape as UnicodeDecodeError
-                timeout=self.timeout,
-                **extra,
+                timeout=timeout,
+                input=message,
             )
         except subprocess.TimeoutExpired as exc:
-            raise AuthorError(f"claude timed out after {self.timeout}s") from exc
+            raise AuthorError(f"claude timed out after {timeout}s") from exc
         except OSError as exc:
             raise AuthorError(f"could not run claude: {exc}") from exc
         if proc.returncode != 0:
@@ -154,3 +172,40 @@ class ClaudeCodeAuthor:
     ) -> VisualPlan:
         payload = self._call(visuals_prompt(sb, beats, error), visual_plan_schema())
         return VisualPlan.model_validate(payload)
+
+    def write_world(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        check: Callable[[World], list[str]],
+        error: str | None = None,
+    ) -> World:
+        payload = self._call(
+            world_prompt(sb, beats, error), world_json_schema(), timeout=WORLD_TIMEOUT
+        )
+        return parse_world(payload, check)
+
+    def review_world(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        world: World,
+        sheet: bytes,
+        check: Callable[[World], list[str]],
+        problems: list[str],
+        request: str | None = None,
+        error: str | None = None,
+    ) -> World | None:
+        """A better world after looking at its frames, or None when it is already good."""
+        payload = self._call(
+            world_review_prompt(sb, beats, world, problems, request, error),
+            REVIEW_SCHEMA,
+            image=sheet,
+            timeout=WORLD_TIMEOUT,
+        )
+        better = payload.get("world") if isinstance(payload, dict) else None
+        if better is None:
+            if request:
+                raise AuthorError("claude did not change the world")
+            return None
+        return parse_world(better, check)

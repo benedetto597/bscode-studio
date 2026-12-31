@@ -26,6 +26,7 @@ from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.thumbnail.render import render_thumbnail
 from bscode_studio.visuals.make import VisualMaker
 from bscode_studio.voice.transcribe import transcribe
+from bscode_studio.world.make import WorldMaker
 
 # Media layout: settings.media_dir/<draft_id>/<name>
 STORYBOARD = "storyboard.json"
@@ -73,6 +74,8 @@ class Services:
     probe_custom: Callable[..., None] = check_custom_fragment
     # Draws the AI backdrops; None = no engine set up (tests)
     visual_maker: VisualMaker | None = None
+    # Draws the 3D world that Claude writes; None = not set up (tests)
+    world_maker: WorldMaker | None = None
     brand: Brand = field(default_factory=Brand)
     brand_dir: Path = DEFAULT_BRAND_DIR
     preview_preset: RenderPreset = RenderPreset.preview

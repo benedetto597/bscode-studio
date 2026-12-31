@@ -145,7 +145,7 @@ def test_claude_describes_the_scenes_with_a_schema_and_no_tools():
     seen = {}
 
     def runner(argv, **kwargs):
-        seen["argv"] = argv
+        seen.update(argv=argv, prompt=kwargs["input"])
         scenes = [{"beat_id": "b1", "subject": "a cabinet", "motion": "it opens"}]
         out = json.dumps({"subtype": "success", "structured_output": {"scenes": scenes}})
         return subprocess.CompletedProcess(argv, 0, stdout=out, stderr="")
@@ -153,7 +153,7 @@ def test_claude_describes_the_scenes_with_a_schema_and_no_tools():
     plan = ClaudeCodeAuthor("claude", runner=runner).describe_visuals(board(TITLE, WORD), [TITLE])
     assert plan.scenes[0].subject == "a cabinet"
     argv = seen["argv"]
-    prompt = argv[argv.index("-p") + 1]
+    prompt = seen["prompt"]
     assert argv[argv.index("--tools") + 1] == ""
     assert "scenes" in json.loads(argv[argv.index("--json-schema") + 1])["properties"]
     assert "Índices en SQL" in prompt and '"b1"' in prompt
