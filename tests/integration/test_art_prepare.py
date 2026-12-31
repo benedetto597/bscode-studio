@@ -177,10 +177,8 @@ def test_there_is_always_sound_until_the_end(tmp_path, tone_seconds):
 
 def test_a_phone_hdr_video_becomes_a_normal_one(tmp_path):
     hdr = ("-c:v", "libx265", "-preset", "ultrafast", "-pix_fmt", "yuv420p10le")
-    hdr += (
-        "-x265-params",
-        "log-level=error:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc",
-    )
+    colors = "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc"
+    hdr += ("-x265-params", f"log-level=error:{colors}")
     src = clip(tmp_path / "a.mp4", 4, source="color", encode=hdr)
     fit_video(src, tmp_path / "o.mp4", SMALL)
     video = media(tmp_path / "o.mp4")["video"]
