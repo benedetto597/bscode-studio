@@ -200,3 +200,13 @@ def test_title_card_rendered_html_omits_empty_post_and_affix() -> None:
     c_plain = _collect_classes(html_plain)
     assert "tc-post" not in c_plain.seen_classes
     assert "tc-affix" not in c_plain.seen_classes
+
+
+def test_a_whole_sentence_as_title_takes_more_lines_instead_of_leaving_the_frame() -> None:
+    text = "¿Cómo vuelve un archivo que ya borraste?"  # its emphasis was not in the sentence
+    beat = _title_beat({"text": text, "emphasis": ["Archivo borrado"]}, on_screen_text="Texto")
+    ctx = plan_title_card(beat, start=0.0, duration=3.0, fps=30)
+    assert ctx["keyword"] == text and ctx["wraps"]
+    assert ctx["keyword_size"] * 0.62 * display_width("archivo") <= 468
+    short = _title_beat({"text": "Índices en SQL", "emphasis": []}, on_screen_text="Texto")
+    assert not plan_title_card(short, start=0.0, duration=3.0, fps=30)["wraps"]

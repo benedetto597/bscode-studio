@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from functools import lru_cache
 from importlib import resources
 from itertools import accumulate
@@ -85,24 +85,26 @@ def _first_section_label(beat: Beat) -> str:
     return " ".join(beat.on_screen_text.split()[:2])
 
 
-def _build_pills(beats: Sequence[Beat], starts: Sequence[float]) -> list[dict[str, str]]:
-    if not beats:
-        return []
-    raw: list[dict[str, Any]] = [
-        {"number": "01", "label": _first_section_label(beats[0]), "start": starts[0], "end": None}
-    ]
-    for beat, start in zip(beats[1:], starts[1:], strict=True):
+def _build_pills(
+    beats: Sequence[Beat], starts: Sequence[float], pictured: Set[str] = frozenset()
+) -> list[dict[str, str]]:
+    """The number and name of each section while it lasts, except over the scenes that are
+    ``pictured`` whole: there it would cover what the picture shows."""
+    raw: list[dict[str, Any]] = []
+    number, label, showing = 0, "", False
+    for beat, start in zip(beats, starts, strict=True):
         sec = getattr(beat, "section", None)
-        if isinstance(sec, str) and sec.strip():
+        new = isinstance(sec, str) and sec.strip()
+        if new or not number:
+            number += 1
+            label = sec.strip() if new and number > 1 else _first_section_label(beat)
+        hidden = beat.id in pictured
+        if showing and (new or hidden):
             raw[-1]["end"] = start
-            raw.append(
-                {
-                    "number": f"{len(raw) + 1:02d}",
-                    "label": sec.strip(),
-                    "start": start,
-                    "end": None,
-                }
-            )
+            showing = False
+        if not showing and not hidden:
+            raw.append({"number": f"{number:02d}", "label": label, "start": start, "end": None})
+            showing = True
     pills: list[dict[str, str]] = []
     for item in raw:
         anim = f"pop 0.45s var(--ease) {item['start']:.4f}s both"
@@ -317,7 +319,8 @@ def build_document(
             }
         )
 
-    pills = _build_pills(sb.beats, starts)
+    pictured = {b.id for b in sb.beats if b.id in backdrops and b.kind in FULL_BACKDROP_KINDS}
+    pills = _build_pills(sb.beats, starts, pictured)
     css = _static_text("base.css") + "\n" + _kind_css()
     if any(view["backdrop"] for view in beat_views):
         css += "\n" + _static_text("backdrop.css")

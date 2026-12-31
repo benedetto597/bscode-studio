@@ -64,6 +64,22 @@ def test_a_picture_sits_behind_the_text_of_its_scene_only():
     assert 'aria-hidden="true"' in first.split("bd-layer")[1].split(">")[0]
 
 
+def _pills(html: str) -> list[tuple[str, float]]:
+    found = re.findall(
+        r'class="pill" style="animation: pop [^;]*? ([\d.]+)s both.*?<b>(\d+)<', html
+    )
+    return [(number, float(start)) for start, number in found]
+
+
+def test_the_section_chip_does_not_cover_a_picture():
+    assert _pills(_build()) == [("01", 0.0)]
+    assert _pills(_build(b1=Backdrop(Path("b1.jpg")))) == [("01", 3.0)]  # it waits for the scene
+    middle = {"b2": Backdrop(Path("b2.jpg"))}
+    assert _pills(_build(**middle)) == [("01", 0.0)]  # there the picture is only a piece
+    whole = build_document(_board("title_card"), DURS, Brand(), fps=30, backdrops=middle)
+    assert _pills(whole) == [("01", 0.0), ("01", 7.0)]
+
+
 def test_the_picture_pushes_in_on_the_clock_of_its_scene():
     html = _build(b2=Backdrop(Path("b2.jpg")))
     (push,) = re.findall(r"bdPush ([\d.]+)s linear ([\d.]+)s both", _section(html, 1))
