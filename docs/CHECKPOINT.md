@@ -16,6 +16,10 @@ Spec `docs/superpowers/specs/2026-12-31-estilos-por-motor-design.md`. Claude wro
 - **Changing the style of a draft** (`pipeline/restyle.py`): redraws only the scenes; script, texts and voice stay, and a failure leaves the video as it was.
 - **Cost**: the `ai_cost` event of every draft (time, Claude calls and tokens, pictures, clips), shown under its scenes.
 - **Clips**: a rejected `camara` clip becomes a camera move made by the studio; in the other two the picture stays still.
+- **Checked with real drafts** on a copy of the databases (2026-12-31): the seven looks of Claude and Gemini, Automático of Claude and a change of style. 4 to 8.5 minutes each; 103 to 132 thousand tokens with Claude, 44 to 87 thousand plus one picture with Gemini. The pages of the saved drafts are the same as in `main`, except four long titles that used to be cut and now take two lines.
+- **Not proven yet**: an accepted Hugging Face clip. Claude rejected the two real ones (ghost copies) and the free quota of the day ran out; both drafts came out with the fallback.
+
+Next step: with new quota, one real clip per movement; then merge, push and update the panel when Edgar says so.
 
 ## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 
