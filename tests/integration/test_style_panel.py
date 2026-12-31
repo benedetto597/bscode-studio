@@ -155,12 +155,23 @@ def test_when_nothing_can_change_there_is_no_style_form(mixed):
     assert "/style" not in card.replace("/static/styles/", "")
 
 
+def _catch_jobs(client, monkeypatch, work: list) -> None:
+    """The queue takes the job, but what it would do waits in ``work``."""
+    queue = client.app.state.queue
+    real = queue.submit
+
+    def submit(kind, draft_id, fn):
+        work.append((kind, draft_id, fn))
+        return real(kind, draft_id, lambda: None)
+
+    monkeypatch.setattr(queue, "submit", submit)
+
+
 def test_changing_the_style_goes_through_the_queue(mixed, monkeypatch):
     svc, draft_id, client = mixed
     asked, work = [], []
     monkeypatch.setattr(restyle_module, "restyle", lambda *a: asked.append(a))
-    queue = client.app.state.queue
-    monkeypatch.setattr(queue, "submit", lambda kind, d, fn: work.append((kind, d, fn)) or "job-1")
+    _catch_jobs(client, monkeypatch, work)
     data = {"engines": ["gemini", "huggingface"], "style_gemini": "papel", "style_claude": "mixto"}
     res = client.post(f"/drafts/{draft_id}/style", data=data, headers=HX)
     assert res.status_code == 202
@@ -232,11 +243,10 @@ def test_the_look_of_a_scene_reaches_the_job(mixed, monkeypatch):
     _, draft_id, client = mixed
     asked, work = [], []
     monkeypatch.setattr(visual_edits, "redo_visual", lambda *a: asked.append(a[1:]))
-    queue = client.app.state.queue
-    monkeypatch.setattr(queue, "submit", lambda kind, d, fn: work.append(fn) or "job-1")
+    _catch_jobs(client, monkeypatch, work)
     url = f"/drafts/{draft_id}/visuals/b1/redo"
     assert client.post(url, data={"wish": "x", "look": "catalog"}, headers=HX).status_code == 202
-    work[0]()
+    work[0][2]()
     assert asked == [(draft_id, "b1", "x", "catalog")]
     assert client.post(url, data={"look": "4d"}, headers=HX).status_code == 422
 

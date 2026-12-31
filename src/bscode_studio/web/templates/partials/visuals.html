@@ -1,5 +1,23 @@
 <section id="ai-scenes" class="ai-scenes card">
-  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></span><span class="sec-text"><span>Escenas con IA</span><small class="sec-sub">{{ 'una maqueta 3D hecha por Claude' if ai_world else 'fondos generados o subidos por ti' }}</small></span></h2>
+  <h2 class="sec-head"><span class="sec-ico tone-blue" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg></span><span class="sec-text"><span>Escenas con IA</span><small class="sec-sub">{{ ai_subtitle }}</small></span></h2>
+  <div class="ai-style-bar">
+    <p class="ai-style-line">{{ ai_style_line }}</p>
+    {% if not ai_blocker and not ai_busy %}
+    <details class="scene-upload ai-restyle">
+      <summary class="btn">Cambiar el estilo</summary>
+      <form class="scene-upload-form stack"
+            hx-post="/drafts/{{ draft.id }}/style"
+            hx-target="#ai-scenes-job"
+            hx-disabled-elt="find button[type=submit]">
+        {% with engine_picker=ai_style_picker, picker_create=False %}
+        {% include "partials/engine_picker.html" %}
+        {% endwith %}
+        <p class="hint">Conserva el guion y tu voz. Si algo falla, el video se queda como está.</p>
+        <button type="submit" class="btn">Rehacer las escenas</button>
+      </form>
+    </details>
+    {% endif %}
+  </div>
   {% if ai_blocker %}
   <p class="notice warn"><span class="notice-glyph" aria-hidden="true">⚠</span> {{ ai_blocker }}</p>
   {% elif ai_busy %}
@@ -22,6 +40,10 @@
             <span class="chip">{{ s.engine_label }}</span>
             <span class="kind-tag">{{ s.kind_label }}</span>
           </p>
+          {% elif ai_mixed %}
+          <p class="scene-meta">
+            <span class="chip">Catálogo</span>
+          </p>
           {% endif %}
           {% if s.note %}
           <p class="note">{{ s.note }}</p>
@@ -31,16 +53,29 @@
       {% if not ai_blocker and not ai_busy %}
       <div class="scene-actions">
         <details class="scene-upload">
-          <summary class="btn">{{ ('Cambiar' if ai_world else 'Otra imagen') if s.has_image else ('Crear escena' if ai_world else 'Crear imagen') }}<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></summary>
+          <summary class="btn">{{ ('Cambiar' if ai_world else 'Otra imagen') if (s.has_image or ai_mixed) else ('Crear escena' if ai_world else 'Crear imagen') }}<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></summary>
           <form class="scene-upload-form stack"
                 hx-post="/drafts/{{ draft.id }}/visuals/{{ s.beat_id }}/redo"
                 hx-target="#ai-scenes-job"
                 hx-disabled-elt="find button[type=submit]">
+            {% if ai_mixed and s.looks %}
+            <fieldset class="look-fieldset">
+              <legend class="look-legend">Cómo se ve</legend>
+              <div class="look-options">
+                {% for opt in s.looks %}
+                <label class="look-option">
+                  <input class="look-radio" type="radio" name="look" value="{{ opt.key }}"{{ ' checked' if opt.checked }}>
+                  <span>{{ opt.label }}</span>
+                </label>
+                {% endfor %}
+              </div>
+            </fieldset>
+            {% endif %}
             <label class="scene-file-label">¿Qué quieres ver? <small>Opcional</small>
               <textarea name="wish" rows="2" maxlength="300"
                         placeholder="{{ 'Que el servidor se abra y se llene' if ai_world else 'Un archivador con luz por dentro' }}"></textarea>
             </label>
-            <button type="submit" class="btn">{{ 'Hacer otra' if s.has_image else 'Crear escena' }}<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></button>
+            <button type="submit" class="btn">{{ 'Cambiar' if ai_mixed else ('Hacer otra' if s.has_image else 'Crear escena') }}<span class="sr-only">, escena {{ loop.index }}: {{ s.label }}</span></button>
           </form>
         </details>
         {% if s.can_upload %}
@@ -73,5 +108,8 @@
   </ul>
   {% else %}
   <p class="hint">Este guion no tiene escenas que se puedan ilustrar.</p>
+  {% endif %}
+  {% if ai_cost_line %}
+  <p class="hint ai-cost">{{ ai_cost_line }}</p>
   {% endif %}
 </section>

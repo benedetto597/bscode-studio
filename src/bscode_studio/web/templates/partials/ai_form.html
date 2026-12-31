@@ -23,40 +23,9 @@
     </div>
   </fieldset>
 
-  <fieldset class="ai-fieldset">
-    <legend>Motores</legend>
-    <div class="ai-choices">
-      <label class="ai-choice">
-        <input type="checkbox" name="engines" value="claude" checked>
-        <span class="ai-choice-body">
-          <span class="ai-choice-title">Claude</span>
-          <span class="ai-choice-meta">Todo el video en una maqueta 3D animada</span>
-        </span>
-      </label>
-      <label class="ai-choice">
-        <input type="checkbox" name="engines" value="gemini" checked>
-        <span class="ai-choice-body">
-          <span class="ai-choice-title">Gemini</span>
-          <span class="ai-choice-meta">Imágenes, con tu plan de Google</span>
-        </span>
-      </label>
-      <label class="ai-choice">
-        <input type="checkbox" name="engines" value="huggingface" checked>
-        <span class="ai-choice-body">
-          <span class="ai-choice-title">Hugging Face</span>
-          <span class="ai-choice-meta">Clips cortos, gratis</span>
-        </span>
-      </label>
-      <label class="ai-choice is-disabled">
-        <input type="checkbox" disabled>
-        <span class="ai-choice-body">
-          <span class="ai-choice-title">Higgsfield</span>
-          <span class="ai-choice-meta">Pide un plan de pago</span>
-        </span>
-      </label>
-    </div>
-    <p class="hint">Con Claude marcado, los otros dos solo entran si Claude falla.</p>
-  </fieldset>
+  {% with picker_create=True %}
+  {% include "partials/engine_picker.html" %}
+  {% endwith %}
 
   <button class="btn btn-primary" type="submit">Crear borrador</button>
   <p class="hint ai-submit-hint">Tarda unos minutos. Después solo falta tu voz.</p>
