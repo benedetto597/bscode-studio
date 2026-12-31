@@ -76,7 +76,13 @@ def _resolve(binary: str) -> str:
     raise FFmpegError(f"{binary} not found on PATH")
 
 
-def run_ffmpeg(args: list[str], *, binary: str = "ffmpeg", cwd: Path | None = None) -> str:
+def run_ffmpeg(
+    args: list[str],
+    *,
+    binary: str = "ffmpeg",
+    cwd: Path | None = None,
+    timeout: float = TIMEOUT_SECONDS,
+) -> str:
     """Run ffmpeg/ffprobe with an argv list and return stderr (stdout for ffprobe)."""
     exe = _resolve(binary)
     prefix = ["-hide_banner", "-nostdin"] if binary == "ffmpeg" else []
@@ -87,12 +93,12 @@ def run_ffmpeg(args: list[str], *, binary: str = "ffmpeg", cwd: Path | None = No
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=TIMEOUT_SECONDS,
+            timeout=timeout,
             check=False,
             cwd=cwd,
         )
     except subprocess.TimeoutExpired as exc:
-        raise FFmpegError(f"{binary} timed out after {TIMEOUT_SECONDS}s") from exc
+        raise FFmpegError(f"{binary} timed out after {timeout}s") from exc
     if proc.returncode != 0:
         tail = "\n".join(proc.stderr.strip().splitlines()[-STDERR_TAIL_LINES:])
         raise FFmpegError(f"{binary} failed (exit {proc.returncode})", tail)

@@ -30,6 +30,7 @@ dependencies = [
     "tzdata",
     "numpy",
     "pillow",
+    "pillow-heif",
     "gradio_client",
     "yt-dlp[default,curl-cffi]",
 ]
@@ -50,6 +51,9 @@ extend-exclude = ["docs", ".superpowers"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bscode_studio"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
