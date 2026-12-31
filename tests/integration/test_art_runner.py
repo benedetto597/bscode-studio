@@ -7,11 +7,11 @@ from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
-from bscode_studio.art.intake import add_asset, create_batch
 from sqlalchemy import select, update
 
 from bscode_studio.art import posts, runner
 from bscode_studio.art.accounts import ArtNotConnected
+from bscode_studio.art.intake import add_asset, create_batch
 from bscode_studio.db.models import ArtPost, ArtPublication, Publication
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
 from bscode_studio.jobs.publisher_loop import publisher_tick

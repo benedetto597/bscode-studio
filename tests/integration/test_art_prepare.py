@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from PIL import Image
+
 from bscode_studio.art.intake import ArtError
 from bscode_studio.art.prepare import (
     CAROUSEL_VIDEO_MAX,
@@ -16,8 +18,6 @@ from bscode_studio.art.prepare import (
     frame_size,
     video_frame,
 )
-from PIL import Image
-
 from bscode_studio.voice.clean import run_ffmpeg
 from tests.art_support import (
     CORNERS,

@@ -7,10 +7,10 @@ from collections.abc import Callable
 from dataclasses import replace
 
 import pytest
+
 from bscode_studio.art.facebook import publish_facebook
 from bscode_studio.art.instagram import publish_instagram
 from bscode_studio.art.meta import ArtFile, ArtJob
-
 from bscode_studio.domain.enums import PubStatus
 from bscode_studio.publish.base import PublishError
 from bscode_studio.publish.meta_graph import MetaAuthError

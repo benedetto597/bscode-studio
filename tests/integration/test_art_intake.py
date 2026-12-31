@@ -6,6 +6,10 @@ import shutil
 from collections import namedtuple
 
 import pytest
+from PIL import Image
+from sqlalchemy import func, select
+
+from bscode_studio.art import intake
 from bscode_studio.art.intake import (
     MAX_PIECES,
     ArtError,
@@ -16,10 +20,6 @@ from bscode_studio.art.intake import (
     original_path,
     similar,
 )
-from PIL import Image
-from sqlalchemy import func, select
-
-from bscode_studio.art import intake
 from bscode_studio.db.models import ArtAsset, ArtBatch
 from tests.art_support import artwork, clip, close, p3_profile, phone_exif, texture
 
