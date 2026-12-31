@@ -268,7 +268,7 @@ def build_services(settings: Settings) -> Services:
         publisher_factory=partial(build_publisher, settings),
         visual_maker=_build_visual_maker(settings, brand),
         world_maker=WorldMaker(
-            WorldPhotographer(settings.brand_dir, settings.playwright_browsers_path)
+            WorldPhotographer(DEFAULT_BRAND_DIR, settings.playwright_browsers_path)
         ),
     )
 

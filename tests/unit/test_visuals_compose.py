@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PIL import Image, ImageDraw
+from PIL import Image, ImageColor, ImageDraw
 
 from bscode_studio.brand import Brand
 from bscode_studio.visuals.compose import (
@@ -14,6 +14,7 @@ from bscode_studio.visuals.compose import (
     piece_zoom,
     raise_subject,
     recolor,
+    settle_background,
 )
 
 SIZE = (270, 480)
@@ -115,3 +116,21 @@ def test_a_piece_shows_its_subject_as_large_as_it_fits(half_width, half_height, 
 
 def test_a_piece_without_a_subject_is_shown_as_it_is():
     assert piece_zoom(Image.new("RGB", (540, 960), "#0d1117")) == 1.0
+
+
+@pytest.mark.parametrize("tone", [(16, 44, 86), (4, 6, 10), (70, 90, 120)])
+def test_a_plain_background_becomes_the_one_of_the_video(tone):
+    """A real picture came on a lighter blue: its frame was seen as a box in the video."""
+    img = Image.new("RGB", (270, 480), tone)
+    ImageDraw.Draw(img).ellipse((85, 60, 185, 150), fill=(120, 170, 255))
+    out = np.asarray(settle_background(img, Brand())).astype(int)
+    bg = np.array(ImageColor.getrgb(Brand().bg))
+    assert abs(out[5, 5] - bg).max() <= 1 and abs(out[400, 135] - bg).max() <= 1
+    assert out[105, 135, 2] > 220  # the subject keeps its light
+
+
+def test_a_full_picture_keeps_its_own_background():
+    light = Image.new("RGB", (90, 160), (200, 215, 240))
+    assert settle_background(light, Brand()) is light
+    busy = Image.fromarray(np.random.default_rng(1).integers(0, 150, (160, 90, 3), np.uint8))
+    assert settle_background(busy, Brand()) is busy

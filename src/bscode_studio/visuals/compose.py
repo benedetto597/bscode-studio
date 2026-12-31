@@ -22,11 +22,13 @@ FEATHER = 0.08
 PIECE_ROOM = 0.84  # of a small piece: the camera moves up to 12 % closer
 MAX_ZOOM = 1.6
 _NOISE = 0.10
+MAX_BACKGROUND = 0.7  # lighter than this it is not the dark background that was asked for
+EVEN = 0.12  # how much the border may vary to be a plain background
 
 
 def fit_brand(img: Image.Image, brand: Brand) -> Image.Image:
     """``img`` in the brand palette and with its subject in the free part of the frame."""
-    return raise_subject(recolor(img, brand))
+    return raise_subject(settle_background(recolor(img, brand), brand))
 
 
 def _unit(color: str) -> np.ndarray:
@@ -57,6 +59,25 @@ def recolor(img: Image.Image, brand: Brand, keep_warm: bool | None = None) -> Im
 
 def _few_warm(chroma: np.ndarray, warm: np.ndarray) -> bool:
     return float((chroma * warm).sum()) <= MAX_WARM * max(float(chroma.sum()), 1e-6)
+
+
+def settle_background(img: Image.Image, brand: Brand) -> Image.Image:
+    """A plain background of any other dark blue becomes exactly the one of the video."""
+    rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
+    side, top = max(1, img.width // 25), max(1, img.height // 40)
+    border = np.concatenate(
+        [part.reshape(-1, 3) for part in (rgb[:, :side], rgb[:, -side:], rgb[:top], rgb[-top:])]
+    )
+    off = np.abs(border - np.median(border, axis=0)).max(axis=1)
+    around = float(np.percentile(border.max(axis=1), 95))  # its lightest corner is background too
+    if around > MAX_BACKGROUND or np.percentile(off, 80) > EVEN:
+        return img
+    bg = np.array(ImageColor.getrgb(brand.bg)[:3], dtype=np.float32) / 255
+    value = rgb.max(axis=2, keepdims=True)
+    light = np.clip((value - around) / (1 - around), 0, 1)
+    shade = np.clip(value / max(around, 1e-6), 0.6, 1)
+    out = np.maximum(bg * shade, rgb / np.maximum(value, 1e-6) * light)
+    return Image.fromarray(np.uint8(np.clip(out, 0, 1) * 255 + 0.5), "RGB")
 
 
 def clip_fitter(brand: Brand) -> Callable[[Image.Image], Image.Image]:

@@ -1,8 +1,24 @@
 # Checkpoint — bscode-studio MVP
 
-Updated: 2026-12-26 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
+Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
+
+## 3D dioramas by Claude and a larger catalogue (branch `feat/maqueta-3d`, 2026-12-31)
+
+Spec `docs/superpowers/specs/2026-12-31-maqueta-3d-y-catalogo-design.md`. Gemini drew the 2D pieces and most of the 3D models (reviewed on contact sheets); Claude wrote the engine, the prompts, the actions and the reviews.
+
+- **Claude is an engine of "Borrador con IA"**, the first one and ticked. The whole Short is one 3D world. Claude answers JSON (`world/schema.py`), never code; `static/world/world.js` draws it with the bundled three.js. Colors only exist as tones of the brand.
+- **It looks at its own work**: `world/stills.py` takes two frames per scene and measures what is covered or tiny; Claude corrects the world once, and the correction is kept only if it measures no worse. If Claude fails, the ticked picture engines draw.
+- **Changing a scene**: "Otra imagen" takes a request in his words and rewrites the world for that scene.
+- **Kit**: 120 models in `world/models/*.json`. `python scripts/kit_sheet.py` draws them all on a sheet. To add one: an entry in a JSON file; the tests check its size, its floor and its tones.
+- **Pictures**: the brief asks for one object that means the idea, refuses clichés and repeated objects; each engine gets its own wording; Claude reviews the picture and has a weak one drawn once more; clips keep the palette with one fixed adjustment, so they do not flicker.
+- **Catalogue of the usual flow**: 206 drawings by theme (`GROUPS` in `storyboard/art.py`), 8 new actions (`render/html/acts.py`) and 4 new kinds (`anatomy`, `cycle`, `layers`, `zoom`: `storyboard/explain.py`, `kinds_e.py`).
+- **Ways of telling**: 11 patterns (`storyboard/patterns.py`). The author picks one, Edgar can fix it in "Cómo contarla", the last 8 scripts tell which drawings and patterns to rest (`learning/variety.py`), and the learning measures them as "Formato".
+- **Saved drafts look the same**: 90 frames of 45 saved scenes against `main`; 72 are identical and the rest differ in under 1.4% of the pixels.
+- **Times on this laptop**: world and correction, about two minutes after the script; final 1080x1920 render of a whole 3D Short, about five and a half minutes (the 2D one takes two).
+
+No database migration.
 
 ## Drawn scenes (merged to `main`, 2026-12-26)
 

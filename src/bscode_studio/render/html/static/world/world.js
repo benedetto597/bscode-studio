@@ -10,6 +10,9 @@
   const W = 540;
   const H = 960;
   const SAFE_X = [46, 494];
+  const SAFE_Y = [205, 640];
+  // Turn and rise of the camera, from the nearest to the farthest from what was asked for.
+  const DETOURS = [[0, 0], [28, 4], [-28, 4], [0, 20], [55, 8], [-55, 8], [0, 38]];
   const FLY = [0.3, 0.8]; // seconds before and after a scene starts
   const ANGLES = {
     front: [0, 25], left: [-36, 23], right: [36, 23], high: [14, 47], top: [0, 70], low: [16, 9],
@@ -232,7 +235,7 @@
       this.crowds();
       this.extras();
       this.accumulate();
-      this.views = data.shots.map((s) => this.view(s));
+      this.views = data.shots.map((s) => this.aim(s));
     }
 
     device() {
@@ -787,8 +790,7 @@
 
     /* The closest camera that shows everything the scene looks at inside the free part of the
      * screen: under the title and over the captions. */
-    view(shot) {
-      const [az, el] = ANGLES[shot.angle];
+    view(shot, [az, el] = ANGLES[shot.angle]) {
       // Room for everything it will be during the scene: open, taken apart, moved...
       const moments = [...shot.actions.map((a) => a.t + a.d), shot.t1 - 0.05];
       const boxes = shot.look.flatMap((id) => {
@@ -799,7 +801,8 @@
       const corners = boxes.flatMap((b) => [b.x0, b.x1].flatMap((x) => [b.y0, b.y1].flatMap((y) => [b.z0, b.z1].map((z) => V(x, y, z)))));
       const at = V(0, 0, 0);
       corners.forEach((c) => at.addScaledVector(c, 1 / corners.length));
-      const safeY = shot.safe || [205, 640];
+      const safeY = [...(shot.safe || SAFE_Y)];
+      if (shot.actions.some((a) => a.do === "say" || a.do === "count")) safeY[0] += 44; // the sign goes over it
       const v = { az, el, at, dist: 12 };
       const extent = () => {
         this.place(v);
@@ -826,6 +829,21 @@
       v.dist *= 1.04;
       v.shot = shot;
       return v;
+    }
+
+    /* The angle that was asked for or, when something stands in front of what the scene looks at,
+     * the nearest one from where it is seen. */
+    aim(shot) {
+      const [az, el] = ANGLES[shot.angle];
+      const moments = [mix(shot.t0, shot.t1, 0.5), shot.t1 - 0.05];
+      let best = null;
+      for (const [turn, rise] of DETOURS) {
+        const v = this.view(shot, [az + turn, Math.min(70, el + rise)]);
+        const hidden = Math.max(0, ...moments.flatMap((t) => this.covered(v, t).map((f) => f.hidden)));
+        if (!best || hidden < best.hidden - 10) best = { v, hidden };
+        if (hidden <= 20) break;
+      }
+      return best.v;
     }
 
     moved(v, t) {
@@ -862,38 +880,38 @@
       return here;
     }
 
-    /* What a reviewer cannot measure by eye: how much of each thing is seen, by scene. */
-    report() {
-      const facts = [];
-      for (const v of this.views) {
-        const t = v.shot.t1 - 0.05;
-        this.place(this.moved(v, t));
-        const rects = [...this.things.values()].filter((th) => th.spec.count === 1 && this.state(th, t).on).map((th) => {
-          const b = this.bounds(th, t);
-          const r = { id: th.spec.id, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
-          for (const x of [b.x0, b.x1]) for (const y of [b.y0, b.y1]) for (const z of [b.z0, b.z1]) {
-            const p = V(x, y, z).project(this.camera);
-            r.x0 = Math.min(r.x0, (p.x + 1) / 2); r.x1 = Math.max(r.x1, (p.x + 1) / 2);
-            r.y0 = Math.min(r.y0, (1 - p.y) / 2); r.y1 = Math.max(r.y1, (1 - p.y) / 2);
-          }
-          r.far = this.camera.position.distanceTo(V((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2));
-          r.area = Math.max(1e-6, (r.x1 - r.x0) * (r.y1 - r.y0));
-          return r;
-        });
-        for (const r of rects.filter((q) => v.shot.look.includes(q.id))) {
-          let hidden = 0;
-          let by = null;
-          for (const q of rects) {
-            if (q === r || q.far >= r.far) continue;
-            const w = Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0);
-            const h = Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0);
-            const part = w > 0 && h > 0 ? (w * h) / r.area : 0;
-            if (part > hidden) { hidden = part; by = q.id; }
-          }
-          facts.push({ beat_id: v.shot.beat_id, id: r.id, hidden: Math.round(hidden * 100), by, width: Math.round((r.x1 - r.x0) * 100), height: Math.round((r.y1 - r.y0) * 100) });
+    /* How much of each thing the scene looks at is seen, from ``v`` at ``t``. */
+    covered(v, t) {
+      this.place(this.moved(v, t));
+      const rects = [...this.things.values()].filter((th) => th.spec.count === 1 && this.state(th, t).on).map((th) => {
+        const b = this.bounds(th, t);
+        const r = { id: th.spec.id, x0: 1e9, x1: -1e9, y0: 1e9, y1: -1e9 };
+        for (const x of [b.x0, b.x1]) for (const y of [b.y0, b.y1]) for (const z of [b.z0, b.z1]) {
+          const p = V(x, y, z).project(this.camera);
+          r.x0 = Math.min(r.x0, (p.x + 1) / 2); r.x1 = Math.max(r.x1, (p.x + 1) / 2);
+          r.y0 = Math.min(r.y0, (1 - p.y) / 2); r.y1 = Math.max(r.y1, (1 - p.y) / 2);
         }
-      }
-      return facts;
+        r.far = this.camera.position.distanceTo(V((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2));
+        r.area = Math.max(1e-6, (r.x1 - r.x0) * (r.y1 - r.y0));
+        return r;
+      });
+      return rects.filter((r) => v.shot.look.includes(r.id)).map((r) => {
+        let hidden = 0;
+        let by = null;
+        for (const q of rects) {
+          if (q === r || q.far >= r.far) continue;
+          const w = Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0);
+          const h = Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0);
+          const part = w > 0 && h > 0 ? (w * h) / r.area : 0;
+          if (part > hidden) { hidden = part; by = q.id; }
+        }
+        return { id: r.id, hidden: Math.round(hidden * 100), by, width: Math.round((r.x1 - r.x0) * 100), height: Math.round((r.y1 - r.y0) * 100) };
+      });
+    }
+
+    /* What a reviewer cannot measure by eye, by scene. */
+    report() {
+      return this.views.flatMap((v) => this.covered(v, v.shot.t1 - 0.05).map((f) => ({ beat_id: v.shot.beat_id, ...f })));
     }
 
     signsAt(t, v) {
@@ -936,6 +954,7 @@
           continue;
         }
         q.x = clamp(q.x, -0.64, 0.64);
+        if (s.a) q.y = Math.min(q.y, 1 - (2 * ((shot.safe || SAFE_Y)[0] + 12)) / H); // under the title
         mesh.position.copy(q.unproject(this.camera));
       }
     }
