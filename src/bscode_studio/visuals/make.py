@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import io
+import logging
 import shutil
 import tempfile
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from PIL import Image
+
 from bscode_studio.brand import Brand
-from bscode_studio.visuals.brief import image_prompt, motion_prompt
-from bscode_studio.visuals.compose import fit_brand
+from bscode_studio.visuals.brief import (
+    PictureReview,
+    clean,
+    flux_prompt,
+    image_prompt,
+    motion_prompt,
+)
+from bscode_studio.visuals.compose import clip_fitter, fit_brand
 from bscode_studio.visuals.gemini_cli import GeminiImages
 from bscode_studio.visuals.hf_space import HuggingFaceSpaces
 from bscode_studio.visuals.spec import Engine, VisualBrief, VisualError
@@ -21,7 +32,13 @@ from bscode_studio.visuals.store import (
     ingest_image,
 )
 
+log = logging.getLogger(__name__)
+
 _GEMINI_FALLBACK_NOTE = "Gemini no pudo dibujar esta escena; la hizo Hugging Face."
+_SHEET_WIDTH = 360  # of each frame that is reviewed
+
+# Looks at a JPEG (one picture, or three moments of a clip) made from a brief.
+Critic = Callable[[bytes, VisualBrief, bool], PictureReview]
 
 
 @dataclass
@@ -37,40 +54,37 @@ class VisualMaker:
         mdir: Path,
         *,
         allow_gemini: bool = True,
+        redraw: bool = True,
+        critic: Critic | None = None,
     ) -> Visual:
+        """``critic`` looks at the result: a picture it does not like is drawn once more (when
+        ``redraw``), and one that must not be published is an error."""
         use_gemini = Engine.gemini in engines and allow_gemini
         use_hf = Engine.huggingface in engines
         notes: list[str] = []
-        pic_engine: str | None = None
-        last_error: VisualError | None = None
-        prompt = image_prompt(brief, self.brand)
 
         with tempfile.TemporaryDirectory(
             prefix="bscode-visual-", ignore_cleanup_errors=True
         ) as tmp:
             tmp_dir = Path(tmp)
             raw_image = tmp_dir / "raw"
-
-            if use_gemini:
+            pic_engine = self._draw(brief, raw_image, use_gemini, use_hf, notes)
+            verdict = self._review(critic, brief, [self._fitted(raw_image, tmp_dir)])
+            if verdict.verdict != "good" and redraw:
+                better = replace(brief, subject=clean(verdict.subject) or brief.subject)
+                second = tmp_dir / "second"
                 try:
-                    self.gemini.image(prompt, raw_image)
-                    pic_engine = Engine.gemini.value
+                    engine = self._draw(better, second, use_gemini, use_hf, [])
                 except VisualError as exc:
-                    last_error = exc
-                    if use_hf:
-                        notes.append(_GEMINI_FALLBACK_NOTE)
-
-            if pic_engine is None and use_hf:
-                try:
-                    self.spaces.image(prompt, raw_image)
-                    pic_engine = Engine.huggingface.value
-                except VisualError as exc:
-                    last_error = exc
-
-            if pic_engine is None:
-                if last_error is not None:
-                    raise last_error
-                raise VisualError("No hay ningún motor disponible para esta escena.")
+                    log.warning("no second try for %s: %s", brief.beat_id, exc)
+                else:
+                    again = self._review(critic, better, [self._fitted(second, tmp_dir)])
+                    if _RANK[again.verdict] >= _RANK[verdict.verdict]:
+                        brief, raw_image, pic_engine, verdict = better, second, engine, again
+            if verdict.verdict == "bad":
+                raise VisualError(
+                    f"La imagen no quedó bien: {verdict.problem or 'no se entiende'}."
+                )
 
             ingest_image(
                 raw_image,
@@ -80,29 +94,96 @@ class VisualMaker:
                 prepare=lambda img: fit_brand(img, self.brand),
             )
             shutil.rmtree(frames_dir(mdir, brief.beat_id), ignore_errors=True)
+            frames = self._animate(brief, mdir, tmp_dir, critic, notes) if use_hf else 0
 
-            frames = 0
-            if use_hf:
-                try:
-                    clip_file = self.spaces.clip(
-                        image_path(mdir, brief.beat_id),
-                        motion_prompt(brief),
-                        tmp_dir / "clip.mp4",
-                    )
-                    frames = ingest_clip(clip_file, mdir, brief.beat_id, self.brand.bg)
-                except VisualError as exc:
-                    notes.append(f"Sin movimiento: {exc}")
-
-        if pic_engine == Engine.gemini.value and frames > 0:
-            engine = "gemini+huggingface"
-        else:
-            engine = pic_engine
-
+        both = pic_engine is Engine.gemini and frames > 0
         return Visual(
             beat_id=brief.beat_id,
-            engine=engine,
+            engine="gemini+huggingface" if both else pic_engine.value,
             subject=brief.subject,
             motion=brief.motion,
             note=" ".join(notes),
             frames=frames,
         )
+
+    def _draw(
+        self, brief: VisualBrief, out: Path, use_gemini: bool, use_hf: bool, notes: list[str]
+    ) -> Engine:
+        """Gemini first; Hugging Face when it cannot. Each one is asked in its own words."""
+        error = VisualError("No hay ningún motor disponible para esta escena.")
+        if use_gemini:
+            try:
+                self.gemini.image(image_prompt(brief, self.brand), out)
+                return Engine.gemini
+            except VisualError as exc:
+                error = exc
+                if use_hf:
+                    notes.append(_GEMINI_FALLBACK_NOTE)
+        if use_hf:
+            self.spaces.image(flux_prompt(brief), out)
+            return Engine.huggingface
+        raise error
+
+    def _animate(
+        self,
+        brief: VisualBrief,
+        mdir: Path,
+        tmp_dir: Path,
+        critic: Critic | None,
+        notes: list[str],
+    ) -> int:
+        """Frames written; 0 when the picture stays still. A clip is never asked for twice: the
+        free quota only covers a few a day."""
+        folder = frames_dir(mdir, brief.beat_id)
+        try:
+            clip = self.spaces.clip(
+                image_path(mdir, brief.beat_id), motion_prompt(brief), tmp_dir / "clip.mp4"
+            )
+            fit = clip_fitter(self.brand)
+            frames = ingest_clip(clip, mdir, brief.beat_id, self.brand.bg, prepare=fit)
+            moments = [folder / f"{n:04d}.jpg" for n in (1, (frames + 1) // 2, frames)]
+            verdict = self._review(critic, brief, moments)
+            if verdict.verdict == "bad":
+                shutil.rmtree(folder, ignore_errors=True)
+                raise VisualError(f"el clip no quedó bien ({verdict.problem or 'se deforma'})")
+        except VisualError as exc:
+            notes.append(f"Sin movimiento: {exc}")
+            return 0
+        return frames
+
+    def _fitted(self, raw: Path, tmp_dir: Path) -> Path:
+        """``raw`` as it will be seen, without touching the picture the draft has."""
+        try:
+            ingest_image(
+                raw, tmp_dir, "look", self.brand.bg, prepare=lambda i: fit_brand(i, self.brand)
+            )
+        except VisualError:
+            log.warning("an engine left a file that is not a picture")
+            raise
+        return image_path(tmp_dir, "look")
+
+    def _review(
+        self, critic: Critic | None, brief: VisualBrief, files: list[Path]
+    ) -> PictureReview:
+        if critic is None:
+            return PictureReview(verdict="good")
+        try:
+            return critic(_sheet(files), brief, len(files) > 1)
+        except Exception as exc:  # nobody to look at it: it is used as it came
+            log.warning("picture of %s was not reviewed: %s", brief.beat_id, type(exc).__name__)
+            return PictureReview(verdict="good")
+
+
+_RANK = {"bad": 0, "weak": 1, "good": 2}
+
+
+def _sheet(files: list[Path]) -> bytes:
+    """The pictures side by side, small, as one JPEG."""
+    height = _SHEET_WIDTH * 16 // 9
+    sheet = Image.new("RGB", (_SHEET_WIDTH * len(files), height))
+    for i, file in enumerate(files):
+        with Image.open(file) as img:
+            sheet.paste(img.convert("RGB").resize((_SHEET_WIDTH, height)), (i * _SHEET_WIDTH, 0))
+    out = io.BytesIO()
+    sheet.save(out, format="JPEG", quality=88)
+    return out.getvalue()

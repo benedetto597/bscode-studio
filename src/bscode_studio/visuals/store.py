@@ -137,8 +137,15 @@ def ingest_image(
     put_in_place(part, out)
 
 
-def ingest_clip(src: Path, mdir: Path, beat_id: str, bg: str) -> int:
+def ingest_clip(
+    src: Path,
+    mdir: Path,
+    beat_id: str,
+    bg: str,
+    prepare: Callable[[Image.Image], Image.Image] = lambda img: img,
+) -> int:
     """Turn ``src`` into numbered frames, so the render can jump to any of them.
+    ``prepare`` gets each one, in order, at its final size.
 
     Returns how many were written. The previous frames stay if ``src`` cannot be read."""
     out = frames_dir(mdir, beat_id)
@@ -162,7 +169,7 @@ def ingest_clip(src: Path, mdir: Path, beat_id: str, bg: str) -> int:
             raise VisualError("El video no tiene imágenes.")
         for frame in names:
             with Image.open(frame) as img:
-                merged = _over_background(img.convert("RGB"), bg)
+                merged = _over_background(prepare(img.convert("RGB")), bg)
             merged.save(done / f"{frame.stem}.jpg", quality=88)
         shutil.rmtree(out, ignore_errors=True)
         os.replace(done, out)

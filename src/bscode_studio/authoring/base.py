@@ -117,7 +117,6 @@ def terminal_art_prompt(hint: str, error: str | None) -> str:
 
 
 def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
-    del sb  # only the chosen scenes go into the prompt
     scenes = [
         {
             "id": beat.id,
@@ -130,8 +129,24 @@ def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
     ]
     return render_prompt(
         load_template("visuals.md"),
+        story=json.dumps(" ".join(b.narration_es for b in sb.beats), ensure_ascii=False),
         scenes_json=json.dumps(scenes, ensure_ascii=False, indent=2),
         error=f"Your previous answer was rejected: {error}" if error else "",
+    )
+
+
+def picture_review_prompt(subject: str, motion: str, narration: str, clip: bool) -> str:
+    what = (
+        "The image has three moments of one short clip, from left to right: start, middle, end."
+        if clip
+        else "The image is one picture."
+    )
+    return render_prompt(
+        load_template("picture_review.md"),
+        what=what,
+        subject=json.dumps(subject),
+        motion_line=f"And this should happen: {json.dumps(motion)}" if clip else "",
+        narration=json.dumps(narration, ensure_ascii=False),
     )
 
 

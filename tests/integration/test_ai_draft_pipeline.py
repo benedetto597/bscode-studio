@@ -57,9 +57,10 @@ class Maker:
     """Records what it is asked for and leaves a picture, or fails."""
 
     def __init__(self, *errors):
-        self.calls, self.errors = [], list(errors)
+        self.calls, self.errors, self.redraws = [], list(errors), []
 
-    def make(self, brief, engines, mdir, *, allow_gemini=True):
+    def make(self, brief, engines, mdir, *, allow_gemini=True, redraw=True, critic=None):
+        self.redraws.append(redraw)
         self.calls.append((brief.beat_id, engines, allow_gemini))
         error = self.errors.pop(0) if self.errors else None
         if error:
@@ -248,6 +249,7 @@ def test_ai_plus_spends_one_gemini_picture_per_draft(studio):
     assert [allowed for _, _, allowed in maker.calls] == [True, False, False]
     _new(svc, GEMINI, "b")
     assert len(maker.calls) == 4
+    assert not any(maker.redraws)  # a second try would be a second picture
 
 
 def test_when_the_author_fails_no_picture_is_spent(studio):

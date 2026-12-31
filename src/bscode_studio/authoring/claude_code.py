@@ -14,6 +14,7 @@ from bscode_studio.authoring.base import (
     lyrics_prompt,
     parse_storyboard,
     parse_world,
+    picture_review_prompt,
     scene_prompt,
     storyboard_prompt,
     strip_code_fences,
@@ -26,7 +27,12 @@ from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode, lyrics_code_schema
 from bscode_studio.storyboard.schema import Beat, Storyboard, storyboard_json_schema
 from bscode_studio.terminal_art.brief import ArtBrief, brief_schema
-from bscode_studio.visuals.brief import VisualPlan, visual_plan_schema
+from bscode_studio.visuals.brief import (
+    PictureReview,
+    VisualPlan,
+    picture_review_schema,
+    visual_plan_schema,
+)
 from bscode_studio.world.schema import World, world_json_schema
 
 WORLD_TIMEOUT = 900  # a whole world is a long answer
@@ -172,6 +178,14 @@ class ClaudeCodeAuthor:
     ) -> VisualPlan:
         payload = self._call(visuals_prompt(sb, beats, error), visual_plan_schema())
         return VisualPlan.model_validate(payload)
+
+    def review_picture(
+        self, image: bytes, subject: str, motion: str, narration: str, clip: bool
+    ) -> PictureReview:
+        """``image``: a picture, or three moments of a clip side by side."""
+        prompt = picture_review_prompt(subject, motion, narration, clip)
+        payload = self._call(prompt, picture_review_schema(), image=image)
+        return PictureReview.model_validate(payload)
 
     def write_world(
         self,

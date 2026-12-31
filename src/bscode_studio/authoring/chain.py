@@ -21,7 +21,7 @@ from bscode_studio.ideas.models import Idea
 from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
-from bscode_studio.visuals.brief import VisualPlan
+from bscode_studio.visuals.brief import PictureReview, VisualPlan
 from bscode_studio.world.schema import World
 
 log = logging.getLogger(__name__)
@@ -144,6 +144,14 @@ class ChainAuthor:
             return author.describe_visuals(sb, beats, error=err or error)
 
         return self._run(call, need="describe_visuals")
+
+    def review_picture(
+        self, image: bytes, subject: str, motion: str, narration: str, clip: bool
+    ) -> PictureReview:
+        def call(author: Any, _: str | None) -> PictureReview:
+            return author.review_picture(image, subject, motion, narration, clip)
+
+        return self._run(call, need="review_picture")
 
     def write_world(
         self,

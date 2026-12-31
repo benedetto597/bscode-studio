@@ -144,6 +144,7 @@ def test_own_parts_are_only_basic_shapes_without_colours():
 def test_the_answer_schema_has_no_references():
     raw = json.dumps(world_json_schema())
     assert "$ref" not in raw and len(raw) < 9000
+    assert "prefixItems" not in raw  # the claude CLI refuses the whole schema because of it
 
 
 # --- times and colours -------------------------------------------------------

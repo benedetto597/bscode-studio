@@ -215,7 +215,9 @@ def _inline(node: Any, defs: dict[str, Any]) -> Any:
     if isinstance(node, dict):
         if "$ref" in node:
             return _inline(defs[node["$ref"].rsplit("/", 1)[1]], defs)
-        drop = {"title", "$defs", "default"}
+        if "prefixItems" in node:  # the claude CLI does not know this keyword
+            node = {**node, "items": node["prefixItems"][-1]}
+        drop = {"title", "$defs", "default", "prefixItems"}
         return {k: _inline(v, defs) for k, v in node.items() if k not in drop or k == "properties"}
     if isinstance(node, list):
         return [_inline(v, defs) for v in node]

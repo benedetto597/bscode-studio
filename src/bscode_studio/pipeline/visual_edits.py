@@ -11,7 +11,7 @@ from pathlib import Path
 from bscode_studio.db.models import Draft
 from bscode_studio.pipeline.rerender import OPEN_STATES, rerender_draft, video_taken
 from bscode_studio.pipeline.services import Services, load_storyboard
-from bscode_studio.pipeline.visuals import engines_of, record_visual
+from bscode_studio.pipeline.visuals import critic_of, engines_of, may_redraw, record_visual
 from bscode_studio.pipeline.worlds import change_scene, is_world
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.brief import briefs_for, pick_beats
@@ -111,7 +111,14 @@ def redo_visual(svc: Services, draft_id: str, beat_id: str, request: str = "") -
     if request:
         error = f"{error or ''} He asks for this: {request}".strip()
     (brief,) = briefs_for(svc.author, sb, [beat], error)
-    visual = svc.visual_maker.make(brief, pictures, mdir, allow_gemini=drawn < from_gemini)
+    visual = svc.visual_maker.make(
+        brief,
+        pictures,
+        mdir,
+        allow_gemini=drawn < from_gemini,
+        redraw=may_redraw(svc, pictures),
+        critic=critic_of(svc, beat),
+    )
     _save(svc, draft_id, beat_id, visual)
 
 

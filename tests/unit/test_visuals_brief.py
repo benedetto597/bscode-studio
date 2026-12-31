@@ -204,3 +204,41 @@ def test_in_a_drawn_scene_the_picture_is_its_main_piece():
     prompt = visuals_prompt(board(drawn), [TITLE, drawn], None)
     assert prompt.count('"object"') == 2  # the rule and this scene, not the title
     assert "Bot (bot)" in prompt
+
+
+# --- wildcards ------------------------------------------------------------------
+
+
+class Improves(Describes):
+    """Draws what fits any video, and something real when it is told so."""
+
+    def describe_visuals(self, sb, beats, error=None):
+        self.calls.append(error)
+        what = "a small shelf by an open door" if error else "a glowing cube over a circuit pattern"
+        scenes = [{"beat_id": b.id, "subject": what, "motion": "it fills up"} for b in beats]
+        return VisualPlan.model_validate({"scenes": scenes})
+
+
+def test_a_picture_that_fits_any_video_is_asked_again():
+    author = Improves()
+    (brief,) = briefs_for(author, board(WORD), [WORD])
+    assert brief.subject == "a small shelf by an open door"
+    assert author.calls[0] is None
+    assert "wildcard 'cube'" in author.calls[1] and "circuit pattern" in author.calls[1]
+
+
+def test_the_wildcard_stays_when_the_script_names_it():
+    named = WORD.model_copy(update={"narration_es": "Cada cubo guarda datos"})
+    author = Describes([{"beat_id": "b3", "subject": "an open cube", "motion": "it fills up"}])
+    briefs_for(author, board(named), [named])
+    assert len(author.calls) == 1
+
+
+def test_two_scenes_with_the_same_object_are_asked_again():
+    twice = [
+        {"beat_id": i, "subject": f"a red mailbox with slot {i}", "motion": "it opens"}
+        for i in ("b1", "b3")
+    ]
+    author = Describes(twice)
+    briefs_for(author, board(TITLE, WORD), [TITLE, WORD])
+    assert len(author.calls) == 2

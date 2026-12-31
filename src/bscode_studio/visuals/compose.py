@@ -5,6 +5,8 @@ middle, right under the title. So the palette and the place of the subject are s
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 from PIL import Image, ImageColor
 
@@ -32,20 +34,46 @@ def _unit(color: str) -> np.ndarray:
     return rgb / rgb.max()
 
 
-def recolor(img: Image.Image, brand: Brand) -> Image.Image:
-    """Keep the light and shade; warm colours become ``warn`` and the rest ``accent``."""
+def recolor(img: Image.Image, brand: Brand, keep_warm: bool | None = None) -> Image.Image:
+    """Keep the light and shade; warm colours become ``warn`` and the rest ``accent``.
+
+    ``keep_warm`` decides whether there are few enough warm details to keep them; by default it
+    is measured. The frames of a clip share one answer, or their details would blink."""
     rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
     value, low = rgb.max(axis=2), rgb.min(axis=2)
     chroma = value - low
     red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
     warm = (red >= green) & (green > blue) & (chroma > 0.15)
-    if (chroma * warm).sum() > MAX_WARM * max(float(chroma.sum()), 1e-6):
+    if keep_warm is None:
+        keep_warm = _few_warm(chroma, warm)
+    if not keep_warm:
         warm = np.zeros_like(warm)
     tint = np.where(warm[..., None], _unit(brand.warn), _unit(brand.accent))
     saturation = chroma / np.maximum(value, 1e-6)
     strength = np.clip(saturation * 1.6, 0.35, 1.0)[..., None]  # white glints stay light
     out = value[..., None] * (1 - strength * (1 - tint))
     return Image.fromarray(np.uint8(np.clip(out, 0, 1) * 255 + 0.5), "RGB")
+
+
+def _few_warm(chroma: np.ndarray, warm: np.ndarray) -> bool:
+    return float((chroma * warm).sum()) <= MAX_WARM * max(float(chroma.sum()), 1e-6)
+
+
+def clip_fitter(brand: Brand) -> Callable[[Image.Image], Image.Image]:
+    """Corrects the frames of one clip, in order: the first one decides about the warm details.
+    The position needs nothing: a clip starts from a picture that was already placed."""
+    keep_warm: bool | None = None
+
+    def fit(img: Image.Image) -> Image.Image:
+        nonlocal keep_warm
+        if keep_warm is None:
+            rgb = np.asarray(img.convert("RGB"), dtype=np.float32) / 255
+            chroma = rgb.max(axis=2) - rgb.min(axis=2)
+            red, green, blue = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+            keep_warm = _few_warm(chroma, (red >= green) & (green > blue) & (chroma > 0.15))
+        return recolor(img, brand, keep_warm)
+
+    return fit
 
 
 def _span(profile: np.ndarray) -> tuple[float, float]:

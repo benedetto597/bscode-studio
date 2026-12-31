@@ -14,10 +14,11 @@ from bscode_studio.db.models import Event
 from bscode_studio.db.session import record_event
 from bscode_studio.pipeline.services import Services
 from bscode_studio.pipeline.worlds import make_world
-from bscode_studio.storyboard.schema import Storyboard
-from bscode_studio.visuals.brief import briefs_for, pick_beats
-from bscode_studio.visuals.plan import limits, load_plan
-from bscode_studio.visuals.spec import Engine, QuotaExhausted, VisualError
+from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.brief import PictureReview, briefs_for, pick_beats
+from bscode_studio.visuals.make import Critic
+from bscode_studio.visuals.plan import GooglePlan, limits, load_plan
+from bscode_studio.visuals.spec import Engine, QuotaExhausted, VisualBrief, VisualError
 from bscode_studio.visuals.store import Visual, save_visuals
 from bscode_studio.world.make import world_beats
 
@@ -127,6 +128,24 @@ def _add_world(svc: Services, draft_id: str, sb: Storyboard) -> bool:
     return True
 
 
+def critic_of(svc: Services, beat: Beat) -> Critic | None:
+    """Claude's eye for the pictures of one scene, when the author can see."""
+    review = getattr(svc.author, "review_picture", None)
+    if not callable(review):
+        return None
+
+    def critic(sheet: bytes, brief: VisualBrief, clip: bool) -> PictureReview:
+        return review(sheet, brief.subject, brief.motion, beat.narration_es, clip)
+
+    return critic
+
+
+def may_redraw(svc: Services, engines: frozenset[Engine]) -> bool:
+    """A second try spends quota again: with AI Plus there is only one Gemini picture a day."""
+    plus = load_plan(svc.settings.data_dir) is GooglePlan.plus
+    return not (plus and Engine.gemini in engines)
+
+
 def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[Engine]) -> None:
     mdir = svc.media_dir(draft_id)
     pieces, from_gemini = limits(load_plan(svc.settings.data_dir), engines)
@@ -139,6 +158,8 @@ def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[E
     failures, give_up = 0, None
     allowed_hf = Engine.huggingface in engines
     world_failed = bool(visual_notes(svc, draft_id))
+    redraw = may_redraw(svc, engines)
+    by_id = {b.id: b for b in beats}
     for brief in briefs_for(svc.author, sb, beats):
         if give_up is not None:
             record_visual(svc, draft_id, brief.beat_id, give_up)
@@ -146,7 +167,14 @@ def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[E
         allowed = from_gemini > 0
         from_gemini -= allowed  # a try that fails also spends quota
         try:
-            made[brief.beat_id] = svc.visual_maker.make(brief, engines, mdir, allow_gemini=allowed)
+            made[brief.beat_id] = svc.visual_maker.make(
+                brief,
+                engines,
+                mdir,
+                allow_gemini=allowed,
+                redraw=redraw,
+                critic=critic_of(svc, by_id[brief.beat_id]),
+            )
             if world_failed:
                 record_visual(svc, draft_id, brief.beat_id, None)  # its note is out of date
         except Exception as exc:
