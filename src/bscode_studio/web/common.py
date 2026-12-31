@@ -17,6 +17,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from bscode_studio.art.accounts import art_registry, load_art_token
 from bscode_studio.db.models import Draft, Event, Job, PlatformText, Publication
 from bscode_studio.domain.enums import DraftState, JobStatus, Platform, PubStatus
 from bscode_studio.domain.states import can_regenerate
@@ -783,7 +784,7 @@ def token_renewal(
 
 
 def meta_renewal_notice(svc: Services) -> MetaRenewal | None:
-    """Earliest non-revoked Meta token (publishing or metrics) due for renewal.
+    """Earliest non-revoked Meta token (publishing, art or metrics) due for renewal.
 
     Reads each token once; missing or damaged files are ignored and never raise.
     """
@@ -794,6 +795,7 @@ def meta_renewal_notice(svc: Services) -> MetaRenewal | None:
     tokens: list[MetaToken | AccountToken | None] = [
         publishing,
         *(load_token(svc.settings.secrets_dir, acc.key) for acc in registry(svc.settings)),
+        *(load_art_token(svc.settings.secrets_dir, acc.key) for acc in art_registry(svc.settings)),
     ]
     deadlines = [dl for tok in tokens if (dl := _active_deadline(tok)) is not None]
     if not deadlines:

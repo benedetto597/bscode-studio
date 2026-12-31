@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -12,6 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Hosts that expose the panel on every interface; refused unless explicitly allowed.
 ALL_INTERFACES = frozenset({"0.0.0.0", "::"})
+_ART_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}\Z")
 
 
 def _default_data_dir() -> Path:
@@ -121,6 +123,7 @@ class Settings(BaseSettings):
     ig_app_secret: SecretStr | None = None
     ig_redirect_uri: str | None = None
     meta_metrics_redirect_uri: str | None = None
+    art_accounts: dict[str, str] = Field(default_factory=dict)
     explore_share: float = Field(default=1 / 3, ge=0, le=1)  # batch drafts that try something new
     min_free_disk_gb: int = 5
 
@@ -162,6 +165,19 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_page_name(cls, v: object) -> object:
         return "BSCode" if _is_blank(v) else v
+
+    @field_validator("art_accounts")
+    @classmethod
+    def _validate_art_accounts(cls, v: dict[str, str]) -> dict[str, str]:
+        cleaned: dict[str, str] = {}
+        for key, page in v.items():
+            if not _ART_KEY_RE.match(key):
+                raise ValueError(f"invalid art account key {key!r}: expected ^[a-z0-9_]{{1,32}}$")
+            stripped = page.strip()
+            if not stripped:
+                raise ValueError(f"art account {key!r} has a blank page")
+            cleaned[key] = stripped
+        return cleaned
 
     @field_validator("gitleaks_path", mode="before")
     @classmethod

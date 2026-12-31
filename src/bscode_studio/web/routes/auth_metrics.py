@@ -8,6 +8,15 @@ import logging
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
+from bscode_studio.art.accounts import (
+    ALL_ACCOUNTS,
+    art_auth_url,
+    art_exchange_code,
+    art_registry,
+    art_token_usable,
+    load_art_token,
+    save_art_token,
+)
 from bscode_studio.config import Settings
 from bscode_studio.metrics.accounts import (
     Account,
@@ -63,6 +72,44 @@ def start(request: Request, key: str):
     return RedirectResponse(url, status_code=302)
 
 
+@router.get("/auth/art/start")
+def start_art(request: Request):
+    settings = svc_of(request).settings
+    if not art_registry(settings):
+        raise HTTPException(404)
+    missing = missing_config("facebook", settings)
+    if missing:
+        return _error(f"Falta configurar en .env: {', '.join(missing)}.", 400)
+    state = request.app.state.metrics_states.issue(ALL_ACCOUNTS)
+    return RedirectResponse(art_auth_url(settings, state), status_code=302)
+
+
+def _connect_art(request: Request, code: str):
+    svc = svc_of(request)
+    settings = svc.settings
+    accounts = art_registry(settings)
+    try:
+        found = art_exchange_code(settings, code, accounts, now=svc.clock())
+    except (AuthMissing, PublishError) as exc:
+        log.warning("art connect failed: %s", type(exc).__name__)
+        return _error(str(exc), 400)
+    if not found:
+        return _error(
+            "No se autorizó ninguna página de arte. "
+            "Vuelve a intentarlo y deja marcadas todas las páginas.",
+            400,
+        )
+    for key, token in found.items():
+        save_art_token(settings.secrets_dir, key, token)
+    still_missing = [
+        acc
+        for acc in accounts
+        if not art_token_usable(acc, load_art_token(settings.secrets_dir, acc.key))
+    ]
+    result = "partial" if still_missing else "ok"
+    return RedirectResponse(f"/status?art={result}", status_code=302)
+
+
 def _connect_pages(settings: Settings, account: Account, code: str) -> None:
     """One Facebook login connects every account read through a page, ``account`` among them."""
     accounts = [a for a in registry(settings) if a.login == "facebook"]
@@ -101,6 +148,12 @@ def _callback(
     key = request.app.state.metrics_states.consume(state)
     if not key:
         return _error("Solicitud inválida o caducada. Vuelve a conectar desde Estado.", 400)
+    if key == ALL_ACCOUNTS:
+        if login != "facebook":
+            return _error("La solicitud no corresponde a esta red. Vuelve a intentarlo.", 400)
+        if not code:
+            return _error("No se recibió un código de autorización.", 400)
+        return _connect_art(request, code)
     account = _find_account(request, key)
     if account is None or account.login != login:
         return _error("La solicitud no corresponde a esta red. Vuelve a intentarlo.", 400)

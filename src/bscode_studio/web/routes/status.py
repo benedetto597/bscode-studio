@@ -10,6 +10,7 @@ from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy import func, select
 
+from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
 from bscode_studio.db.models import Event, Job, SocialMetric
 from bscode_studio.domain.enums import JobStatus, Platform
 from bscode_studio.metrics.accounts import load_token, readable
@@ -80,6 +81,16 @@ class MetricsRow:
     renew_by: str | None = None
     renew_soon: bool = False
     web_login: bool = True
+
+
+@dataclass(frozen=True)
+class ArtAccountRow:
+    key: str
+    state: str
+    page_name: str | None
+    ig_username: str | None
+    renew_by: str | None = None
+    renew_soon: bool = False
 
 
 def friendly_error(raw: str | None) -> str:
@@ -333,6 +344,37 @@ def _metrics_rows(svc) -> list[MetricsRow]:
     return rows
 
 
+def _art_account_rows(svc) -> list[ArtAccountRow]:
+    tz = tz_of(svc)
+    now = svc.clock()
+    rows: list[ArtAccountRow] = []
+    for acc in art_registry(svc.settings):
+        token = load_art_token(svc.settings.secrets_dir, acc.key)
+        renew_date: str | None = None
+        renew_soon = False
+        if token is None:
+            state = "not_connected"
+        elif not art_token_usable(acc, token):
+            state = "reconnect"
+        else:
+            state = "connected"
+            renewal = token_renewal(token, now, tz)
+            if renewal is not None:
+                renew_date = renewal.date
+                renew_soon = renewal.due
+        rows.append(
+            ArtAccountRow(
+                key=acc.key,
+                state=state,
+                page_name=token.page_name if state == "connected" and token else None,
+                ig_username=token.ig_username if state == "connected" and token else None,
+                renew_by=renew_date,
+                renew_soon=renew_soon,
+            )
+        )
+    return rows
+
+
 @router.get("/status")
 def status_page(request: Request):
     from bscode_studio.web.routes.today import IDEA_LOW, usable_ideas
@@ -342,12 +384,29 @@ def status_page(request: Request):
     usable = usable_ideas(svc)
     meta, tiktok = _tokens(svc)
     metrics_rows = _metrics_rows(svc)
+    art_rows = _art_account_rows(svc)
     connected_key = request.query_params.get("metrics")
     metrics_flash = (
         f"Cuenta {connected_key} conectada."
         if connected_key and any(r.key == connected_key for r in metrics_rows)
         else None
     )
+    art_param = request.query_params.get("art")
+    art_flash: str | None = None
+    art_flash_warn = False
+    if art_rows:
+        if art_param == "ok":
+            art_flash = "Permiso guardado."
+        elif art_param == "partial":
+            missing_art = [r.key for r in art_rows if r.state != "connected"]
+            if missing_art:
+                art_flash = (
+                    f"Permiso guardado. Falta: {', '.join(missing_art)}. "
+                    "Vuelve a autorizar y marca su página."
+                )
+                art_flash_warn = True
+            else:
+                art_flash = "Permiso guardado."
     tiktok_flash = "TikTok conectado." if request.query_params.get("tiktok") == "ok" else None
     meta_renewal = token_renewal(meta, svc.clock(), tz_of(svc))
     return render(
@@ -358,6 +417,9 @@ def status_page(request: Request):
         **ai_plan_ctx(svc),
         metrics=metrics_rows,
         metrics_flash=metrics_flash,
+        art_accounts=art_rows,
+        art_flash=art_flash,
+        art_flash_warn=art_flash_warn,
         meta_connected=meta is not None and meta.revoked_at is None,
         meta_revoked=meta is not None and meta.revoked_at is not None,
         meta_page=meta.page_name if meta else None,

@@ -184,8 +184,9 @@ def exchange_code(settings: Settings, code: str, http: httpx.Client | None = Non
             client.close()
 
 
-def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
-    secrets_dir.mkdir(parents=True, exist_ok=True)
+def save_meta_token_file(path: Path, token: MetaToken) -> None:
+    """Persist ``token`` atomically to ``path`` (clears any previous ``revoked_at``)."""
+    path.parent.mkdir(parents=True, exist_ok=True)
     expires = token.user_token_expires_at
     connected = token.connected_at
     data = {
@@ -198,7 +199,26 @@ def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
         "connected_at": connected.isoformat() if connected else None,
     }
     with _TOKEN_LOCK:
-        save_json_atomic(secrets_dir / TOKEN_FILE, data)
+        save_json_atomic(path, data)
+
+
+def save_meta_token(secrets_dir: Path, token: MetaToken) -> None:
+    save_meta_token_file(secrets_dir / TOKEN_FILE, token)
+
+
+def mark_meta_revoked_file(
+    path: Path, now: datetime | None = None, *, rejected: str | None = None
+) -> None:
+    """Record that Meta rejected the token at ``path`` (error 190). Keeps the other fields.
+
+    With ``rejected`` (``token_id`` of the refused token), a token saved since then is left alone.
+    """
+    with _TOKEN_LOCK:
+        data = load_json(path)
+        if not data or not was_rejected(data.get("page_token"), rejected):
+            return
+        data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
+        save_json_atomic(path, data)
 
 
 def mark_meta_revoked(
@@ -208,20 +228,14 @@ def mark_meta_revoked(
 
     With ``rejected`` (``token_id`` of the refused token), a token saved since then is left alone.
     """
-    path = secrets_dir / TOKEN_FILE
-    with _TOKEN_LOCK:
-        data = load_json(path)
-        if not data or not was_rejected(data.get("page_token"), rejected):
-            return
-        data["revoked_at"] = (now or datetime.now(UTC)).isoformat()
-        save_json_atomic(path, data)
+    mark_meta_revoked_file(secrets_dir / TOKEN_FILE, now, rejected=rejected)
 
 
-def load_meta_token(secrets_dir: Path) -> MetaToken:
-    missing = AuthMissing("Meta no está conectado: pulsa «Conectar Meta» en la página Estado")
-    data = load_json(secrets_dir / TOKEN_FILE)
+def load_meta_token_file(path: Path) -> MetaToken | None:
+    """Load a ``MetaToken`` from ``path``, or return ``None`` if missing or damaged."""
+    data = load_json(path)
     if not data:
-        raise missing
+        return None
     try:
         raw = data.get("user_token_expires_at")
         expires = datetime.fromisoformat(raw) if raw else None
@@ -229,9 +243,9 @@ def load_meta_token(secrets_dir: Path) -> MetaToken:
             expires = expires.replace(tzinfo=UTC)
         page_id, page_name, page_token = data["page_id"], data["page_name"], data["page_token"]
     except (KeyError, TypeError, ValueError):
-        raise missing from None
+        return None
     if not (page_id and page_token):
-        raise missing
+        return None
     return MetaToken(
         page_id=str(page_id),
         page_name=str(page_name),
@@ -242,6 +256,13 @@ def load_meta_token(secrets_dir: Path) -> MetaToken:
         revoked_at=_parse_dt(data.get("revoked_at")),
         connected_at=_parse_dt(data.get("connected_at")),
     )
+
+
+def load_meta_token(secrets_dir: Path) -> MetaToken:
+    token = load_meta_token_file(secrets_dir / TOKEN_FILE)
+    if token is None:
+        raise AuthMissing("Meta no está conectado: pulsa «Conectar Meta» en la página Estado")
+    return token
 
 
 def _parse_dt(raw: object) -> datetime | None:

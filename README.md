@@ -244,6 +244,8 @@ All settings load from `.env` via `pydantic-settings` (see [.env.example](.env.e
 | `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET`, `TIKTOK_REDIRECT_URI` | unset | TikTok Login Kit v2 credentials and exact OAuth callback URI |
 | `TIKTOK_DIRECT_POST` | `false` | Direct Post with the panel's privacy/interaction/disclosure form (scope `video.publish`); off = inbox upload |
 
+To publish the separate art section to other Facebook Pages and their linked Instagram accounts, set `ART_ACCOUNTS` as a JSON map from short lowercase keys (`^[a-z0-9_]{1,32}$`) to each Facebook Page name or ID — for example `ART_ACCOUNTS={"marca_uno": "Página Uno", "marca_ia": "Página IA"}` — and authorize them once from the *Cuentas de arte* section on the Status page (reusing `META_APP_ID`, `META_APP_SECRET`, and `META_METRICS_REDIRECT_URI`).
+
 Logs pass through a redaction filter that scrubs API keys, tokens, and OAuth `code`/`state` query parameters, and Google OAuth loggers are clamped to `WARNING` so authorization codes are never logged.
 
 ## Usage
