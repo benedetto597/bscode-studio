@@ -113,10 +113,9 @@ def look_of(choice: Choice, visuals: Mapping[str, Visual]) -> Look:
         return Look(choice.style(Engine.claude))
     if not made:
         return Look()
-    moving = any(v.frames for v in made)
     scenes = next((v.style for v in made if v.style), FIRST[Engine.gemini])
-    clips = next((v.move for v in made if v.frames and v.move), FIRST[Engine.huggingface])
-    return Look(scenes, clips if moving else "")
+    before = FIRST[Engine.huggingface] if any(v.frames for v in made) else ""
+    return Look(scenes, next((v.move for v in made if v.move), before))
 
 
 def record_look(svc: Services, draft_id: str) -> None:

@@ -48,7 +48,7 @@ class Author(FakeAuthor):
         raw["beats"][3] |= {"kind": "stat", "params": {"items": items}}
         return parse_storyboard(raw)
 
-    def describe_visuals(self, sb, beats, error=None):
+    def describe_visuals(self, sb, beats, error=None, styles=(), moves=()):
         self.errors.append(error)
         raise RuntimeError("the plain description is enough here")
 
@@ -57,10 +57,11 @@ class Maker:
     """Records what it is asked for and leaves a picture, or fails."""
 
     def __init__(self, *errors):
-        self.calls, self.errors, self.redraws = [], list(errors), []
+        self.calls, self.errors, self.redraws, self.briefs = [], list(errors), [], []
 
     def make(self, brief, engines, mdir, *, allow_gemini=True, redraw=True, critic=None):
         self.redraws.append(redraw)
+        self.briefs.append(brief)
         self.calls.append((brief.beat_id, engines, allow_gemini))
         error = self.errors.pop(0) if self.errors else None
         if error:
@@ -71,7 +72,10 @@ class Maker:
         ingest_image(src, mdir, brief.beat_id, "#0d1117")
         src.unlink()
         engine = "gemini" if Engine.gemini in engines and allow_gemini else "huggingface"
-        return Visual(brief.beat_id, engine, brief.subject, brief.motion)
+        move = brief.move if Engine.huggingface in engines else ""
+        return Visual(
+            brief.beat_id, engine, brief.subject, brief.motion, style=brief.style, move=move
+        )
 
 
 class Render:

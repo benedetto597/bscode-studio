@@ -42,7 +42,7 @@ class Visual:
     note: str = ""  # Spanish, shown in the panel: why something was left out
     frames: int = 0  # 0 = still picture
     style: str = ""  # how it is drawn; in one by Claude, "3d" or "2d"
-    move: str = ""  # how its clip moves
+    move: str = ""  # how it moves; with no frames, the studio moves the picture itself
 
 
 def valid_beat_id(beat_id: str) -> bool:
