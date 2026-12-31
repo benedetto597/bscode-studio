@@ -122,7 +122,8 @@ def test_reel_file(tmp_path):
     assert (video["width"], video["height"]) == REEL_SIZE
     assert (video["r_frame_rate"], video["avg_frame_rate"]) == ("30/1", "30/1")
     assert (audio["codec_name"], audio["sample_rate"], audio["channels"]) == ("aac", "48000", 2)
-    assert "location" not in str(found).lower() and "14.1" not in str(found["format"]["tags"])
+    tags = str([found["format"]["tags"], video.get("tags"), audio.get("tags")]).lower()
+    assert "location" not in tags and "14.1" not in tags
     head = out.read_bytes()
     assert head.index(b"moov") < head.index(b"mdat")  # starts without downloading it whole
     packets = run_ffmpeg(

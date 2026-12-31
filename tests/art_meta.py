@@ -131,7 +131,7 @@ class FakeMeta:
             ("POST", "P1/feed"): self._post_feed,
             ("POST", "P1/video_reels"): self._reel,
             ("GET", "IG1/media"): lambda _: {"data": self.media[::-1]},
-            ("GET", "P1/feed"): lambda _: {"data": self.feed[::-1]},
+            ("GET", "P1/feed"): lambda _: {"data": [_shown(p) for p in self.feed[::-1]]},
         }
         if route := routes.get((request.method, path)):
             return route(fields)
@@ -267,7 +267,7 @@ class FakeMeta:
             return self._video(path)
         for item in (*self.media, *self.feed):
             if item["id"] == path:
-                return item
+                return _shown(item)
         raise Refused("Unsupported get request. Object does not exist", 100, 33)
 
     def _video(self, video_id: str) -> dict:
@@ -282,6 +282,10 @@ class FakeMeta:
             "permalink_url": f"/reel/{video_id}/",
             "copyright_check_information": check,
         }
+
+
+def _shown(item: dict) -> dict:
+    return {k: v for k, v in item.items() if k != "photos"}
 
 
 def _size(photo: str, width: int) -> dict:
