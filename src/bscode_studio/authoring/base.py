@@ -12,6 +12,7 @@ from typing import Any, Protocol
 from pydantic import ValidationError
 
 from bscode_studio.ideas.models import Idea
+from bscode_studio.storyboard.art import FILLABLE, catalog
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.world.kit import load_kit
@@ -72,9 +73,9 @@ def render_prompt(template: str, **fields: Any) -> str:
 
     An ``idea`` field expands to ``$idea_*`` placeholders and a ``beat`` field to
     ``$beat_json``/``$beat_seconds``. None renders as empty text; unknown
-    placeholders are left untouched. Use ``$$`` for a literal dollar sign.
+    placeholders are left untouched. The drawings an author may use are always there. Use ``$$`` for a literal dollar sign.
     """
-    values: dict[str, str] = {}
+    values = {"art_catalog": catalog(), "art_fillable": ", ".join(FILLABLE)}
     idea = fields.pop("idea", None)
     if idea is not None:
         values.update(
@@ -83,6 +84,12 @@ def render_prompt(template: str, **fields: Any) -> str:
             idea_content_line=idea.content_line or "",
             idea_language=idea.language or "es",
             idea_guidance=idea.guidance,
+            art_recent=(
+                "     Seen a lot in the last videos, so use others unless the idea is about them: "
+                f"{', '.join(idea.seen_art)}."
+                if idea.seen_art
+                else ""
+            ),
         )
     beat = fields.pop("beat", None)
     if beat is not None:
@@ -96,7 +103,12 @@ def render_prompt(template: str, **fields: Any) -> str:
 
 
 def storyboard_prompt(idea: Idea, note: str | None, error: str | None) -> str:
-    return render_prompt(load_template("storyboard.md"), idea=idea, note=note, error=error)
+    return render_prompt(
+        load_template("storyboard.md"),
+        idea=idea,
+        note=note,
+        error=error,
+    )
 
 
 def scene_prompt(beat: Beat, error: str | None, brand_colors: str = DEFAULT_BRAND_COLORS) -> str:

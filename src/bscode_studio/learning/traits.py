@@ -92,7 +92,21 @@ TOPIC_LABELS: dict[str, str] = {
 SHORT_HOOK_WORDS = 6
 SHORT_SCRIPT_WORDS, MEDIUM_SCRIPT_WORDS = 88, 100
 NEW_STYLE_KINDS = frozenset(
-    {"keyword", "stat", "compare", "list", "terminal", "scene", "chart", "timeline", "versus"}
+    {
+        "keyword",
+        "stat",
+        "compare",
+        "list",
+        "terminal",
+        "scene",
+        "chart",
+        "timeline",
+        "versus",
+        "anatomy",
+        "cycle",
+        "layers",
+        "zoom",
+    }
 )
 
 VALUES: dict[str, tuple[str, ...]] = {
@@ -112,6 +126,10 @@ VALUES: dict[str, tuple[str, ...]] = {
         "chart",
         "timeline",
         "versus",
+        "anatomy",
+        "cycle",
+        "layers",
+        "zoom",
         "custom",
     ),
     "guion": ("corto", "medio", "largo"),
@@ -149,6 +167,10 @@ _SPANISH: dict[tuple[str, str], str] = {
     ("segunda_escena", "chart"): "segunda escena con una gráfica",
     ("segunda_escena", "timeline"): "segunda escena con una línea de tiempo",
     ("segunda_escena", "versus"): "segunda escena con dos dibujos enfrentados",
+    ("segunda_escena", "anatomy"): "segunda escena con un dibujo y sus partes",
+    ("segunda_escena", "cycle"): "segunda escena con un ciclo que gira",
+    ("segunda_escena", "layers"): "segunda escena con capas que se separan",
+    ("segunda_escena", "zoom"): "segunda escena que se acerca hasta lo más pequeño",
     ("segunda_escena", "custom"): "segunda escena con una animación propia",
     ("guion", "corto"): "guion corto (hasta 88 palabras)",
     ("guion", "medio"): "guion medio (de 89 a 100 palabras)",

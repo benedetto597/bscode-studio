@@ -162,7 +162,118 @@
   position: relative;
 }
 
+.d-enter {
+  display: flex;
+  justify-content: center;
+}
+
+/* A piece may change: every look it has is stacked in the same place. */
+.d-faces,
+.d-half {
+  position: absolute;
+  inset: 0;
+}
+
+.d-face {
+  position: absolute;
+  inset: 0;
+}
+
+.d-face--many {
+  inset: 0 8% 16%; /* the number goes under them */
+  display: grid;
+  grid-template-columns: repeat(var(--columns), 1fr);
+  align-content: center;
+  gap: 4%;
+}
+
+.d-copy {
+  aspect-ratio: 1;
+  min-width: 0;
+}
+
+.d-face--many .art :is(.l, .f, .k, .w, .g) {
+  stroke-width: 6;
+}
+
+.d-half--l {
+  clip-path: polygon(-20% -20%, 46% -20%, 58% 22%, 40% 48%, 60% 72%, 48% 120%, -20% 120%);
+}
+
+.d-half--r {
+  clip-path: polygon(46% -20%, 120% -20%, 120% 120%, 48% 120%, 60% 72%, 40% 48%, 58% 22%);
+}
+
+.d-scan {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 0;
+  height: 100%;
+  border-bottom: 4px solid var(--fg);
+  background: linear-gradient(to top, rgba(var(--t-rgb), 0.5), rgba(var(--t-rgb), 0) 46%);
+  filter: drop-shadow(0 0 8px var(--t));
+  clip-path: inset(0 0 -12px 0);
+}
+
+.d-orbit-in {
+  position: absolute;
+  inset: 0;
+}
+
+.d-orbit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--o);
+  height: var(--o);
+  padding: 6px;
+  border-radius: 50%;
+  border: 2px solid var(--t);
+  background: var(--deep);
+  box-shadow: 0 0 14px rgba(var(--t-rgb), 0.6);
+  offset-rotate: 0deg;
+}
+
+.d-number {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  padding: 4px 12px 5px;
+  border-radius: 999px;
+  border: 2px solid var(--t);
+  background: var(--deep);
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  box-shadow: 0 0 18px rgba(var(--t-rgb), 0.45);
+  translate: -50% 0;
+  z-index: 3;
+}
+
+.d-number small {
+  font-size: max(15px, 0.74em);
+  color: var(--t-hi);
+}
+
+.d-drop {
+  position: absolute;
+  width: var(--p);
+  height: var(--p);
+  margin: calc(var(--p) / -2) 0 0 calc(var(--p) / -2);
+  z-index: 2;
+}
+
+.d-label span {
+  grid-area: 1 / 1;
+}
+
 .d-label {
+  display: grid;
+  justify-items: center;
   margin-top: 8px;
   height: 30px;
   font-family: var(--sans);
@@ -586,5 +697,212 @@
 @keyframes d-lose {
   to {
     opacity: 0.8;
+  }
+}
+
+@keyframes d-fall-in {
+  from {
+    opacity: 0;
+    transform: translateY(-150px) scale(0.92, 1.1);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes d-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(-120px) skewX(10deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes d-grow-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes d-spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-200deg) scale(0.3);
+  }
+  50% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Turning into something else: it closes like a card and opens as the other one. */
+@keyframes d-face-out {
+  to {
+    opacity: 0;
+    transform: scaleX(0.05) rotate(-6deg);
+  }
+}
+
+@keyframes d-face-in {
+  0%,
+  40% {
+    opacity: 0;
+    transform: scaleX(0.05) rotate(6deg);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes d-copy-in {
+  from {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  40% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes d-half-l {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  1% {
+    opacity: 1;
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  to {
+    opacity: 0.9;
+    transform: translate(-13%, 5%) rotate(-11deg);
+  }
+}
+
+@keyframes d-half-r {
+  0% {
+    opacity: 0;
+    transform: none;
+  }
+  1% {
+    opacity: 1;
+  }
+  25% {
+    transform: translateX(3px);
+  }
+  to {
+    opacity: 0.9;
+    transform: translate(13%, 5%) rotate(11deg);
+  }
+}
+
+@keyframes d-scan {
+  0% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  8% {
+    opacity: 1;
+  }
+  50% {
+    transform: translateY(0);
+  }
+  92% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+}
+
+/* In front on the near half of the turn, behind and smaller on the far one. */
+@keyframes d-orbit {
+  0% {
+    offset-distance: 0%;
+    transform: scale(0.85);
+  }
+  25% {
+    transform: scale(1.05);
+  }
+  50% {
+    transform: scale(0.85);
+    opacity: 1;
+  }
+  75% {
+    transform: scale(0.62);
+    opacity: 0.45;
+  }
+  to {
+    offset-distance: 100%;
+    transform: scale(0.85);
+  }
+}
+
+@keyframes d-number-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes d-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(var(--from));
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6);
+  }
+  12% {
+    opacity: 1;
+  }
+  72% {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+}
+
+@keyframes d-gulp {
+  0%,
+  to {
+    transform: none;
+  }
+  35% {
+    transform: scale(1.12, 0.9);
   }
 }

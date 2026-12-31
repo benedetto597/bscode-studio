@@ -20,6 +20,10 @@ WORLD_KINDS = (
     "list",
     "timeline",
     "versus",
+    "anatomy",
+    "cycle",
+    "layers",
+    "zoom",
 )
 
 

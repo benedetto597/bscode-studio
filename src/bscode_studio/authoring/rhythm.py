@@ -8,7 +8,7 @@ from itertools import pairwise
 
 from bscode_studio.storyboard.schema import Storyboard
 
-DRAWN_KINDS = ("scene", "chart", "timeline", "versus")
+DRAWN_KINDS = ("scene", "chart", "timeline", "versus", "anatomy", "cycle", "layers", "zoom")
 MIN_DRAWN = 2
 
 

@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 import json
+import re
 from importlib import resources
+from typing import get_args
 
 import pytest
 
-from bscode_studio.authoring.base import AuthorError, load_template, parse_storyboard
+from bscode_studio.authoring.base import (
+    AuthorError,
+    load_template,
+    parse_storyboard,
+    render_prompt,
+)
 from bscode_studio.authoring.chain import ChainAuthor
 from bscode_studio.authoring.rhythm import DRAWN_KINDS, dull_points
 from bscode_studio.storyboard.art import PIECES
+from bscode_studio.storyboard.drawn import Action
 from bscode_studio.storyboard.schema import PARAM_MODELS, Storyboard
 
 CHART = {"series": [{"label": "Lista", "shape": "linear"}]}
@@ -89,13 +97,15 @@ def test_without_a_dull_one_a_failure_is_still_a_failure():
 
 
 def test_the_author_is_told_about_every_kind_and_every_piece():
-    prompt = load_template("storyboard.md")
+    prompt = render_prompt(load_template("storyboard.md"))
     for kind in PARAM_MODELS:
         if kind != "footage":
             assert f"`{kind}`" in prompt
-    pieces = next(ln for ln in prompt.splitlines() if ln.strip().startswith("- Pieces:"))
-    for name in PIECES:
-        assert name in pieces
+    pieces = prompt[prompt.index("- Pieces, by theme") : prompt.index("- `scene`")]
+    listed = set(re.findall(r"[a-z0-9-]+", pieces))
+    assert set(PIECES) <= listed
+    for action in get_args(Action):
+        assert re.search(rf"\b{action} \(", prompt), action
     assert set(DRAWN_KINDS) <= set(PARAM_MODELS)
 
 

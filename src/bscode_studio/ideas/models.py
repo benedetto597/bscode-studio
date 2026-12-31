@@ -21,6 +21,7 @@ class Idea:
     status: str
     source: Literal["radar", "manual"]
     guidance: str = ""  # hints for the script author, learned from published Shorts
+    seen_art: tuple[str, ...] = ()  # drawings used a lot in the last videos
 
 
 def parse_json_list(raw: str | None) -> list[Any]:

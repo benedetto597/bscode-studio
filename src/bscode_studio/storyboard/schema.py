@@ -23,6 +23,7 @@ from bscode_studio.storyboard.drawn import (
     VersusParams,
     optional_piece,
 )
+from bscode_studio.storyboard.explain import EXPLAIN_MODELS
 
 Kind = Literal[
     "title_card",
@@ -41,6 +42,10 @@ Kind = Literal[
     "chart",
     "timeline",
     "versus",
+    "anatomy",
+    "cycle",
+    "layers",
+    "zoom",
 ]
 Accent = Literal["blue", "green", "orange"]
 
@@ -310,6 +315,7 @@ PARAM_MODELS: dict[str, type[BaseModel]] = {
     "chart": ChartParams,
     "timeline": TimelineParams,
     "versus": VersusParams,
+    **EXPLAIN_MODELS,
 }
 
 

@@ -5,22 +5,31 @@ written for the author, who gets them back to correct its answer."""
 
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from bscode_studio.storyboard.art import FILLABLE, PIECES, piece
+from bscode_studio.storyboard.art import FILLABLE, GROUPS, piece
 
 Tone = Literal["blue", "green", "orange", "gray"]
 Mark = Literal["ok", "fail", "warn"]
-Action = Literal["show", "link", "send", "fill", "mark", "focus", "say", "tag"]
+Action = Literal[
+    "show", "link", "send", "fill", "mark", "focus", "say", "tag",
+    "morph", "swap", "multiply", "break", "scan", "count", "drop", "orbit",
+]  # fmt: skip
+WITH_ART = {
+    "morph": "the piece it turns into",
+    "drop": "the piece that falls into it",
+    "orbit": "the piece that goes around it",
+}
+Entrance = Literal["pop", "fall", "slide", "grow", "spin"]
 Shape = Literal["flat", "log", "linear", "nlogn", "quadratic", "exponential", "drop", "spike"]
 
 MAX_ACTORS = 6
 MAX_TAGS = 2
 
 
-def _blank_to_none(v: Any) -> Any:
+def blank_to_none(v: Any) -> Any:
     if isinstance(v, str):
         return v.strip() or None
     return v
@@ -34,7 +43,8 @@ def optional_piece(v: Any) -> str | None:
 def required_piece(v: Any) -> str:
     found = piece(v) if isinstance(v, str) else None
     if found is None:
-        raise ValueError(f"art {v!r} does not exist; use one of: {', '.join(PIECES)}")
+        names = "; ".join(", ".join(group) for group in GROUPS.values())
+        raise ValueError(f"art {v!r} does not exist; use one of: {names}")
     return found
 
 
@@ -47,7 +57,7 @@ class Actor(BaseModel):
     level: float | None = Field(default=None, ge=0, le=1)
 
     _piece = field_validator("art", mode="before")(required_piece)
-    _note = field_validator("note", mode="before")(_blank_to_none)
+    _note = field_validator("note", mode="before")(blank_to_none)
 
 
 class Step(BaseModel):
@@ -58,10 +68,17 @@ class Step(BaseModel):
     text: str | None = Field(default=None, max_length=26)
     level: float | None = Field(default=None, ge=0, le=1)
     mark: Mark | None = None
+    n: float | None = Field(default=None, ge=0, le=1e6, allow_inf_nan=False)
+    how: Entrance = "pop"  # how a ``show`` comes in
     on: str | None = None  # the narration word this step waits for
 
     _piece = field_validator("art", mode="before")(optional_piece)
-    _text = field_validator("text", "on", "to", mode="before")(_blank_to_none)
+    _text = field_validator("text", "on", "to", mode="before")(blank_to_none)
+
+    @field_validator("how", mode="before")
+    @classmethod
+    def _known_entrance(cls, v: Any) -> Any:
+        return v if v in get_args(Entrance) else "pop"
 
     @field_validator("who", mode="before")
     @classmethod
@@ -76,7 +93,7 @@ class Step(BaseModel):
             raise ValueError(f"{self.do} needs who")
         if self.do not in ("show", "tag") and len(self.who) != 1:
             raise ValueError(f"{self.do} takes one actor in who")
-        if self.do in ("link", "send"):
+        if self.do in ("link", "send", "swap"):
             if self.to is None:
                 raise ValueError(f"{self.do} needs to")
             if self.to == self.who[0]:
@@ -89,6 +106,16 @@ class Step(BaseModel):
             raise ValueError(f"{self.do} needs text")
         if self.do == "say" and len(self.text or "") > 18:
             raise ValueError("say text has at most 18 characters")
+        if self.do in WITH_ART and self.art is None:
+            raise ValueError(f"{self.do} needs art: {WITH_ART[self.do]}")
+        if self.do == "morph" and len(self.text or "") > 14:
+            raise ValueError("morph text is the new label: at most 14 characters")
+        if self.do == "multiply" and (self.n is None or self.n < 2 or self.n % 1):
+            raise ValueError("multiply needs n: how many there are, 2 or more")
+        if self.do == "count" and self.n is None:
+            raise ValueError("count needs n: the number it reaches")
+        if self.do == "count" and len(self.text or "") > 8:
+            raise ValueError("count text is the unit: at most 8 characters")
         return self
 
 
@@ -100,7 +127,7 @@ class SceneParams(BaseModel):
     steps: list[Step] = Field(min_length=3, max_length=8)
     hero: str | None = None  # the actor an AI picture may replace
 
-    _title = field_validator("title", "hero", mode="before")(_blank_to_none)
+    _title = field_validator("title", "hero", mode="before")(blank_to_none)
 
     @property
     def actors(self) -> list[Actor]:
@@ -133,6 +160,13 @@ class SceneParams(BaseModel):
                     f"steps[{n}]: {actors[step.who[0]].art!r} cannot fill; "
                     f"only {', '.join(FILLABLE)}"
                 )
+        gone: dict[str, str] = {}
+        for n, step in enumerate(self.steps):
+            if step.do in ("morph", "break"):
+                gone[step.who[0]] = step.do
+            elif step.do in ("fill", "multiply") and step.who[0] in gone:
+                was = gone[step.who[0]]
+                raise ValueError(f"steps[{n}]: {step.do} must come before the {was} of that actor")
         if sum(s.do == "tag" for s in self.steps) > MAX_TAGS:
             raise ValueError(f"at most {MAX_TAGS} tag steps")
         return self
@@ -170,7 +204,7 @@ class ChartParams(BaseModel):
     bars: list[Bar] = Field(default_factory=list, max_length=5)
     note: str | None = Field(default=None, max_length=30)
 
-    _blank = field_validator("title", "x", "y", "note", mode="before")(_blank_to_none)
+    _blank = field_validator("title", "x", "y", "note", mode="before")(blank_to_none)
 
     @model_validator(mode="after")
     def _one_type(self) -> ChartParams:
@@ -199,7 +233,7 @@ class TimelineParams(BaseModel):
     title: str | None = Field(default=None, max_length=24)
     events: list[Moment] = Field(min_length=2, max_length=5)
 
-    _title = field_validator("title", mode="before")(_blank_to_none)
+    _title = field_validator("title", mode="before")(blank_to_none)
 
 
 class Side(BaseModel):
@@ -213,7 +247,7 @@ class Side(BaseModel):
     mark: Mark | None = None
 
     _piece = field_validator("art", mode="before")(required_piece)
-    _value = field_validator("value", mode="before")(_blank_to_none)
+    _value = field_validator("value", mode="before")(blank_to_none)
 
 
 class VersusParams(BaseModel):
@@ -221,7 +255,7 @@ class VersusParams(BaseModel):
     left: Side
     right: Side
 
-    _title = field_validator("title", mode="before")(_blank_to_none)
+    _title = field_validator("title", mode="before")(blank_to_none)
 
 
 def pictured_object(beat: Any) -> str | None:

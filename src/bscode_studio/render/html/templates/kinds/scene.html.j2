@@ -1,4 +1,20 @@
 {%- import 'partials/art.html.j2' as d with context -%}
+{#- What an actor looks like over time: its drawing, its copies or what it turned into. -#}
+{%- macro faces(c) -%}
+{%- for f in c.faces %}
+<div class="d-face{% if f.copies > 1 %} d-face--many{% endif %}" style="--columns: {{ f.columns }};{% if f.when or f.gone %} animation: {% if f.when and f.copies == 1 %}d-face-in {{ d.sec(f.when.dur) }} var(--spring) {{ d.sec(f.when.start) }} both{% endif %}{% if f.when and f.copies == 1 and f.gone %}, {% endif %}{% if f.gone %}d-face-out {{ d.sec(f.gone.dur * 0.45) }} ease-in {{ d.sec(f.gone.start) }} forwards{% elif f.copies > 1 %}none{% endif %};{% endif %}">
+  {%- if c.hero and beat.backdrop and loop.first %}
+  <div class="pic-piece" aria-hidden="true" style="--pic-w: {{ beat.backdrop.width }};">{{ d.picture(beat) }}</div>
+  {%- elif f.copies > 1 %}
+  {%- for at in f.delays %}
+  <div class="d-copy" style="animation: d-copy-in {{ d.sec(f.when.dur * 0.4) }} var(--spring) {{ d.sec(at) }} both;">{{ d.piece(f.art, f.fill) }}</div>
+  {%- endfor %}
+  {%- else %}
+  {{ d.piece(f.art, f.fill) }}
+  {%- endif %}
+</div>
+{%- endfor %}
+{%- endmacro -%}
 <style>{{ ctx.keyframes }}</style>
 <div class="zone d-zone">
   {%- if ctx.title %}
@@ -7,7 +23,7 @@
   <div class="d-stage" style="{{ ctx.camera }}">
     <svg class="d-lines" width="468" height="528" viewBox="0 0 468 528" aria-hidden="true">
       {%- for l in ctx.lines %}
-      <g class="tone-{{ l.tone }}">
+      <g class="tone-{{ l.tone }}"{% if l.gone is not none %} style="animation: d-gone 0.15s linear {{ d.sec(l.gone) }} forwards;"{% endif %}>
         {%- if l.solid %}
         <path id="{{ l.id }}" class="d-line" d="{{ l.d }}" pathLength="100" style="{{ d.enter('draw', l.when) }}"/>
         <path class="d-head" d="M0 0-13-7.500V7.500Z" transform="translate({{ '%.1f %.1f'|format(*l.end) }}) rotate({{ l.angle }})" style="animation: fadeIn 0.15s linear {{ d.sec(l.when.start + l.when.dur * 0.8) }} both;"/>
@@ -18,30 +34,49 @@
       {%- endfor %}
     </svg>
     {%- for l in ctx.lines if l.solid %}
-    <div class="dot tone-{{ l.tone }} d-dot" aria-hidden="true" data-path="#{{ l.id }}" data-start="{{ '%.4f'|format(l.when.start + l.when.dur) }}" data-dur="1.5" data-loops="{{ l.loops }}"></div>
+    <div class="dot tone-{{ l.tone }} d-dot" aria-hidden="true" data-path="#{{ l.id }}" data-start="{{ '%.4f'|format(l.when.start + l.when.dur) }}" data-dur="1.5" data-loops="{{ l.loops }}"{% if l.gone is not none %} style="animation: d-gone 0.15s linear {{ d.sec(l.gone) }} forwards;"{% endif %}></div>
     {%- endfor %}
     {%- for c in ctx.cards %}
-    <div class="d-actor tone-{{ c.tone }}" style="left: {{ '%.1f'|format(c.x) }}px; top: {{ '%.1f'|format(c.top) }}px; width: {{ '%.1f'|format(c.w) }}px; {{ c.enter }}">
+    <div class="d-actor tone-{{ c.tone }}" style="left: {{ '%.1f'|format(c.x) }}px; top: {{ '%.1f'|format(c.top) }}px; width: {{ '%.1f'|format(c.w) }}px; {{ c.place }}">
+     <div class="d-enter" style="{{ c.enter }}">
       <div class="d-dimmer" style="{{ c.dim }}">
         <div class="d-body" style="width: {{ '%.1f'|format(c.size) }}px; height: {{ '%.1f'|format(c.size) }}px; {{ c.motion }}">
-          {%- if c.hero and beat.backdrop %}
-          <div class="pic-piece" aria-hidden="true" style="--pic-w: {{ beat.backdrop.width }};">{{ d.picture(beat) }}</div>
-          {%- else %}
-          {{ d.piece(c.art, c.fill) }}
+          <div class="d-faces"{% if c.broken %} style="animation: d-gone 0.001s linear {{ d.sec(c.broken.start) }} forwards;"{% endif %}>{{ faces(c) }}</div>
+          {%- if c.broken %}
+          {%- for side in ('l', 'r') %}
+          <div class="d-half d-half--{{ side }} tone-orange" aria-hidden="true" style="animation: d-half-{{ side }} {{ d.sec(c.broken.dur) }} var(--ease) {{ d.sec(c.broken.start) }} both;">{{ faces(c) }}</div>
+          {%- endfor %}
           {%- endif %}
+          {%- for s in c.scans %}
+          <div class="d-scan" aria-hidden="true" style="animation: d-scan {{ d.sec(s.dur) }} ease-in-out {{ d.sec(s.start) }} both;"></div>
+          {%- endfor %}
+          {%- for o in c.orbits %}
+          <div class="d-orbit-in" aria-hidden="true" style="{{ d.enter('fadeIn', o.when) }}"><div class="d-orbit" style="--o: {{ '%.1f'|format(o.size) }}px; offset-path: path('{{ o.path }}'); animation: {{ o.turn }};">{{ d.piece(o.art, o.fill) }}</div></div>
+          {%- endfor %}
+          {%- for n in c.numbers %}
+          <div class="d-number" style="font-size: {{ n.size }}px; animation: d-number-in {{ d.sec([n.when.dur, 0.4]|min) }} var(--spring) {{ d.sec(n.when.start) }} both{% if n.gone is not none %}, d-gone 0.12s linear {{ d.sec(n.gone) }} forwards{% endif %};">
+            {%- if n.to is none %}{{ n.text }}{% else %}<span data-count data-from="{{ n.from }}" data-to="{{ n.to }}" data-start="{{ '%.4f'|format(n.when.start) }}" data-dur="{{ '%.4f'|format(n.when.dur) }}" data-decimals="{{ n.decimals }}"></span>{% if n.unit %} <small>{{ n.unit }}</small>{% endif %}{% endif -%}
+          </div>
+          {%- endfor %}
           {%- for m in c.marks %}
           <div class="d-mark d-{{ m.mark }}" style="animation: pop {{ d.sec(m.when.dur) }} var(--spring) {{ d.sec(m.when.start) }} both{% if m.gone is not none %}, d-gone 0.15s linear {{ d.sec(m.gone) }} forwards{% endif %};">{{ d.mark_sign(m.mark) }}</div>
           {%- endfor %}
         </div>
-        <div class="d-label" style="font-size: {{ c.label_size }}px;">{{ c.label }}</div>
+        <div class="d-label" style="font-size: {{ c.label_size }}px;">
+          {%- for l in c.labels %}<span{% if l.when or l.gone %} style="animation: {% if l.when %}fadeIn {{ d.sec(l.when.dur * 0.5) }} linear {{ d.sec(l.when.start + l.when.dur * 0.4) }} both{% endif %}{% if l.when and l.gone %}, {% endif %}{% if l.gone %}d-gone {{ d.sec(l.gone.dur * 0.3) }} linear {{ d.sec(l.gone.start) }} forwards{% endif %};"{% endif %}>{{ l.text }}</span>{% endfor -%}
+        </div>
         {%- if c.note %}
         <div class="d-note" style="font-size: {{ c.note_size }}px;">{{ c.note }}</div>
         {%- endif %}
       </div>
+     </div>
     </div>
     {%- endfor %}
     {%- for p in ctx.packets %}
     <div class="dot d-packet tone-{{ p.tone }}" aria-hidden="true" data-path="#{{ p.path }}" data-start="{{ '%.4f'|format(p.when.start) }}" data-dur="{{ '%.4f'|format(p.when.dur) }}" data-loops="1" style="--p: {{ ctx.packet_size }}px;">{{ d.piece(p.art, p.fill) }}</div>
+    {%- endfor %}
+    {%- for p in ctx.drops %}
+    <div class="d-drop tone-{{ p.tone }}" aria-hidden="true" style="left: {{ '%.1f'|format(p.x) }}px; top: {{ '%.1f'|format(p.y) }}px; --p: {{ ctx.packet_size + 14 }}px; --from: {{ '%.1f'|format(-p.height) }}px; animation: d-drop {{ d.sec(p.when.dur) }} linear {{ d.sec(p.when.start) }} both;">{{ d.piece(p.art, p.fill) }}</div>
     {%- endfor %}
     {%- for b in ctx.bubbles %}
     <div class="d-bubble" style="left: {{ '%.1f'|format(b.x) }}px; top: {{ '%.1f'|format(b.y) }}px; width: {{ '%.1f'|format(b.w) }}px; --tail: {{ '%.1f'|format(b.tail) }}px; animation: pop {{ d.sec(b.when.dur) }} var(--spring) {{ d.sec(b.when.start) }} both{% if b.gone is not none %}, d-gone 0.15s linear {{ d.sec(b.gone) }} forwards{% endif %};">{{ b.text }}</div>

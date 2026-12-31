@@ -13,6 +13,7 @@ from typing import Any
 
 from markupsafe import Markup
 
+from bscode_studio.render.html.acts import Acts
 from bscode_studio.render.html.art import RESTING_LEVEL, Fill, art_file, seconds
 from bscode_studio.render.html.kind_spec import KindSpec
 from bscode_studio.render.html.kinds_a import _safe_uid
@@ -50,6 +51,21 @@ _STEP: dict[str, tuple[float, float]] = {
     "focus": (1.2, 0.5),
     "say": (0.9, 0.4),
     "tag": (1.0, 0.45),
+    "morph": (1.2, 0.7),
+    "swap": (1.2, 0.8),
+    "multiply": (1.2, 0.9),
+    "break": (1.1, 0.7),
+    "scan": (1.2, 1.1),
+    "count": (1.2, 1.0),
+    "drop": (1.1, 0.75),
+    "orbit": (1.0, 0.45),
+}
+_ENTER = {  # by ``how``: animation and its curve
+    "pop": ("pop", "var(--ease)"),
+    "fall": ("d-fall-in", "var(--spring)"),
+    "slide": ("d-slide-in", "var(--ease)"),
+    "grow": ("d-grow-in", "var(--spring)"),
+    "spin": ("d-spin-in", "var(--ease)"),
 }
 _MARK_TONE = {"ok": "green", "fail": "orange", "warn": "orange"}
 
@@ -78,8 +94,16 @@ def _join(moves: Sequence[str]) -> str:
 def _arcs(params: SceneParams) -> frozenset[int]:
     """Rows where a line has to jump over the piece in the middle."""
     place = {a.id: (r, c) for r, row in enumerate(params.rows) for c, a in enumerate(row)}
-    pairs = [(place[s.who[0]], place[s.to]) for s in params.steps if s.to]
-    return frozenset(a[0] for a, b in pairs if a[0] == b[0] and abs(a[1] - b[1]) > 1)
+    jumps = set()
+    for s in params.steps:
+        if not s.to:
+            continue
+        a, b = place[s.who[0]], place[s.to]
+        if s.do == "swap":
+            place[s.who[0]], place[s.to] = b, a
+        elif a[0] == b[0] and abs(a[1] - b[1]) > 1:
+            jumps.add(a[0])
+    return frozenset(jumps)
 
 
 def _opening_schedule(
@@ -129,12 +153,14 @@ def plan_scene(
     clock = _Clock(timed[1:] if opening else timed, start + duration, fps)
 
     appears: dict[str, tuple[float, float]] = {}
+    entrances: dict[str, str] = {}
     for order, ref in enumerate(opening):
         appears[ref] = (timed[0].start + min(0.12, timed[0].dur / 4) * order, timed[0].dur)
     for step, when in zip(params.steps, clock.timed, strict=True):
         for order, ref in enumerate([*step.who, *([step.to] if step.to else [])]):
             # A piece used before its ``show`` comes in when it is needed.
             appears.setdefault(ref, (when.start + min(0.12, when.dur / 4) * order, when.dur))
+            entrances.setdefault(ref, step.how)
 
     fills = {
         a.id: Fill(
@@ -159,6 +185,7 @@ def plan_scene(
     frames: list[str] = []
     cam: list[str] = []
     drawn: set[frozenset[str]] = set()
+    acts = Acts(uid, actors, fills, spots, motions)
 
     def line(step: Step, when: Timed, k: int, *, solid: bool) -> str:
         a, b = spots[step.who[0]], spots[step.to or ""]
@@ -175,6 +202,8 @@ def plan_scene(
                 "solid": solid,
                 "shown": solid or frozenset((step.who[0], step.to)) not in drawn,
                 "when": when,
+                "gone": None,
+                "ends": {step.who[0], step.to},
                 "loops": max(1, math.ceil((clock.end - when.start - when.dur) / 1.5)),
             }
         )
@@ -183,6 +212,17 @@ def plan_scene(
 
     for k, (step, when) in enumerate(zip(params.steps, clock.timed, strict=True)):
         ref = step.who[0] if step.who else ""
+        if step.do == "swap":  # what was tied to their old places lets go
+            pair = {ref, step.to}
+            for old in lines:
+                if old["ends"] & pair and old["gone"] is None:
+                    old["gone"] = when.start
+            for old in bubbles:
+                if old["who"] in pair and old["gone"] is None:
+                    old["gone"] = when.start
+            drawn = {ends for ends in drawn if not ends & pair}
+        if acts.play(step, when, k):
+            continue
         if step.do == "link":
             line(step, when, k, solid=True)
         elif step.do == "send":
@@ -264,10 +304,14 @@ def plan_scene(
                 }
             )
 
-    frames += [f.keyframes() for f in fills.values() if f.changes]
+    frames += [f.keyframes() for f in fills.values() if f.changes] + acts.frames
     # One size per row: neighbours with different ones look like a mistake.
     label_sizes = [
-        min(fit_px(a.label, ZONE_W / len(row) - 8, 22 if len(row) == 3 else 27, 15) for a in row)
+        min(
+            fit_px(name["text"], ZONE_W / len(row) - 8, 22 if len(row) == 3 else 27, 15)
+            for a in row
+            for name in acts.labels[a.id]
+        )
         for row in params.rows
     ]
     note_sizes = [
@@ -283,15 +327,13 @@ def plan_scene(
     ]
     cards = []
     for a in actors:
-        spot = spots[a.id]
+        spot = acts.home[a.id]
         t0, dur = appears[a.id]
+        enter, curve = _ENTER[entrances.get(a.id, "pop")]
         cards.append(
             {
                 "id": a.id,
-                "art": art_file(a.art),
-                "fill": fills[a.id],
                 "tone": a.tone,
-                "label": a.label,
                 "label_size": label_sizes[spot.row],
                 "note": a.note,
                 "note_size": note_sizes[spot.row],
@@ -299,12 +341,14 @@ def plan_scene(
                 "w": spot.width,
                 "top": spot.top,
                 "size": spot.size,
-                "enter": f"animation: pop {seconds(dur)} var(--ease) {seconds(t0)} both;",
+                "enter": f"animation: {enter} {seconds(dur)} {curve} {seconds(t0)} both;",
+                "place": _join(acts.places[a.id]),
                 "dim": _join(dims[a.id]),
                 "motion": _join(motions[a.id]),
                 "hero": a.id == params.main.id,
                 "marks": [m for m in marks if m["who"] == a.id],
             }
+            | acts.card(a.id)
         )
     first = timed[0]
     return {
@@ -315,6 +359,7 @@ def plan_scene(
         "cards": cards,
         "lines": lines,
         "packets": packets,
+        "drops": acts.drops,
         "packet_size": 40 if len(params.rows) == 3 else 48,
         "bubbles": bubbles,
         "pills": pills,
