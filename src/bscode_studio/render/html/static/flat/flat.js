@@ -9,7 +9,8 @@
   const SAFE_Y = [205, 640];
   const ZOOM = [20, 210]; // design pixels per unit
   const ENTER = ["drop", "rise", "grow", "draw"];
-  const FLY = [0.3, 0.8]; // seconds before and after a scene starts
+  const FLY = [0.2, 0.7]; // seconds before and after a scene starts
+  const ASIDE = 0.3; // how solid is what the scene is not about
   const TAU = Math.PI * 2;
   const OPEN = (105 * Math.PI) / 180; // how far a lid turns
   const rad = (deg) => (deg * Math.PI) / 180;
@@ -497,7 +498,7 @@
     thing(th, t, zoom) {
       const s = this.state(th, t);
       if (!s.on || s.size < 0.004) return;
-      const c = this.main;
+      const c = this.c;
       const near = zoom * s.size;
       const jump = th.many === 1 && s.hop ? Math.abs(Math.sin(s.hopping * 9)) * 0.4 * s.hop : 0;
       const float = th.spec.on || th.many > 1 ? 0 : 0.022 * Math.sin(t * 1.7 + th.index * 1.9);
@@ -539,7 +540,7 @@
     scan(th, s, t) {
       const a = th.acts.findLast((x) => x.do === "scan" && t >= x.t && t <= x.t + x.d);
       if (!a) return;
-      const c = this.main;
+      const c = this.c;
       const z = this.size(th);
       const [x0, y0] = [s.x + z.x - 0.15, s.y + z.y - 0.15];
       const x = mix(x0, x0 + z.w + 0.3, smooth((t - a.t) / a.d));
@@ -656,6 +657,15 @@
       return here;
     }
 
+    /* How much a thing matters now: what the scene neither looks at nor moves steps back. */
+    focus(th, t) {
+      const matters = (v) => (v.shot.look.includes(th.spec.id) || v.shot.actions.some((a) => a.who.includes(th.spec.id) || a.to === th.spec.id) ? 1 : ASIDE);
+      let i = 0;
+      while (i < this.views.length - 1 && t >= this.views[i + 1].shot.t0) i++;
+      const now = this.views[i];
+      return i ? mix(matters(this.views[i - 1]), matters(now), smooth((t - now.shot.t0) / FLY[1])) : matters(now);
+    }
+
     aim(v, depth = 1) {
       const k = v.zoom * this.scale;
       const zoom = depth === 1 ? k : k * depth + (1 - depth) * 60 * this.scale;
@@ -706,7 +716,7 @@
     signs(t, v) {
       const c = this.main;
       const k = this.scale;
-      const shot = this.views.reduce((last, w) => (t >= w.shot.t0 - 0.2 ? w.shot : last), this.views[0].shot);
+      const shot = this.views.reduce((last, w) => (t >= w.shot.t0 ? w.shot : last), this.views[0].shot);
       const top = (shot.safe || SAFE_Y)[0];
       const plate = (th, text, tone, over, grown) => {
         const s = this.state(th, t);
@@ -784,7 +794,7 @@
       const v = this.fly(t);
       this.behind(v);
       this.connect(t);
-      for (const th of this.things.values()) { this.aim(v); this.thing(th, t, v.zoom); }
+      for (const th of this.things.values()) { this.aim(v); this.faded(this.focus(th, t), () => this.thing(th, t, v.zoom)); }
       this.aim(v);
       this.flow(t);
       this.signs(t, v);
