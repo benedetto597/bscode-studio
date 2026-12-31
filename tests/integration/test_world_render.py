@@ -61,6 +61,43 @@ def test_the_stills_show_a_blue_world_that_moves(tmp_path):
     assert shots.sheet.is_file() and shots.problems == []
 
 
+def test_the_camera_goes_round_what_covers_its_subject(tmp_path):
+    """In a real world a truck stood in front of the book that the scene was about."""
+    sb = _board()
+    things = [
+        {"id": "book", "model": "book", "at": [0, -3]},
+        {"id": "truck", "model": "truck", "at": [0.5, 2], "turn": 90},
+    ]
+    actions = [{"do": "say", "who": "book", "text": "142.0.0.1"}, {"do": "glow", "who": "book"}]
+    shot = {"beat_id": sb.beats[0].id, "look": ["book"], "angle": "low", "actions": actions}
+    world = World.model_validate({"things": things, "shots": [shot]})
+    assert WorldPhotographer(DEFAULT_BRAND_DIR).shoot(world, sb, tmp_path).problems == []
+
+
+def test_what_was_broken_can_be_whole_again(tmp_path):
+    sb = _board()
+    one, two = sb.beats[0].id, sb.beats[1].id
+    things = [{"id": "doc", "model": "document"}]
+
+    def shoot(folder: str, *second: str) -> np.ndarray:
+        shots = [
+            {"beat_id": b, "look": ["doc"], "angle": "front", "move": "still", "actions": acts}
+            for b, acts in (
+                (one, [{"do": "glow", "who": "doc"}, {"do": first, "who": "doc"}]),
+                (two, [{"do": second[0], "who": "doc"}]),
+            )
+        ]
+        world = World.model_validate({"things": things, "shots": shots})
+        stills = WorldPhotographer(DEFAULT_BRAND_DIR).shoot(world, sb, tmp_path / folder)
+        return _pixels(stills.scenes[two])[300:640]
+
+    first = "glow"
+    whole = shoot("whole", "join")
+    first = "break"
+    broken, mended = shoot("broken", "glow"), shoot("mended", "join")
+    assert np.abs(mended - whole).mean() < 0.3 < np.abs(broken - whole).mean()
+
+
 def test_a_video_has_its_world_and_survives_without_it(tmp_path, monkeypatch):
     sb = _board()
     first = sb.beats[0].id
