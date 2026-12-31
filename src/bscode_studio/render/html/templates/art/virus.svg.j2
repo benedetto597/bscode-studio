@@ -1,0 +1,12 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<g class="spin slow">
+<path class="l" d="M60 30V15M60 90v15M30 60H15M90 60h15M81 39l11-11M81 81l11 11M39 81 28 92M39 39 28 28"/>
+{%- for cx, cy in [(60, 11), (60, 109), (11, 60), (109, 60), (95, 25), (95, 95), (25, 95), (25, 25)] %}
+<circle class="s" cx="{{ cx }}" cy="{{ cy }}" r="5.5"/>
+{%- endfor %}
+<circle class="f" cx="60" cy="60" r="30"/>
+<circle class="k" cx="50" cy="52" r="7"/>
+<circle class="w t" cx="72" cy="58" r="5"/>
+<circle class="l t" cx="56" cy="74" r="4"/>
+</g>
+</svg>
