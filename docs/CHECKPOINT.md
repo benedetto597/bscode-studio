@@ -4,6 +4,17 @@ Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## Art section (branch `feat/arte`, in progress, 2026-12-31)
+
+A section of the studio for art accounts: upload a batch of photos and videos, build posts, approve them, and they go out by themselves on Instagram and Facebook. Spec and plan live in the private docs repo (`2026-12-31-seccion-arte-*`). Work happens in the worktree `bscode-studio-arte`; `main` and the running panel are untouched.
+
+- **Done, with its tests passing**: accounts and permission (`art/accounts.py`), tables (migration `0006`) and rhythm (`calendar.py`), intake (`intake.py`), copies (`prepare.py`, `build.py`), posts, music for reels and approval (`posts.py`), Instagram and Facebook (`instagram.py`, `facebook.py`, `meta.py`), the runner and its thread in `serve` (`runner.py`).
+- **Written, not implemented**: the screens. Their tests are `tests/integration/test_art_panel.py` and `test_art_panel_browser.py` (they fail with 404 until then). Gemini task T-0293 has the whole spec and stopped without changes for lack of quota.
+- **Exact next step**: `retry_task("T-0293", reset_budget=True)` when Gemini has quota again (2026-12-31, about 20:55). Review it with captures at 360 px, approve and merge into `feat/arte`.
+- **After that**: tests and code of the last part: calendar and rhythm on the account page, "Reintentar" (`runner.retry_art`), the line in Hoy, the filter "Arte" of Hoy renamed to "Terminal" (same `?tipo=arte`), `doctor`, copies removed 30 days after publishing (next to `cleanup_media` in `run_batch`), `docs/arte.md` and README. Then the full suite, a search for real account names, and a rehearsal on a copy of the data with a pretend Meta.
+- **Only with Edgar's yes**: merge to `main`, push, `ART_ACCOUNTS` in `.env`, `update-stable.ps1`, and the first real post.
+- **Learned on the way**: Windows refuses to replace a folder while the phone plays its video, so copies are written file by file with `put_in_place`; an edit always rewrites the state, because a job can start preparing the post while the edit checks the song.
+
 ## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 
 Spec `docs/superpowers/specs/2026-12-31-maqueta-3d-y-catalogo-design.md`. Gemini drew the 2D pieces and most of the 3D models (reviewed on contact sheets); Claude wrote the engine, the prompts, the actions and the reviews.
