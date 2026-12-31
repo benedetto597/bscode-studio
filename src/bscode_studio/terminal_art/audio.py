@@ -69,8 +69,15 @@ def loop_audio(sound: np.ndarray, length: int) -> np.ndarray:
     return np.tile(piece, (turns, 1))[:length]
 
 
-def mux(video: Path, out: Path, seconds: float, audio: AudioCut | None) -> Path:
-    """``video`` plus its looped sound (or silence, which some apps require) at ``out``."""
+def mux(
+    video: Path,
+    out: Path,
+    seconds: float,
+    audio: AudioCut | None,
+    *,
+    fade_out: float = 0.0,
+) -> Path:
+    """``video`` plus its sound (looped, or direct with ``fade_out``) or silence at ``out``."""
     out = Path(out).resolve()
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(out.stem + ".part.mp4")
@@ -78,7 +85,17 @@ def mux(video: Path, out: Path, seconds: float, audio: AudioCut | None) -> Path:
     if audio is None:
         source = ["-f", "lavfi", "-i", f"anullsrc=channel_layout=stereo:sample_rate={RATE}"]
     else:
-        samples = loop_audio(_pcm(audio, seconds + FADE + 0.1), round(seconds * RATE))
+        length = round(seconds * RATE)
+        raw = _pcm(audio, seconds + FADE + 0.1)
+        if fade_out > 0 and len(raw) >= length:
+            samples = raw[:length].copy()
+        else:
+            samples = loop_audio(raw, length)
+        if fade_out > 0:
+            fade = min(round(fade_out * RATE), len(samples))
+            if fade > 0:
+                samples = samples.copy()
+                samples[-fade:] *= np.linspace(1.0, 0.0, fade, dtype=np.float32)[:, None]
         np.clip(samples, -1, 1).astype(np.float32).tofile(pcm)
         source = ["-f", "f32le", "-ar", str(RATE), "-ac", "2", "-i", str(pcm)]
     try:

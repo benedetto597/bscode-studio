@@ -1,0 +1,247 @@
+"""Prepare publish-ready copies for art posts in a temporary folder."""
+
+from __future__ import annotations
+
+import math
+import shutil
+import tempfile
+import uuid
+from collections.abc import Callable, Sequence
+from pathlib import Path
+from typing import Literal
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from bscode_studio.art import prepare
+from bscode_studio.art.intake import ArtError, batch_dir, original_path
+from bscode_studio.art.prepare import (
+    CAROUSEL_VIDEO_MAX,
+    REEL_MAX,
+    REEL_SIZE,
+    frame_ratio,
+    frame_size,
+)
+from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem
+from bscode_studio.domain.enums import ArtState
+from bscode_studio.lyrics.fragment import parse_clock
+from bscode_studio.pipeline.services import Services
+from bscode_studio.terminal_art.audio import AudioCut, check_audio, mux
+from bscode_studio.terminal_art.fetch import fetch_link
+from bscode_studio.terminal_art.spec import TerminalArtError
+from bscode_studio.voice.clean import FFmpegError
+
+_REEL_FADE_OUT = 1.0
+
+
+def post_format(kinds: Sequence[str]) -> Literal["photo", "carousel", "reel"]:
+    """Derive the publishing format from the ordered asset kinds."""
+    if not kinds:
+        raise ArtError("Elige al menos una pieza")
+    if len(kinds) > 1:
+        return "carousel"
+    return "reel" if kinds[0] == "video" else "photo"
+
+
+def post_dir(svc: Services, post: ArtPost) -> Path:
+    """Prepared copies folder for a database-backed post."""
+    return batch_dir(svc, post.batch_id) / "posts" / post.id
+
+
+def song_dir(svc: Services, post: ArtPost) -> Path:
+    """Stored song folder for a database-backed reel post."""
+    return batch_dir(svc, post.batch_id) / "songs" / post.id
+
+
+def copy_name(position: int, kind: str, *, reel: bool = False) -> str:
+    """Filename of a prepared photo or carousel copy (0-indexed position)."""
+    prefix = f"{position + 1:02d}"
+    if kind == "photo":
+        return f"{prefix}.jpg"
+    return f"{prefix}-reel.mp4" if reel else f"{prefix}.mp4"
+
+
+def expected_copies(pieces: list[tuple[ArtPostItem, ArtAsset]]) -> list[str]:
+    """Filenames that must exist in ``post_dir`` once preparation finishes."""
+    if post_format([a.kind for _, a in pieces]) == "reel":
+        return ["final.mp4", "cover.jpg"]
+    names: list[str] = []
+    for pos, (item, asset) in enumerate(pieces):
+        names.append(copy_name(pos, asset.kind))
+        if asset.kind == "video" and item.facebook_reel:
+            names.append(copy_name(pos, "video", reel=True))
+    return names
+
+
+def only_file(folder: Path) -> Path | None:
+    """Return the sole file in ``folder``, or None when absent or ambiguous."""
+    files = [p for p in folder.iterdir() if p.is_file()] if folder.is_dir() else []
+    return files[0] if len(files) == 1 else None
+
+
+def parse_start(value: str) -> float:
+    """Parse a non-negative clock string like ``"0:07"`` into finite seconds."""
+    text = (value or "").strip()
+    if not text:
+        return 0.0
+    if text.startswith("-") or (":" in text and "-" in text):
+        raise ArtError("Inicio del sonido: escribe el momento como 0:07")
+    try:
+        seconds = parse_clock(text)
+    except ValueError as exc:
+        raise ArtError("Inicio del sonido: escribe el momento como 0:07") from exc
+    if seconds is None or not math.isfinite(seconds) or not 0.0 <= seconds < 24 * 3600:
+        raise ArtError("Inicio del sonido: escribe el momento como 0:07")
+    return seconds
+
+
+def load_pieces(session: Session, post_id: str) -> list[tuple[ArtPostItem, ArtAsset]]:
+    """Load a post's ordered ``(ArtPostItem, ArtAsset)`` pairs."""
+    rows = session.execute(
+        select(ArtPostItem, ArtAsset)
+        .join(ArtAsset, ArtPostItem.asset_id == ArtAsset.id)
+        .where(ArtPostItem.post_id == post_id)
+        .order_by(ArtPostItem.position)
+    ).all()
+    return [(item, asset) for item, asset in rows]
+
+
+def _swap_dir(src: Path, dst: Path) -> None:
+    old = dst.with_name(f".old-{dst.name}-{uuid.uuid4().hex[:8]}") if dst.exists() else None
+    if old is not None:
+        dst.rename(old)
+    try:
+        src.rename(dst)
+    except Exception:
+        if old is not None and old.exists() and not dst.exists():
+            old.rename(dst)
+        raise
+    if old is not None:
+        shutil.rmtree(old, ignore_errors=True)
+
+
+def _mark_failed(svc: Services, post_id: str, message: str) -> None:
+    with svc.session_factory() as session:
+        session.execute(
+            update(ArtPost)
+            .where(ArtPost.id == post_id, ArtPost.state == ArtState.preparing)
+            .values(state=ArtState.failed, error=message, updated_at=svc.clock())
+        )
+        session.commit()
+
+
+def _resolve_reel_audio(sound: dict, songs: Path, fetch: Callable[..., Path]) -> AudioCut | None:
+    kind = sound.get("kind", "video")
+    if kind == "none":
+        return None
+    path = only_file(songs)
+    if path is None:
+        if kind == "file":
+            raise ArtError("Falta el archivo de audio")
+        path = fetch(sound.get("link", ""), songs, audio_only=True)
+    cut = AudioCut(path, parse_start(sound.get("start", "")))
+    check_audio(cut)
+    return cut
+
+
+def build_post(
+    svc: Services,
+    post_id: str,
+    *,
+    fetch: Callable[..., Path] = fetch_link,
+    fit_photo: Callable[..., Path] = prepare.fit_photo,
+    fit_video: Callable[..., float] = prepare.fit_video,
+    video_frame: Callable[..., Path] = prepare.video_frame,
+) -> None:
+    """Build publish-ready copies in a temp folder and swap them in if no edit raced."""
+    with svc.session_factory() as session:
+        post = session.get(ArtPost, post_id)
+        if post is None or post.state in (ArtState.ready, ArtState.approved):
+            return
+        pieces = load_pieces(session, post.id)
+        if not pieces:
+            return
+        post.state = ArtState.preparing
+        post.error = None
+        post.updated_at = svc.clock()
+        target, songs, sound = post_dir(svc, post), song_dir(svc, post), dict(post.sound or {})
+        trim_start, trim_end, cover_second = post.trim_start, post.trim_end, post.cover_second
+        specs = [
+            (pos, original_path(svc, a), a.kind, a.width, a.height, i.crop, i.facebook_reel)
+            for pos, (i, a) in enumerate(pieces)
+        ]
+        db_post_id = post.id
+        session.commit()
+
+    tmp_dir: Path | None = None
+    work_dir: Path | None = None
+    try:
+        posts_root = target.parent
+        posts_root.mkdir(parents=True, exist_ok=True)
+        tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{db_post_id}-", dir=posts_root))
+        work_dir = Path(tempfile.mkdtemp(prefix=f".work-{db_post_id}-", dir=posts_root))
+        fmt = post_format([row[2] for row in specs])
+        if fmt == "reel":
+            _, src, _, _, _, crop, _ = specs[0]
+            sound_kind = sound.get("kind", "video")
+            audio_cut = (
+                None
+                if sound_kind in ("video", "none")
+                else _resolve_reel_audio(sound, songs, fetch)
+            )
+            begin = 0.0 if trim_start is None else float(trim_start)
+            if sound_kind == "video":
+                span = fit_video(
+                    src, tmp_dir / "final.mp4", REEL_SIZE, crop=crop, start=begin, end=trim_end
+                )
+            else:
+                raw_video = work_dir / "video.mp4"
+                span = fit_video(src, raw_video, REEL_SIZE, crop=crop, start=begin, end=trim_end)
+                fade = _REEL_FADE_OUT if audio_cut is not None else 0.0
+                mux(raw_video, tmp_dir / "final.mp4", span, audio_cut, fade_out=fade)
+            cover_at = max(0.0, min(1.0 if cover_second is None else float(cover_second), span))
+            video_frame(tmp_dir / "final.mp4", tmp_dir / "cover.jpg", cover_at)
+        else:
+            ratio = frame_ratio(specs[0][3], specs[0][4])
+            vid_size = frame_size(ratio, 1080)
+            for pos, src, kind, _, _, crop, fb_reel in specs:
+                if kind == "photo":
+                    fit_photo(src, tmp_dir / copy_name(pos, "photo"), ratio, crop=crop)
+                else:
+                    fit_video(
+                        src,
+                        tmp_dir / copy_name(pos, "video"),
+                        vid_size,
+                        crop=crop,
+                        limit=CAROUSEL_VIDEO_MAX,
+                    )
+                    if fb_reel:
+                        fit_video(
+                            src,
+                            tmp_dir / copy_name(pos, "video", reel=True),
+                            REEL_SIZE,
+                            crop=crop,
+                            limit=REEL_MAX,
+                        )
+
+        with svc.session_factory() as session:
+            res = session.execute(
+                update(ArtPost)
+                .where(ArtPost.id == db_post_id, ArtPost.state == ArtState.preparing)
+                .values(state=ArtState.ready, error=None, updated_at=svc.clock())
+            )
+            if res.rowcount != 1:
+                session.rollback()
+                return
+            _swap_dir(tmp_dir, target)
+            session.commit()
+    except (ArtError, TerminalArtError, FFmpegError) as exc:
+        _mark_failed(svc, db_post_id, str(exc) or "No se pudo preparar la publicación")
+    except Exception:
+        _mark_failed(svc, db_post_id, "No se pudo preparar la publicación")
+        raise
+    finally:
+        if tmp_dir is not None:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+        if work_dir is not None:
+            shutil.rmtree(work_dir, ignore_errors=True)

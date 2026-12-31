@@ -33,7 +33,7 @@ class JobQueue:
         self._lock = threading.Lock()
 
     # -- producer ---------------------------------------------------------------
-    def submit(self, kind: str, draft_id: str, fn: Callable[[], None]) -> str:
+    def submit(self, kind: str, draft_id: str | None, fn: Callable[[], None]) -> str:
         with self._sf() as session:
             job = Job(kind=kind, draft_id=draft_id, status=JobStatus.queued)
             session.add(job)
