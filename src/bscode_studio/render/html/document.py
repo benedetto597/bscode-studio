@@ -206,7 +206,7 @@ def _scenery(
 
 
 def _data(data: dict[str, Any]) -> Markup:
-    """"<" cannot close the script element that carries the data."""
+    """A "<" in the data cannot close the script element that carries it."""
     return Markup(json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
 
 
