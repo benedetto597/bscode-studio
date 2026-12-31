@@ -4,7 +4,7 @@ Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## 3D dioramas by Claude and a larger catalogue (branch `feat/maqueta-3d`, 2026-12-31)
+## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 
 Spec `docs/superpowers/specs/2026-12-31-maqueta-3d-y-catalogo-design.md`. Gemini drew the 2D pieces and most of the 3D models (reviewed on contact sheets); Claude wrote the engine, the prompts, the actions and the reviews.
 
