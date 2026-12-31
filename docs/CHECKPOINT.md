@@ -4,6 +4,19 @@ Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
+## A style per engine in "Borrador con IA" (branch `feat/estilos-por-motor`, 2026-12-31)
+
+Spec `docs/superpowers/specs/2026-12-31-estilos-por-motor-design.md`. Claude wrote the contract, Automático, Mixto and the 2D engine; Gemini did the panel, the learning, the picture and clip styles and the 2D plumbing (T-0283, T-0284, T-0285, T-0290).
+
+- **Styles** (`visuals/styles.py`): Claude `maqueta_3d`, `ilustracion_2d`, `mixto`; Gemini `objeto_3d`, `plana`, `isometrico`, `papel`; Hugging Face `camara`, `accion`, `ambiente`; `auto` in each, ticked by default.
+- **Where it is kept**: the `ai_visuals` event holds what was asked and what Automático became (`pipeline/choice.py`); `visual_style` holds what the finished video shows. Older drafts read as 3D diorama, 3D object and object in action. No migration.
+- **Automático**: Claude answers one short call after the script (`visuals/direct.py`); the picture styles are chosen in the call that describes the pictures. The code first removes the looks of the last videos, and passes on what was learned (`pipeline/style_hints.py`).
+- **2D illustration**: one flat mural as JSON (`flat/schema.py`, `flat/kit.py`), drawn on a canvas by `static/flat/flat.js`; the same photographer and review as the 3D world (`world/canvas.py` describes both canvases).
+- **Mixto**: opens and closes in 3D, at least one scene is not. Scenes whose canvas fails use the catalogue. "Cambiar" lets him pick 3D, 2D or catalogue for one scene.
+- **Changing the style of a draft** (`pipeline/restyle.py`): redraws only the scenes; script, texts and voice stay, and a failure leaves the video as it was.
+- **Cost**: the `ai_cost` event of every draft (time, Claude calls and tokens, pictures, clips), shown under its scenes.
+- **Clips**: a rejected `camara` clip becomes a camera move made by the studio; in the other two the picture stays still.
+
 ## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 
 Spec `docs/superpowers/specs/2026-12-31-maqueta-3d-y-catalogo-design.md`. Gemini drew the 2D pieces and most of the 3D models (reviewed on contact sheets); Claude wrote the engine, the prompts, the actions and the reviews.
