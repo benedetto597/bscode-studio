@@ -1,0 +1,309 @@
+"""Art section in a real browser, on a phone screen: uploads, typing, keyboard and layout."""
+
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+from pathlib import Path
+
+import pytest
+import uvicorn
+from sqlalchemy import select
+from test_panel_behavior import browser  # noqa: F401 - fixture
+from test_panel_csp_browser import WATCH
+from test_panel_mobile_a11y import _FOCUS_PROBLEMS, _SMALL_TARGETS, MIN_TARGET
+
+from bscode_studio.art import posts
+from bscode_studio.art.intake import add_asset, create_batch
+from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem
+from bscode_studio.doctor import Check
+from bscode_studio.domain.enums import ArtState
+from bscode_studio.jobs.queue import JobQueue
+from bscode_studio.voice.clean import run_ffmpeg
+from bscode_studio.web import app as web_app
+from bscode_studio.web import pin as pin_mod
+from tests.art_support import clip, media, texture
+
+pytestmark = [pytest.mark.browser, pytest.mark.render]
+AXE = Path(__file__).resolve().parents[1] / "assets" / "axe-core" / "axe.min.js"
+SUNDAY = "dom 29 nov, 19:00"
+
+
+@pytest.fixture
+def art(make_svc, monkeypatch):
+    """(base url, services) of a running panel whose queue works."""
+    monkeypatch.setattr(web_app, "run_checks", lambda settings: [Check("ffmpeg", True, "ok")])
+    svc = make_svc({"a": ["sql"]})
+    svc.settings.art_accounts = {"marca_uno": "Página Uno", "marca_ia": "Página IA"}
+    queue = JobQueue(svc.session_factory)
+    queue.start()
+    app = web_app.create_app(svc, queue)
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.monotonic() + 15
+    while not server.started:
+        assert time.monotonic() < deadline, "panel did not start"
+        time.sleep(0.05)
+    yield f"http://127.0.0.1:{port}", svc
+    server.should_exit = True
+    thread.join(timeout=10)
+    queue.stop()
+
+
+@pytest.fixture
+def phone(browser):  # noqa: F811
+    context = browser.new_context(viewport={"width": 360, "height": 780}, reduced_motion="reduce")
+    page = context.new_page()
+    page.add_init_script(WATCH)
+    page.set_default_timeout(20_000)
+    failures: list[str] = []
+    page.on("pageerror", lambda exc: failures.append(str(exc)))
+    yield page
+    assert failures == []
+    context.close()
+
+
+@pytest.fixture
+def pieces(tmp_path) -> list[str]:
+    """Two photos and a video, as files of the phone."""
+    paths = [tmp_path / name for name in ("uno.jpg", "dos.jpg", "video.mp4")]
+    texture(1).save(paths[0])
+    texture(2, (300, 400)).save(paths[1])
+    clip(paths[2], 4)
+    return [str(p) for p in paths]
+
+
+def fill_batch(svc, paths: list[str], tmp_path) -> tuple[str, list[str]]:
+    """A batch already uploaded, keeping the files."""
+    batch, ids = create_batch(svc, "marca_uno", "retrato"), []
+    for path in paths:
+        copy = tmp_path / f"copy{Path(path).suffix}"
+        copy.write_bytes(Path(path).read_bytes())
+        ids.append(add_asset(svc, batch, copy))
+    return batch, ids
+
+
+def ready_post(svc, batch: str, ids: list[str]) -> str:
+    post_id = posts.create_post(svc, batch, ids)
+    posts.prepare_post(svc, post_id)
+    return post_id
+
+
+def row(svc, post_id: str) -> ArtPost:
+    with svc.session_factory() as s:
+        return s.get(ArtPost, post_id)
+
+
+def wait_ready(page) -> None:
+    page.locator("#art-state").get_by_text("Lista para revisar").wait_for()
+
+
+def test_from_the_files_of_the_phone_to_a_programmed_reel(art, phone, pieces, tmp_path):
+    base, svc = art
+    sent = {"n": 0}
+
+    def flaky(route):
+        """The connection drops during the second file."""
+        sent["n"] += 1
+        route.abort() if sent["n"] == 2 else route.continue_()
+
+    phone.route("**/assets", flaky)
+    phone.goto(f"{base}/art/marca_uno")
+    phone.get_by_label("Nota").fill("retrato, acuarela")
+    phone.locator("#art-upload input[type=file]").set_input_files(pieces)
+    phone.get_by_role("button", name="Subir lote").click()
+    retry = phone.get_by_role("button", name="Reintentar")
+    retry.first.wait_for()
+    phone.wait_for_function("() => document.querySelectorAll('#art-upload .up-done').length === 2")
+    assert retry.count() == 1 and sent["n"] == 3  # the third one did not wait for him
+    retry.click()
+    phone.wait_for_url("**/art/batches/*")
+    assert sent["n"] == 4
+    assert phone.locator("#art-free input[type=checkbox]").count() == 3
+    with svc.session_factory() as s:
+        assert len(list(s.scalars(select(ArtAsset)))) == 3
+        video = s.scalars(select(ArtAsset).where(ArtAsset.kind == "video")).one().id
+
+    phone.locator(f'#art-free input[value="{video}"]').check()
+    phone.get_by_role("button", name="Juntar en una publicación").click()
+    phone.wait_for_url("**/art/posts/*")
+    wait_ready(phone)
+    song = tmp_path / "song.wav"
+    run_ffmpeg(["-y", "-f", "lavfi", "-t", "8", "-i", "sine=frequency=880", str(song)])
+    sound = phone.locator("#art-sound")
+    sound.locator("select").select_option("file")
+    sound.locator("input[type=file]").set_input_files(str(song))
+    before = phone.locator("#art-state video").get_attribute("src")
+    phone.get_by_role("button", name="Poner este sonido").click()
+    phone.wait_for_function(
+        "old => { const v = document.querySelector('#art-state video'); return v && "
+        "v.getAttribute('src') !== old; }",
+        arg=before,
+    )
+    final = tmp_path / "final.mp4"
+    src = phone.locator("#art-state video").get_attribute("src")
+    final.write_bytes(phone.request.get(base + src).body())  # what he hears is what goes out
+    info = media(final)
+    assert info["audio"] and (info["video"]["width"], info["video"]["height"]) == (1080, 1920)
+
+    phone.get_by_label("Texto", exact=True).fill("Retrato en acuarela")
+    phone.get_by_role("button", name="Aprobar").click()  # without leaving the field first
+    phone.get_by_text(f"Programada: {SUNDAY}").wait_for()
+    post_id = phone.url.rsplit("/", 1)[1]
+    assert row(svc, post_id).caption == "Retrato en acuarela"
+    assert phone.evaluate("window.__csp") == []
+
+
+def test_a_refused_file_and_a_locked_phone_are_explained(art, phone, pieces, tmp_path):
+    base, svc = art
+    bad = tmp_path / "nota.jpg"
+    bad.write_text("no soy una foto")
+    phone.goto(f"{base}/art/marca_uno")
+    phone.locator("#art-upload input[type=file]").set_input_files([str(bad), pieces[0]])
+    phone.get_by_role("button", name="Subir lote").click()
+    phone.get_by_text("No pude leer el archivo").wait_for()
+    phone.get_by_role("link", name="Ver el lote").click()  # the good one is there
+    phone.wait_for_url("**/art/batches/*")
+    assert phone.locator("#art-free input[type=checkbox]").count() == 1
+
+    pin_mod.set_pin(svc.settings.secrets_dir, "493817")
+    phone.locator("#art-upload input[type=file]").set_input_files(pieces[1])
+    phone.locator("#art-upload").get_by_role("button", name="Añadir").click()
+    phone.locator("#art-upload").get_by_text("bloqueado").wait_for()
+    with svc.session_factory() as s:
+        assert len(list(s.scalars(select(ArtAsset)))) == 1
+
+
+def test_what_he_types_is_never_lost(art, phone, pieces, tmp_path, monkeypatch):
+    base, svc = art
+    batch, ids = fill_batch(svc, pieces, tmp_path)
+    post_id = posts.create_post(svc, batch, ids)
+    phone.goto(f"{base}/art/posts/{post_id}")
+    caption = phone.get_by_label("Texto", exact=True)
+    caption.click()
+    caption.press_sequentially("Escribo mientras")
+    posts.prepare_post(svc, post_id)  # the copies are finished while he types
+    wait_ready(phone)
+    assert caption.input_value() == "Escribo mientras"
+    assert phone.evaluate("() => document.activeElement.name") == "caption"
+    caption.press_sequentially(" se prepara")
+    with phone.expect_navigation():
+        phone.get_by_role("button", name="Subir la pieza 2").click()  # reloads the page
+    assert caption.input_value() == "Escribo mientras se prepara"
+    assert row(svc, post_id).caption == "Escribo mientras se prepara"
+
+
+def test_reorder_with_the_keyboard(art, phone, pieces, tmp_path):
+    base, svc = art
+    batch, ids = fill_batch(svc, pieces, tmp_path)
+    post_id = ready_post(svc, batch, ids)
+    phone.goto(f"{base}/art/posts/{post_id}")
+    phone.get_by_role("button", name="Bajar la pieza 1").focus()
+    with phone.expect_navigation():
+        phone.keyboard.press("Enter")
+    with svc.session_factory() as s:
+        query = select(ArtPostItem.asset_id).where(ArtPostItem.post_id == post_id)
+        assert list(s.scalars(query.order_by(ArtPostItem.position))) == [ids[1], ids[0], ids[2]]
+
+
+def test_the_frame_on_screen_becomes_the_cover(art, phone, pieces, tmp_path):
+    base, svc = art
+    batch, ids = fill_batch(svc, pieces, tmp_path)
+    post_id = ready_post(svc, batch, [ids[2]])
+    phone.goto(f"{base}/art/posts/{post_id}")
+    phone.evaluate(  # this browser cannot play H.264
+        "() => Object.defineProperty(document.querySelector('#art-state video'), 'currentTime',"
+        " {value: 2.54})"
+    )
+    with phone.expect_response("**/video"):
+        phone.get_by_role("button", name="Usar este cuadro como portada").click()
+    assert row(svc, post_id).cover_second == pytest.approx(2.54, abs=0.05)
+
+
+@pytest.fixture
+def screens(art, pieces, tmp_path):
+    """Every kind of page of the section."""
+    base, svc = art
+    batch, ids = fill_batch(svc, pieces, tmp_path)
+    second, more = fill_batch(svc, [*pieces, *pieces], tmp_path)
+    reel, carousel = ready_post(svc, batch, [ids[2]]), ready_post(svc, second, more[:5])
+    approved = ready_post(svc, batch, [ids[0]])
+    posts.set_text(svc, approved, "Una obra " * 30, ["#" + "acuarela" * 6], {})
+    posts.approve_post(svc, approved)
+    failed = posts.create_post(svc, batch, [ids[1]])
+    with svc.session_factory() as s:
+        s.get(ArtPost, failed).state = ArtState.failed
+        s.get(ArtPost, failed).error = "No pude leer la foto"
+        s.commit()
+    paths = ["/art/marca_uno", f"/art/batches/{batch}", f"/art/batches/{second}"]
+    paths += [f"/art/posts/{p}" for p in (reel, carousel, approved, failed)]
+    return base, paths
+
+
+def _open(page, url: str) -> None:
+    page.goto(url)
+    page.wait_for_load_state("networkidle")
+    page.evaluate("() => document.fonts.ready")
+    page.evaluate("() => document.querySelectorAll('details').forEach(d => { d.open = true; })")
+
+
+def test_every_screen_fits_a_phone_and_is_accessible(screens, phone):
+    base, paths = screens
+    problems: dict[str, list] = {}
+    for path in paths:
+        found = problems.setdefault(path, [])
+        for width in (320, 412, 360):
+            phone.set_viewport_size({"width": width, "height": 780})
+            _open(phone, base + path)
+            wide = phone.evaluate("() => document.documentElement.scrollWidth")
+            found += [f"{wide} px at {width}"] if wide > width else []
+        found += phone.evaluate(_SMALL_TARGETS, MIN_TARGET)
+        phone.evaluate(AXE.read_text(encoding="utf-8"))
+        result = phone.evaluate("async () => (await axe.run(document)).violations")
+        found += [
+            json.dumps([v["id"], [n["html"][:120] for n in v["nodes"]]])
+            for v in result
+            if v["impact"] in ("serious", "critical")
+        ]
+        found += phone.evaluate("window.__csp")
+    assert {k: v for k, v in problems.items() if v} == {}
+
+
+def test_keyboard_reaches_everything_and_shows_where_it_is(screens, phone):
+    base, paths = screens
+    problems = {}
+    for path in paths:
+        _open(phone, base + path)
+        stops = 0
+        for _ in range(120):
+            phone.keyboard.press("Tab")
+            phone.evaluate("() => new Promise(requestAnimationFrame)")
+            found = phone.evaluate(_FOCUS_PROBLEMS)
+            if found is None:
+                break
+            stops += 1
+            if found:
+                problems.setdefault(path, []).append(found)
+        assert stops >= 6, path
+    assert problems == {}
+
+
+def test_images_load(screens, phone):
+    base, paths = screens
+    for path in paths:
+        _open(phone, base + path)
+        phone.evaluate(
+            "() => document.querySelectorAll('img').forEach(i => { i.loading='eager'; })"
+        )
+        phone.wait_for_function("() => [...document.images].every(i => i.complete)")
+        broken = phone.evaluate(
+            "() => [...document.images].filter(i => !i.naturalWidth).map(i => i.src)"
+        )
+        assert broken == [], path
+        assert phone.evaluate("() => [...document.images].every(i => i.hasAttribute('alt'))"), path
