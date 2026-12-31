@@ -1,0 +1,9 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<path class="f" d="M18 12h24v12h12v12h12V24h12V12h24v12h12v36h-12v12H90v12H78v12H66v12H54V96H42V84H30V72H18V60H6V24h12Z"/>
+{%- for r, cols in [(0,(1,2,6,7)),(1,(0,3,5,6,7,8)),(2,(0,2,3,4,5,6,7,8)),(3,(0,1,2,3,4,5,6,7,8)),(4,(1,2,3,4,5,6,7)),(5,(2,3,4,5,6)),(6,(3,4,5)),(7,(4,))] %}
+{%- for c in cols %}
+<rect class="s" x="{{ 8 + c * 12 }}" y="{{ 14 + r * 12 }}" width="8" height="8" rx="1"/>
+{%- endfor %}
+{%- endfor %}
+<path class="w" d="M24 44V30h12"/>
+</svg>

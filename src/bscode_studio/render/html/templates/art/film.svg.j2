@@ -1,0 +1,12 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<rect class="f" x="8" y="24" width="104" height="72" rx="5"/>
+<path class="l t" d="M8 40H112M8 80H112"/>
+{%- for x in (16, 36, 56, 76, 96) %}
+<rect class="s" x="{{ x }}" y="29" width="8" height="6" rx="1"/>
+<rect class="s" x="{{ x }}" y="85" width="8" height="6" rx="1"/>
+{%- endfor %}
+{%- for x in (14, 47, 80) %}
+<rect class="k" x="{{ x }}" y="46" width="26" height="28" rx="3"/>
+{%- endfor %}
+<path class="w t" d="M56 54l10 6-10 6Z"/>
+</svg>
