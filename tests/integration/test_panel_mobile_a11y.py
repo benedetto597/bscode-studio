@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 import uvicorn
@@ -23,6 +24,7 @@ from bscode_studio.db.models import Draft, Publication
 from bscode_studio.doctor import Check
 from bscode_studio.domain.enums import DraftState, Platform, PubStatus
 from bscode_studio.jobs.queue import JobQueue
+from bscode_studio.pipeline import ai_draft
 from bscode_studio.pipeline.batch import run_batch
 from bscode_studio.web import app as web_app
 
@@ -81,6 +83,9 @@ def panel(make_svc, monkeypatch):
     svc = make_svc({"a": ["sql", "joins"], "b": ["python", "async"]})
     drafts = run_batch(svc, NOW)
     assert len(drafts) == 2
+    # The batch took both ideas, and the form with the engines and styles only shows with one.
+    idea = SimpleNamespace(id="i", source="manual", title_hint="Por qué tarda tu consulta")
+    monkeypatch.setattr(ai_draft, "usable_ideas", lambda svc: [idea])
     _make_ready(svc, drafts[1])
     mark_ai(svc, drafts[1], "gemini", "huggingface")  # its card "Escenas con IA"
     add_picture(svc, drafts[1])

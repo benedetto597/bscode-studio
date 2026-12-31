@@ -14,7 +14,7 @@ ENGINE_ORDER: tuple[Engine, ...] = (Engine.claude, Engine.gemini, Engine.hugging
 _ENGINE_INFO: Mapping[Engine, tuple[str, str, str]] = {
     Engine.claude: (
         "Claude",
-        "Todo el video en una maqueta 3D animada",
+        "Todo el video, en 3D, en 2D o mezclado",
         "Claude elige según la idea",
     ),
     Engine.gemini: (
