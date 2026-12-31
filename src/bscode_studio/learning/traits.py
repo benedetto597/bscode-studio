@@ -12,6 +12,8 @@ from datetime import datetime
 
 from bscode_studio.storyboard.patterns import FREE, PATTERNS, label
 from bscode_studio.storyboard.schema import Storyboard, count_words
+from bscode_studio.visuals.spec import Engine
+from bscode_studio.visuals.styles import keys, name_of
 
 OTHER = "otros"
 
@@ -136,6 +138,8 @@ VALUES: dict[str, tuple[str, ...]] = {
     "guion": ("corto", "medio", "largo"),
     "patron": (*PATTERNS, FREE),
     "estilo": ("cajas", "movimiento"),
+    "acabado": ("catalogo", *keys(Engine.claude), *keys(Engine.gemini)),
+    "clip": ("sin_clip", *keys(Engine.huggingface)),
     "franja": ("noche", "manana", "tarde"),
 }
 
@@ -147,6 +151,8 @@ TRAIT_LABELS: dict[str, str] = {
     "guion": "Largo del guion",
     "patron": "Formato",
     "estilo": "Estilo visual",
+    "acabado": "Estilo de las escenas",
+    "clip": "Clips",
     "franja": "Hora de publicación",
 }
 
@@ -254,7 +260,7 @@ def _script_length(words: int) -> str:
     return "medio" if words <= MEDIUM_SCRIPT_WORDS else "largo"
 
 
-def traits_of(sb: Storyboard) -> dict[str, str]:
+def traits_of(sb: Storyboard, scenes: str = "", clips: str = "") -> dict[str, str]:
     """Every trait of the script; the publishing time is not known until it is live."""
     new_style = any(b.section or b.kind in NEW_STYLE_KINDS for b in sb.beats)
     return {
@@ -265,6 +271,8 @@ def traits_of(sb: Storyboard) -> dict[str, str]:
         "guion": _script_length(sum(count_words(b.narration_es) for b in sb.beats)),
         "patron": sb.pattern or FREE,
         "estilo": "movimiento" if new_style else "cajas",
+        "acabado": scenes or "catalogo",
+        "clip": clips or "sin_clip",
     }
 
 
@@ -272,6 +280,14 @@ def describe(trait: str, value: str) -> str:
     """Short Spanish phrase for the panel."""
     if trait == "patron":
         return f"formato: {label(value)}"
+    if trait == "acabado":
+        if value == "catalogo":
+            return "escenas con los dibujos del catálogo"
+        return f"escenas en estilo {name_of(value) or value.replace('_', ' ')}"
+    if trait == "clip":
+        if value == "sin_clip":
+            return "sin clips de IA"
+        return f"clips de estilo {name_of(value) or value.replace('_', ' ')}"
     return _SPANISH.get((trait, value), value.replace("_", " "))
 
 
@@ -283,4 +299,12 @@ def describe_en(trait: str, value: str) -> str:
         return "no pattern of the list" if value == FREE else f"the pattern `{value}`"
     if trait == "tema":
         return f"the topic {TOPIC_LABELS.get(value, value)}"
+    if trait == "acabado":
+        return (
+            "scenes with the drawings of the catalogue"
+            if value == "catalogo"
+            else f"scenes in the style `{value}`"
+        )
+    if trait == "clip":
+        return "no AI clips" if value == "sin_clip" else f"AI clips of the style `{value}`"
     return _ENGLISH.get((trait, value), value.replace("_", " "))

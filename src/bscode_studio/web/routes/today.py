@@ -14,8 +14,7 @@ from bscode_studio.db.models import Draft, Example, Publication
 from bscode_studio.domain.enums import DraftState, Platform, PubStatus
 from bscode_studio.ideas.select import count_usable
 from bscode_studio.learning import explain
-from bscode_studio.learning.store import scripted_storyboard
-from bscode_studio.learning.traits import traits_of
+from bscode_studio.learning.store import draft_traits
 from bscode_studio.pipeline import discard
 from bscode_studio.pipeline.batch import candidate_ideas, recent_keywords
 from bscode_studio.pipeline.board import Bucket, Placement, place
@@ -107,11 +106,11 @@ def _clean_tipo(raw: str | None) -> str:
 
 def _suggested_order(svc: Services, session: Session, waiting: list[Draft]) -> dict[str, str]:
     """{draft id: tip} in the order to record them; empty keeps the newest first."""
-    scripts = [(d.id, sb) for d in waiting if (sb := scripted_storyboard(d)) is not None]
-    learned = read_learned(svc, session) if scripts else None
+    items = [(d.id, traits) for d in waiting if (traits := draft_traits(session, d)) is not None]
+    learned = read_learned(svc, session) if items else None
     if learned is None or not learned.model.ready:
         return {}
-    return {p.id: p.tip for p in explain.queue(learned, [(i, traits_of(sb)) for i, sb in scripts])}
+    return {p.id: p.tip for p in explain.queue(learned, items)}
 
 
 def _today_list_ctx(svc: Services, raw_tipo: str | None = None) -> dict:

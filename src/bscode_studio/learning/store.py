@@ -15,6 +15,7 @@ from bscode_studio.db.models import Draft, Publication, ShortResult, SocialPost
 from bscode_studio.domain.enums import DraftState, Platform
 from bscode_studio.learning.model import MIN_SHOWN, Key, Model, Observation, fit
 from bscode_studio.learning.traits import slot_of, traits_of
+from bscode_studio.pipeline.choice import look_in
 from bscode_studio.storyboard.schema import Storyboard
 
 MIN_AGE = timedelta(hours=48)  # before that the feed is still deciding who to show it to
@@ -41,6 +42,16 @@ def scripted_storyboard(draft: Draft) -> Storyboard | None:
     return None if sb.uses_footage else sb
 
 
+def draft_traits(
+    session: Session, draft: Draft, *, sb: Storyboard | None = None
+) -> dict[str, str] | None:
+    """Traits of a draft, including its scene and clip styles; None without a script."""
+    if sb is None and (sb := scripted_storyboard(draft)) is None:
+        return None
+    look = look_in(session, draft.id)
+    return traits_of(sb, look.scenes, look.clips)
+
+
 def _scenes(alignment: str | None) -> tuple[tuple[float, float], ...]:
     try:
         beats = json.loads(alignment or "{}").get("beats") or []
@@ -50,13 +61,20 @@ def _scenes(alignment: str | None) -> tuple[tuple[float, float], ...]:
 
 
 def _observation(
-    draft: Draft, sb: Storyboard, result: ShortResult, published: datetime, tz: ZoneInfo
+    session: Session,
+    draft: Draft,
+    sb: Storyboard,
+    result: ShortResult,
+    published: datetime,
+    tz: ZoneInfo,
 ) -> Observation:
+    traits = draft_traits(session, draft, sb=sb)
+    assert traits is not None
     return Observation(
         external_id=result.external_id,
         title=sb.title_es,
         published_at=published,
-        traits=traits_of(sb) | {"franja": slot_of(published.astimezone(tz))},
+        traits=traits | {"franja": slot_of(published.astimezone(tz))},
         shown=result.feed_views or 0,
         stayed=result.feed_engaged_views or 0,
         watched_pct=result.feed_watched_pct,
@@ -68,9 +86,11 @@ def _observation(
 
 def load_learned(session: Session, tz: ZoneInfo, now: datetime) -> Learned:
     tried: Counter[Key] = Counter()
+    storyboards: dict[str, Storyboard | None] = {}
     for draft in session.scalars(select(Draft).where(Draft.state.not_in(NOT_TRIED))):
-        if (sb := scripted_storyboard(draft)) is not None:
-            tried.update(traits_of(sb).items())
+        sb = storyboards[draft.id] = scripted_storyboard(draft)
+        if sb is not None and (traits := draft_traits(session, draft, sb=sb)) is not None:
+            tried.update(traits.items())
 
     # YouTube's own date comes first: a Short can go live later than the studio planned
     rows = session.execute(
@@ -89,12 +109,13 @@ def load_learned(session: Session, tz: ZoneInfo, now: datetime) -> Learned:
     observations: list[Observation] = []
     waiting = 0
     for draft, result, studio_date, youtube_date in rows:
-        sb, published = scripted_storyboard(draft), youtube_date or studio_date
+        sb = storyboards[draft.id] if draft.id in storyboards else scripted_storyboard(draft)
+        published = youtube_date or studio_date
         if sb is None or published is None:
             continue
         if now - published < MIN_AGE or (result.feed_views or 0) < MIN_SHOWN:
             waiting += 1
             continue
-        observations.append(_observation(draft, sb, result, published, tz))
+        observations.append(_observation(session, draft, sb, result, published, tz))
     observations.sort(key=lambda o: (o.published_at, o.external_id))
     return Learned(observations, fit(observations), waiting, tried)
