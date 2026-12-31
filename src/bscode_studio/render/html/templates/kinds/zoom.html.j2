@@ -1,0 +1,38 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<div class="zone d-zone">
+  {%- if ctx.title %}
+  <div class="d-top" style="top: {{ ctx.title_top }}px;">{{ d.title(ctx.title, ctx.title_when) }}</div>
+  {%- endif %}
+  <div class="e-lens" style="top: {{ '%.1f'|format(ctx.top) }}px; width: {{ '%.1f'|format(ctx.size) }}px; height: {{ '%.1f'|format(ctx.size) }}px;">
+    {%- for v in ctx.levels %}
+    <div class="e-level tone-{{ v.tone }}" style="animation: {{ v.move }};">
+      {%- if beat.backdrop and loop.last %}
+      <div class="pic-piece" aria-hidden="true" style="--pic-w: {{ beat.backdrop.width }};">{{ d.picture(beat) }}</div>
+      {%- else %}
+      {{ d.piece(v.art, ctx.fill) }}
+      {%- endif %}
+    </div>
+    {%- if not loop.first %}
+    {%- for r in range(3) %}
+    <div class="e-rush tone-{{ v.tone }}" aria-hidden="true" style="animation: e-rush {{ d.sec(v.when.dur * 0.7) }} ease-in {{ d.sec(v.when.start + v.when.dur * 0.15 * r) }} both;"></div>
+    {%- endfor %}
+    {%- endif %}
+    {%- endfor %}
+  </div>
+  <div class="e-names" style="top: {{ '%.1f'|format(ctx.text_top) }}px;">
+    {%- for v in ctx.levels %}
+    <div class="tone-{{ v.tone }}" style="animation: rise {{ d.sec(v.when.dur * 0.6) }} var(--ease) {{ d.sec(v.when.start + v.when.dur * 0.4) }} both{% if v.gone %}, d-gone {{ d.sec(v.gone.dur * 0.3) }} linear {{ d.sec(v.gone.start) }} forwards{% endif %};">
+      <div class="e-label" style="font-size: {{ ctx.label_size }}px;">{{ v.label }}</div>
+      {%- if v.note %}
+      <div class="e-note" style="font-size: {{ ctx.note_size }}px;">{{ v.note }}</div>
+      {%- endif %}
+    </div>
+    {%- endfor %}
+  </div>
+  <div class="e-crumbs" aria-hidden="true" style="top: {{ ctx.crumbs_top }}px; --c: {{ ctx.crumb }}px;">
+    {%- for v in ctx.levels %}
+    {%- if not loop.first %}<i style="{{ d.enter('fadeIn', v.when) }}"></i>{% endif %}
+    <div class="e-crumb tone-{{ v.tone }}" style="{{ d.enter('e-crumb', v.when) }}"><div style="{% if v.gone %}animation: e-lost 0.3s linear {{ d.sec(v.gone.start) }} forwards;{% endif %}">{{ d.piece(v.art, ctx.fill) }}</div></div>
+    {%- endfor %}
+  </div>
+</div>

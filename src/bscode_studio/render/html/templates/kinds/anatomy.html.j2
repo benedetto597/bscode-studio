@@ -1,0 +1,32 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<div class="zone d-zone">
+  {%- if ctx.title %}
+  <div class="d-top" style="top: {{ '%.1f'|format(ctx.title_top) }}px;">{{ d.title(ctx.title, ctx.title_when) }}</div>
+  {%- endif %}
+  <div class="tone-{{ ctx.tone }}">
+    <div class="e-drawing" style="top: {{ '%.1f'|format(ctx.top) }}px; width: {{ ctx.size }}px; height: {{ ctx.size }}px; {{ d.enter('d-grow-in', ctx.art_when, 'var(--spring)') }}">
+      {%- if beat.backdrop %}
+      <div class="pic-piece" aria-hidden="true" style="--pic-w: {{ beat.backdrop.width }};">{{ d.picture(beat) }}</div>
+      {%- else %}
+      {{ d.piece(ctx.art, ctx.fill) }}
+      {%- endif %}
+    </div>
+    <svg class="d-lines" width="468" height="528" viewBox="0 0 468 528" aria-hidden="true">
+      {%- for p in ctx.parts %}
+      <circle class="e-ring" cx="{{ '%.1f'|format(p.x) }}" cy="{{ '%.1f'|format(p.y) }}" r="9" style="animation: e-ring {{ d.sec(p.when.dur + 0.5) }} ease-out {{ d.sec(p.when.start) }} both;"/>
+      <path class="e-leader" d="{{ p.path }}" pathLength="100" style="{{ d.enter('draw', p.when) }}"/>
+      <circle class="e-pin" cx="{{ '%.1f'|format(p.x) }}" cy="{{ '%.1f'|format(p.y) }}" r="7" style="animation: fadeIn 0.12s linear {{ d.sec(p.when.start) }} both;"/>
+      {%- endfor %}
+    </svg>
+    {%- for p in ctx.parts %}
+    <div class="e-text" style="left: {{ ctx.text_x }}px; top: {{ '%.1f'|format(p.row) }}px; width: {{ ctx.text_w }}px;">
+      <div style="animation: slideR {{ d.sec(p.when.dur * 0.7) }} var(--ease) {{ d.sec(p.when.start + p.when.dur * 0.3) }} both;">
+        <div class="e-label" style="font-size: {{ ctx.label_size }}px;">{{ p.label }}</div>
+        {%- if p.note %}
+        <div class="e-note" style="font-size: {{ ctx.note_size }}px;">{{ p.note }}</div>
+        {%- endif %}
+      </div>
+    </div>
+    {%- endfor %}
+  </div>
+</div>

@@ -1,0 +1,30 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+<div class="zone d-zone">
+  {%- if ctx.title %}
+  <div class="d-top" style="top: {{ '%.1f'|format(ctx.title_top) }}px;">{{ d.title(ctx.title, ctx.title_when) }}</div>
+  {%- endif %}
+  <svg class="d-lines" width="468" height="528" viewBox="0 0 468 528" aria-hidden="true">
+    <path id="ring-{{ ctx.uid }}" class="e-track" d="{{ ctx.ring }}" style="{{ d.enter('fadeIn', ctx.steps[0]) }}"/>
+    {%- for a in ctx.arrows %}
+    <g class="tone-{{ 'green' if a.last else a.tone }}">
+      <path class="d-line" d="{{ a.d }}" pathLength="100" style="{{ d.enter('draw', a.when) }}"/>
+      <path class="d-head" d="M0 0-13-7.500V7.500Z" transform="translate({{ '%.1f %.1f'|format(a.x, a.y) }}) rotate({{ '%.1f'|format(a.angle) }}) translate(6 0)" style="animation: fadeIn 0.15s linear {{ d.sec(a.when.start + a.when.dur * 0.8) }} both;"/>
+    </g>
+    {%- endfor %}
+  </svg>
+  {%- for phase in (0, 0.5) %}
+  <div class="dot tone-green d-dot" aria-hidden="true" data-path="#ring-{{ ctx.uid }}" data-start="{{ '%.4f'|format(ctx.lap.start + ctx.lap.dur * phase) }}" data-dur="{{ ctx.lap.dur }}" data-loops="{{ ctx.lap.loops }}"></div>
+  {%- endfor %}
+  {%- for s in ctx.stops %}
+  <div class="e-stop tone-{{ s.tone }}" style="left: {{ '%.1f'|format(s.x - s.w / 2) }}px; top: {{ '%.1f'|format(s.y - ctx.size / 2) }}px; width: {{ '%.1f'|format(s.w) }}px; {{ d.enter('d-grow-in', s.when, 'var(--spring)') }}">
+    <div class="e-stop-art" style="width: {{ ctx.size }}px; height: {{ ctx.size }}px;">{{ d.piece(s.art, ctx.fill) }}</div>
+    <div class="e-stop-label" style="font-size: {{ ctx.label_size }}px;">{{ s.label }}</div>
+  </div>
+  {%- if s.note %}
+  <div class="e-center" style="top: {{ '%.1f'|format(ctx.center_y) }}px;"><div class="e-note e-note--center tone-{{ s.tone }}" style="font-size: {{ ctx.note_size }}px; {{ d.enter('fadeIn', s.when)|trim|replace(';', '') }}, d-gone 0.15s linear {{ d.sec(s.gone) }} forwards;">{{ s.note }}</div></div>
+  {%- endif %}
+  {%- endfor %}
+  {%- if ctx.center %}
+  <div class="e-center" style="top: {{ '%.1f'|format(ctx.center_y) }}px;"><div class="e-core" style="font-size: {{ ctx.center_size }}px; {{ d.enter('pop', ctx.closed, 'var(--spring)') }}">{{ ctx.center }}</div></div>
+  {%- endif %}
+</div>

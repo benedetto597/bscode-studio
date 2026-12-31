@@ -1,0 +1,36 @@
+{%- import 'partials/art.html.j2' as d with context -%}
+{%- set w, h, t = ctx.slab.w, ctx.slab.h, ctx.slab.thick -%}
+<div class="zone d-zone">
+  {%- if ctx.title %}
+  <div class="d-top" style="top: {{ '%.1f'|format(ctx.title_top) }}px;">{{ d.title(ctx.title, ctx.title_when) }}</div>
+  {%- endif %}
+  <div class="e-block" style="{{ d.enter('d-fall-in', ctx.block_when, 'var(--spring)') }}">
+    {%- for s in ctx['items'] %}
+    <div class="e-slab tone-{{ s.tone }}" style="top: {{ '%.1f'|format(s.y - (h + t) / 2) }}px; width: {{ w }}px; height: {{ '%.1f'|format(h + t) }}px; z-index: {{ s.z }}; --from: {{ '%.1f'|format(s.from) }}px; {{ d.enter('e-apart', ctx.open_when, 'cubic-bezier(0.34, 1.3, 0.5, 1)') }}">
+      <div style="{% if s.lost %}animation: e-lost {{ d.sec(ctx.focus_when.dur) }} linear {{ d.sec(ctx.focus_when.start) }} forwards;{% elif s.won %}animation: d-hit {{ d.sec(ctx.focus_when.dur) }} ease-out {{ d.sec(ctx.focus_when.start) }};{% endif %}">
+        <svg width="{{ w }}" height="{{ '%.1f'|format(h + t) }}" viewBox="0 0 {{ w }} {{ '%.1f'|format(h + t) }}" aria-hidden="true">
+          <path class="e-side" d="M3 {{ '%.1f'|format(h / 2) }}V{{ '%.1f'|format(h / 2 + t) }}L{{ w / 2 }} {{ '%.1f'|format(h + t - 3) }}L{{ w - 3 }} {{ '%.1f'|format(h / 2 + t) }}V{{ '%.1f'|format(h / 2) }}L{{ w / 2 }} {{ '%.1f'|format(h - 3) }}Z"/>
+          <path class="e-side-line" d="M{{ w / 2 }} {{ '%.1f'|format(h - 3) }}V{{ '%.1f'|format(h + t - 3) }}"/>
+          <path class="e-face" d="M{{ w / 2 }} 3L{{ w - 3 }} {{ '%.1f'|format(h / 2) }}L{{ w / 2 }} {{ '%.1f'|format(h - 3) }}L3 {{ '%.1f'|format(h / 2) }}Z"/>
+          <path class="e-glow" d="M{{ w / 2 }} 3L{{ w - 3 }} {{ '%.1f'|format(h / 2) }}L{{ w / 2 }} {{ '%.1f'|format(h - 3) }}L3 {{ '%.1f'|format(h / 2) }}Z" style="animation: e-flash {{ d.sec(s.when.dur + 0.4) }} ease-out {{ d.sec(s.when.start) }} both;"/>
+        </svg>
+        {%- if s.art %}
+        <div class="e-slab-art" style="width: {{ '%.1f'|format(ctx.art_size) }}px; height: {{ '%.1f'|format(ctx.art_size) }}px; margin-left: {{ '%.1f'|format(-ctx.art_size / 2) }}px; top: {{ '%.1f'|format(h / 2 - ctx.art_size * 0.5) }}px; {{ d.enter('d-grow-in', s.when, 'var(--spring)') }}">{{ d.piece(s.art, ctx.fill) }}</div>
+        {%- endif %}
+      </div>
+    </div>
+    {%- endfor %}
+  </div>
+  {%- for s in ctx['items'] %}
+  <div class="e-text tone-{{ s.tone }}" style="left: {{ ctx.text_x }}px; top: {{ '%.1f'|format(s.y) }}px; width: {{ ctx.text_w }}px;">
+    <div style="{{ d.enter('slideR', s.when) }}">
+      <div{% if s.lost %} style="animation: e-lost {{ d.sec(ctx.focus_when.dur) }} linear {{ d.sec(ctx.focus_when.start) }} forwards;"{% endif %}>
+        <div class="e-label" style="font-size: {{ ctx.label_size }}px;">{{ s.label }}</div>
+        {%- if s.note %}
+        <div class="e-note" style="font-size: {{ ctx.note_size }}px;">{{ s.note }}</div>
+        {%- endif %}
+      </div>
+    </div>
+  </div>
+  {%- endfor %}
+</div>

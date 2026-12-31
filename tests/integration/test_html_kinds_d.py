@@ -1,4 +1,4 @@
-"""Kinds group D in Chromium: legible, inside the frame and moving with the voice."""
+"""Kinds groups D and E in Chromium: legible, inside the frame and moving with the voice."""
 
 from __future__ import annotations
 
@@ -36,7 +36,59 @@ SCENE_STEPS = [
     {"do": "tag", "text": "La conclusión de la escena", "mark": "ok"},
     {"do": "tag", "text": "Y otra más por si acaso ok", "mark": "fail"},
 ]
+ACTS = [
+    {"do": "show", "who": ["a", "b"], "how": "fall"},
+    {"do": "multiply", "who": "a", "n": 1000000},
+    {"do": "swap", "who": "a", "to": "b"},
+    {"do": "morph", "who": "a", "art": "rabbit", "text": "Catorce letras"},
+    {"do": "drop", "who": "b", "art": "coin"},
+    {"do": "count", "who": "b", "n": 1000000, "text": "consulta"},
+    {"do": "orbit", "who": "b", "art": "satellite"},
+    {"do": "break", "who": "a"},
+]
+NAMED = {"label": "Una etiqueta ok1", "note": "Una nota de 24 letras ok"}
 CASES: dict[str, tuple[str, dict]] = {
+    **{
+        f"acts-{'-'.join(map(str, c))}": ("scene", {"rows": rows(*c), "steps": ACTS})
+        for c in ((2,), (3,), (2, 1), (3, 3), (1, 1, 1))
+    },
+    "anatomy": (
+        "anatomy",
+        {
+            "title": "Un título de 24 letras m",
+            "art": "motherboard",
+            "parts": [
+                NAMED | {"at": at}
+                for at in ("top-left", "top-right", "center", "bottom-left", "bottom")
+            ],
+        },
+    ),
+    **{
+        f"cycle-{n}": (
+            "cycle",
+            {
+                "title": "Un título de 24 letras m",
+                "center": "Y otra vez m",
+                "stops": [NAMED | {"art": "gear"}] * n,
+            },
+        )
+        for n in (3, 4, 5)
+    },
+    **{
+        f"layers-{n}": (
+            "layers",
+            {
+                "title": "Un título de 24 letras m",
+                "items": [NAMED | {"label": "Una etiqueta de 20 m", "art": "cpu"}] * n,
+                "focus": n - 1,
+            },
+        )
+        for n in (2, 5)
+    },
+    "zoom": (
+        "zoom",
+        {"title": "Un título de 24 letras m", "levels": [NAMED | {"art": "city"}] * 4},
+    ),
     **{
         f"scene-{'-'.join(map(str, c))}": (
             "scene",
@@ -123,6 +175,29 @@ def test_longest_texts_stay_legible_and_inside(name):
     assert_in_zone(boxes)
     scene = [b for b in boxes if b.y + b.h > 122 and b.text]
     assert scene and min(b.fs for b in scene) >= 15
+
+
+def test_each_action_leaves_its_result_on_screen():
+    params = {
+        "rows": rows(2),
+        "steps": [
+            {"do": "show", "who": ["a", "b"]},
+            {"do": "count", "who": "a", "n": 12.5, "text": "GB"},
+            {"do": "multiply", "who": "b", "n": 1200},
+            {"do": "morph", "who": "a", "art": "cat", "text": "Un gato"},
+        ],
+    }
+    shown = " ".join(texts(render_last_frame(one_beat("scene", params), duration=4.0)))
+    assert "×1.200" in shown and "Un gato" in shown
+    assert "Etiqueta a" not in shown and "GB" not in shown  # what it was before is gone
+
+
+def test_a_zoom_ends_in_the_smallest_thing():
+    levels = [{"art": "city", "label": "Ciudad"}, {"art": "cpu", "label": "Chip"}]
+    beat = one_beat("zoom", {"levels": levels})
+    assert "Ciudad" in " ".join(texts(render_last_frame(beat, at=0.9)))
+    last = " ".join(texts(render_last_frame(beat)))
+    assert "Chip" in last and "Ciudad" not in last
 
 
 def test_a_short_scene_still_ends_complete():

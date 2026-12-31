@@ -133,9 +133,15 @@ def plan_scene(
     uid = _safe_uid(beat, start)
     actors = params.actors
     tags = sum(s.do == "tag" for s in params.steps)
+    row_of = {a.id: r for r, row in enumerate(params.rows) for a in row}
+    notes = [any(a.note for a in row) for row in params.rows]
+    for s in params.steps:
+        if s.do == "swap":  # whoever moves takes its note along
+            pair = (row_of[s.who[0]], row_of[s.to or ""])
+            notes[pair[0]] = notes[pair[1]] = notes[pair[0]] or notes[pair[1]]
     stage = layout(
         [len(row) for row in params.rows],
-        [any(a.note for a in row) for row in params.rows],
+        notes,
         title=params.title is not None,
         tags=min(tags, 1) if len(params.rows) == 3 else tags,
         arcs=_arcs(params),

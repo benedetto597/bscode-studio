@@ -66,7 +66,7 @@ class CycleParams(_Titled):
     """Steps in a circle that never ends: the last one leads back to the first."""
 
     center: str | None = Field(default=None, max_length=12)
-    stops: list[Stop] = Field(min_length=3, max_length=6)
+    stops: list[Stop] = Field(min_length=3, max_length=5)
 
     _center = field_validator("center", mode="before")(blank_to_none)
 

@@ -10,8 +10,8 @@ from typing import Any
 
 from bscode_studio.render.html.art import RESTING_LEVEL, Fill, art_file, seconds
 from bscode_studio.render.html.schedule import Timed
-from bscode_studio.render.html.stage import Spot
-from bscode_studio.render.html.textwidth import fit_px
+from bscode_studio.render.html.stage import ZONE_W, Spot
+from bscode_studio.render.html.textwidth import fit_px, sans_em
 from bscode_studio.storyboard.drawn import Actor, Step
 
 MAX_COPIES = 9  # more are told by the number, not by drawing them
@@ -170,10 +170,15 @@ class Acts:
             self.numbers[ref][-1]["gone"] = when.start
 
     def _put_number(self, ref: str, longest: str, when: Timed) -> dict[str, Any]:
+        spot = self.spots[ref]
+        size = fit_px(longest, spot.width - 30, 28, 15)
+        half = (size * sans_em(longest) + 30) / 2
+        inside = min(max(spot.cx, half), ZONE_W - half)
         view: dict[str, Any] = {
             "text": longest,
             "to": None,
-            "size": fit_px(longest, self.home[ref].width - 26, 28, 15),
+            "size": size,
+            "dx": inside - spot.cx,  # a long one at the edge moves in
             "when": when,
             "gone": None,
         }

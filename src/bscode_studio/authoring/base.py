@@ -73,7 +73,8 @@ def render_prompt(template: str, **fields: Any) -> str:
 
     An ``idea`` field expands to ``$idea_*`` placeholders and a ``beat`` field to
     ``$beat_json``/``$beat_seconds``. None renders as empty text; unknown
-    placeholders are left untouched. The drawings an author may use are always there. Use ``$$`` for a literal dollar sign.
+    placeholders are left untouched. The drawings an author may use are always there.
+    Use ``$$`` for a literal dollar sign.
     """
     values = {"art_catalog": catalog(), "art_fillable": ", ".join(FILLABLE)}
     idea = fields.pop("idea", None)

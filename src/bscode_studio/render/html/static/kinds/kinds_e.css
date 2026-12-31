@@ -1,0 +1,318 @@
+/* The scenes that explain one thing: anatomy, cycle, layers and zoom. The plans in
+ * ``kinds_e.py`` give the positions; here only the look. Tones come from art.css. */
+
+.e-text {
+  position: absolute;
+  transform: translateY(-50%);
+  z-index: 3;
+}
+
+.e-label {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.e-note {
+  margin-top: 2px;
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--t-hi);
+}
+
+/* ---- anatomy ------------------------------------------------------------ */
+
+.e-drawing {
+  position: absolute;
+  left: 8px;
+}
+
+.e-leader {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  --len: 102; /* beyond the end: a round cap would leave a dot */
+  stroke-dasharray: 100 210;
+}
+
+.e-pin {
+  fill: var(--fg);
+  stroke: var(--deep);
+  stroke-width: 3;
+}
+
+.e-ring {
+  fill: none;
+  stroke: var(--fg);
+  stroke-width: 3;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes e-ring {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+    transform: scale(4);
+  }
+}
+
+/* ---- cycle -------------------------------------------------------------- */
+
+.e-track {
+  fill: none;
+  stroke: rgba(var(--fg-rgb), 0.12);
+  stroke-width: 3;
+  stroke-dasharray: 2 10;
+  stroke-linecap: round;
+}
+
+.e-stop {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.e-stop-label {
+  height: 28px;
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 28px;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.e-center {
+  position: absolute;
+  left: 50%;
+  width: 184px;
+  transform: translate(-50%, -50%);
+  text-align: center;
+}
+
+.e-note--center {
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.e-core {
+  font-family: var(--sans);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  color: var(--accent-2);
+  text-shadow: 0 0 26px rgba(var(--accent-2-rgb), 0.5);
+}
+
+/* ---- layers ------------------------------------------------------------- */
+
+.e-block {
+  position: absolute;
+  inset: 0;
+}
+
+.e-slab {
+  position: absolute;
+  left: 6px;
+}
+
+.e-slab svg {
+  display: block;
+  overflow: visible;
+}
+
+.e-side,
+.e-face {
+  stroke: var(--t);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.e-side {
+  fill: color-mix(in srgb, var(--t) 38%, var(--deep));
+}
+
+.e-face {
+  fill: color-mix(in srgb, var(--t) 20%, var(--deep));
+}
+
+.e-side-line {
+  stroke: var(--t);
+  stroke-width: 3;
+}
+
+.e-glow {
+  fill: var(--t);
+}
+
+.e-slab .e-slab-art {
+  position: absolute;
+  left: 50%;
+}
+
+.e-slab-art .art :is(.l, .f, .k, .w, .g) {
+  stroke-width: 5;
+}
+
+@keyframes e-apart {
+  from {
+    transform: translateY(var(--from));
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes e-flash {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes e-lost {
+  to {
+    opacity: 0.32;
+  }
+}
+
+/* ---- zoom --------------------------------------------------------------- */
+
+.e-lens {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+}
+
+.e-level,
+.e-rush {
+  position: absolute;
+  inset: 0;
+}
+
+.e-rush {
+  border-radius: 50%;
+  border: 4px solid var(--t);
+}
+
+.e-names {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  text-align: center;
+}
+
+.e-names > div {
+  grid-area: 1 / 1;
+}
+
+.e-crumbs {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.e-crumbs i {
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.e-crumb {
+  width: var(--c);
+  height: var(--c);
+  padding: 8px;
+  border-radius: 14px;
+  border: 2px solid rgba(var(--t-rgb), 0.6);
+  background: var(--deep);
+}
+
+.e-crumb .art :is(.l, .f, .k, .w, .g) {
+  stroke-width: 7;
+}
+
+/* The one before grows until it leaves the frame while the next opens in its middle. */
+@keyframes e-dive-out {
+  0% {
+    opacity: 1;
+    transform: none;
+  }
+  45% {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+    transform: scale(6);
+    filter: blur(6px);
+  }
+}
+
+@keyframes e-dive-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.04);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes e-settle {
+  to {
+    transform: scale(1.05);
+  }
+}
+
+@keyframes e-rush {
+  0% {
+    opacity: 0;
+    transform: scale(0.05);
+  }
+  40% {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+
+@keyframes e-crumb {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

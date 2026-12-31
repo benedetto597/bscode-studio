@@ -54,7 +54,7 @@
           <div class="d-orbit-in" aria-hidden="true" style="{{ d.enter('fadeIn', o.when) }}"><div class="d-orbit" style="--o: {{ '%.1f'|format(o.size) }}px; offset-path: path('{{ o.path }}'); animation: {{ o.turn }};">{{ d.piece(o.art, o.fill) }}</div></div>
           {%- endfor %}
           {%- for n in c.numbers %}
-          <div class="d-number" style="font-size: {{ n.size }}px; animation: d-number-in {{ d.sec([n.when.dur, 0.4]|min) }} var(--spring) {{ d.sec(n.when.start) }} both{% if n.gone is not none %}, d-gone 0.12s linear {{ d.sec(n.gone) }} forwards{% endif %};">
+          <div class="d-number" style="font-size: {{ n.size }}px; margin-left: {{ '%.1f'|format(n.dx) }}px; animation: d-number-in {{ d.sec([n.when.dur, 0.4]|min) }} var(--spring) {{ d.sec(n.when.start) }} both{% if n.gone is not none %}, d-gone 0.12s linear {{ d.sec(n.gone) }} forwards{% endif %};">
             {%- if n.to is none %}{{ n.text }}{% else %}<span data-count data-from="{{ n.from }}" data-to="{{ n.to }}" data-start="{{ '%.4f'|format(n.when.start) }}" data-dur="{{ '%.4f'|format(n.when.dur) }}" data-decimals="{{ n.decimals }}"></span>{% if n.unit %} <small>{{ n.unit }}</small>{% endif %}{% endif -%}
           </div>
           {%- endfor %}

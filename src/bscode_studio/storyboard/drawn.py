@@ -160,8 +160,14 @@ class SceneParams(BaseModel):
                     f"steps[{n}]: {actors[step.who[0]].art!r} cannot fill; "
                     f"only {', '.join(FILLABLE)}"
                 )
+        beside = {a.id: len(row) for row in self.rows for a in row}
         gone: dict[str, str] = {}
         for n, step in enumerate(self.steps):
+            if step.do == "swap" and beside[step.who[0]] != beside[step.to or ""]:
+                raise ValueError(
+                    f"steps[{n}]: swap needs two actors of the same row, or of rows with the same"
+                    " number of actors"
+                )
             if step.do in ("morph", "break"):
                 gone[step.who[0]] = step.do
             elif step.do in ("fill", "multiply") and step.who[0] in gone:
