@@ -226,7 +226,7 @@ def test_in_a_mixed_video_each_scene_says_how_it_is_and_can_change(mixed):
     rows = re.findall(r'<li class="scene-row">.*?</li>', card, re.S)
     assert _checked(rows[0], "look") == ["3d"]
     assert _checked(rows[1], "look") == ["catalog"]
-    assert _values(rows[0], "look") == ["3d", "catalog"]
+    assert _values(rows[0], "look") == ["3d", "2d", "catalog"]
     assert "Catálogo" in _text(rows[1]) and "Cambiar" in _text(rows[1])
 
 
