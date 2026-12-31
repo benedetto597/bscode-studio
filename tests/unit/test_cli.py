@@ -376,3 +376,56 @@ def test_draft_lyrics_reports_a_render_error_without_a_traceback(monkeypatch):
     assert res.exit_code == 1
     assert "lyrics failed: render timeout after 600s" in res.output
     assert isinstance(res.exception, SystemExit)
+
+
+# --- art loop --------------------------------------------------------------------------
+
+
+def _serve(monkeypatch, tmp_path, accounts: str):
+    """Run ``serve`` with a pretend web server; returns the threads and jobs it left working."""
+    import threading
+
+    seen: dict[str, list] = {"threads": [], "jobs": [], "prepared": []}
+
+    class FakeQueue:
+        def __init__(self, sf, media_dir=None):
+            pass
+
+        def recover(self):
+            pass
+
+        start = stop = recover
+
+        def submit(self, kind, draft_id, fn):
+            seen["jobs"].append((kind, draft_id))
+            fn()
+
+    mod = types.ModuleType("bscode_studio.web.app")
+    mod.create_app = lambda svc, queue: object()
+    monkeypatch.setitem(sys.modules, "bscode_studio.web.app", mod)
+    monkeypatch.setattr("bscode_studio.jobs.queue.JobQueue", FakeQueue)
+    monkeypatch.setattr("bscode_studio.jobs.publisher_loop.recover_publications", lambda svc: 0)
+    monkeypatch.setattr("bscode_studio.art.runner.recover_art", lambda svc: ["p1", "p2"])
+    monkeypatch.setattr(
+        "bscode_studio.art.posts.prepare_post", lambda svc, i, **k: seen["prepared"].append(i)
+    )
+    monkeypatch.setattr(
+        "uvicorn.run",
+        lambda *a, **k: seen["threads"].extend(t.name for t in threading.enumerate()),
+    )
+    monkeypatch.setenv("ART_ACCOUNTS", accounts)
+    get_settings.cache_clear()
+    res = runner.invoke(cli.app, ["serve"])
+    assert res.exit_code == 0, res.output
+    return seen
+
+
+def test_serve_starts_the_art_loop_only_with_accounts(monkeypatch, tmp_path):
+    seen = _serve(monkeypatch, tmp_path, '{"marca_uno": "Marca Uno"}')
+    assert "art-loop" in seen["threads"] and "publisher-loop" in seen["threads"]
+    assert seen["jobs"] == [("art", None), ("art", None)] and seen["prepared"] == ["p1", "p2"]
+
+
+def test_serve_without_art_accounts_is_as_before(monkeypatch, tmp_path):
+    seen = _serve(monkeypatch, tmp_path, "{}")
+    assert "publisher-loop" in seen["threads"] and seen["jobs"] == []
