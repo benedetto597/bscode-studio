@@ -46,7 +46,7 @@ class Author(PictureAuthor):
         super().__init__()
         self.first, self.better, self.requests, self.seen = first, better, [], []
 
-    def write_world(self, sb, beats, check, error=None):
+    def write_world(self, sb, beats, check, error=None, canvas=None):
         if self.first is None:
             raise AuthorError("claude timed out")
         world = a_world(beats, self.first)

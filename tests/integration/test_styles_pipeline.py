@@ -76,7 +76,7 @@ def test_automatic_does_not_repeat_the_last_video(studio):  # noqa: F811
     assert "mixto" not in svc.author.offered[1]
     assert _look(svc, second)[0] == "maqueta_3d"
     assert "maqueta_3d" not in free_styles(svc, "new", Engine.claude)
-    assert "maqueta_3d" in free_styles(svc, second, Engine.claude)  # it does not count itself
+    assert free_styles(svc, second, Engine.claude) == ("ilustracion_2d",)  # nor the one it has
 
 
 def test_a_chosen_style_is_not_asked_about(studio):  # noqa: F811

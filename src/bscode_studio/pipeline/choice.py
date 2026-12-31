@@ -130,7 +130,12 @@ def record_look(svc: Services, draft_id: str) -> None:
 
 
 def free_styles(svc: Services, draft_id: str, engine: Engine) -> tuple[str, ...]:
-    """What "Automático" may choose now, without the styles of the last videos."""
+    """What "Automático" may choose now, without the styles of the last videos nor the one the
+    draft already has: who asks again wants to see another."""
+
+    def of(look: Look) -> str:
+        return look.clips if engine is Engine.huggingface else look.scenes
+
     recent: list[str] = []
     with svc.session_factory() as session:
         drafts = session.scalars(
@@ -146,6 +151,7 @@ def free_styles(svc: Services, draft_id: str, engine: Engine) -> tuple[str, ...]
             .limit(LAST_VIDEOS)
         )
         for other in list(drafts):
-            look = look_in(session, other)
-            recent.append(look.clips if engine is Engine.huggingface else look.scenes)
-    return options(engine, recent)
+            recent.append(of(look_in(session, other)))
+        shown = _last(session, draft_id, STYLE_EVENT) is not None
+        now = of(look_in(session, draft_id)) if shown else ""
+    return tuple(key for key in options(engine, recent) if key != now)

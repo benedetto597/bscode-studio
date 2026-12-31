@@ -8,8 +8,10 @@
   const SAFE_X = [44, 496];
   const SAFE_Y = [205, 640];
   const ZOOM = [20, 210]; // design pixels per unit
+  const ENTER = ["drop", "rise", "grow", "draw"];
   const FLY = [0.3, 0.8]; // seconds before and after a scene starts
   const TAU = Math.PI * 2;
+  const OPEN = (105 * Math.PI) / 180; // how far a lid turns
   const rad = (deg) => (deg * Math.PI) / 180;
   const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const mix = (a, b, k) => a + (b - a) * k;
@@ -165,13 +167,18 @@
       const lid = parts.filter((p) => p.role === "lid");
       const hinge = lid.length ? this.hinge(lid) : null;
       const many = spec.count > 1 ? spec.count : copies;
-      return { spec, index, parts, box, acts, many, hinge, tank: levels.length ? join(levels.map((p) => p.box)) : null, x: spec.at[0], y: spec.at[1] };
+      // What enters is not there before, whether or not somebody said so.
+      const late = spec.hidden || ENTER.includes(acts[0]?.do);
+      return { spec, index, parts, box, acts, late, many, hinge, tank: levels.length ? join(levels.map((p) => p.box)) : null, x: spec.at[0], y: spec.at[1] };
     }
 
     hinge(lid) {
       const box = join(lid.map((p) => p.box));
       const pivot = lid.find((p) => p.pivot)?.pivot || [box.x0, box.y0];
-      return { pivot, side: pivot[0] <= middle(box)[0] + 0.001 ? 1 : -1 };
+      const side = pivot[0] <= middle(box)[0] + 0.001 ? 1 : -1;
+      const corners = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]];
+      const open = moved(turned(moved(corners, -pivot[0], -pivot[1]), side * OPEN), ...pivot);
+      return { pivot, side, open: boxOf(open) };
     }
 
     /* Width, height and where the base is, as it stands. */
@@ -259,7 +266,7 @@
 
     state(th, t) {
       const s = {
-        on: !th.spec.hidden, x: th.x, y: th.y, turn: rad(th.spec.turn), size: th.spec.scale, wide: 1, tall: 1, alpha: 1,
+        on: !th.late, x: th.x, y: th.y, turn: rad(th.spec.turn), size: th.spec.scale, wide: 1, tall: 1, alpha: 1,
         open: 0, apart: 0, broken: -1, mended: 0, ghost: 0, level: th.spec.level ?? 1, glow: 0, drawn: 1, alarm: 0,
         tone: th.spec.tone, from: th.spec.tone, blend: 1, spread: -1, hop: 0, hopping: 0,
       };
@@ -439,7 +446,7 @@
         c.translate((Math.sign(px - mx) * 0.6 + side) * speed * k, up * k - 6.5 * k * k);
         about([px, py], spin * k);
       }
-      if (part.role === "lid" && s.open) about(th.hinge.pivot, th.hinge.side * rad(108) * s.open);
+      if (part.role === "lid" && s.open) about(th.hinge.pivot, th.hinge.side * OPEN * s.open);
       if (part.role === "spin") about(part.centre, -t * 2.1);
     }
 
@@ -595,7 +602,11 @@
       const wide = th.spec.count > 1 ? Math.min(3, 0.75 * th.spec.spread) : 0;
       const b = { x0: s.x + z.x - wide, x1: s.x + z.x + z.w + wide, y0: s.y + z.y - 0.62 * wide, y1: s.y + z.top + 0.62 * wide };
       if (s.apart > 0.5) { b.x0 -= 0.28 * z.w; b.x1 += 0.28 * z.w; b.y0 -= 0.38 * z.h; b.y1 += 0.38 * z.h; }
-      if (s.open > 0.5) b.y1 += 0.3 * z.w;
+      if (s.open > 0.5 && th.hinge) {
+        const o = th.hinge.open;
+        const k = th.spec.scale;
+        b.x0 = Math.min(b.x0, s.x + o.x0 * k); b.x1 = Math.max(b.x1, s.x + o.x1 * k); b.y1 = Math.max(b.y1, s.y + o.y1 * k);
+      }
       if (s.spread >= 0) for (const p of th.places) { b.x0 = Math.min(b.x0, s.x + p.x + z.x); b.x1 = Math.max(b.x1, s.x + p.x + z.x + z.w); b.y1 = Math.max(b.y1, s.y + p.y + z.top); }
       return b;
     }
@@ -725,8 +736,8 @@
       };
       for (const th of this.things.values()) {
         if (!th.spec.label || !shot.look.includes(th.spec.id)) continue;
-        const enter = th.acts.find((a) => ["drop", "rise", "grow", "draw"].includes(a.do));
-        plate(th, th.spec.label, "blue", false, th.spec.hidden && enter ? out((t - enter.t - 0.5 * enter.d) * 3) : 1);
+        const enter = th.acts.find((a) => ENTER.includes(a.do));
+        plate(th, th.spec.label, "blue", false, th.late && enter ? out((t - enter.t - 0.5 * enter.d) * 3) : 1);
       }
       for (const a of this.actions) {
         if ((a.do !== "say" && a.do !== "count") || t < a.t) continue;
