@@ -104,16 +104,16 @@ def redo_visual(
         if look == CATALOG and beat_id in load_visuals(svc.media_dir(draft_id)):
             remove_visual(svc, draft_id, beat_id)
         else:
-            _redo(svc, draft_id, beat_id, request)
+            _redo(svc, draft_id, beat_id, request, look)
 
 
-def _redo(svc: Services, draft_id: str, beat_id: str, request: str) -> None:
+def _redo(svc: Services, draft_id: str, beat_id: str, request: str, look: str = "") -> None:
     sb, beat = _open_scene(svc, draft_id, beat_id)
     engines = engines_of(svc, draft_id)
     pictures = engines - {Engine.claude}
     request = " ".join(request.split())[:MAX_REQUEST]
     if is_world(svc, draft_id, engines):
-        change_scene(svc, draft_id, sb, beat_id, request)
+        change_scene(svc, draft_id, sb, beat_id, request, look)
         _changed(svc, draft_id, beat_id)
         return
     if svc.visual_maker is None:

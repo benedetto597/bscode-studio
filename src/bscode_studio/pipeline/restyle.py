@@ -17,9 +17,9 @@ from bscode_studio.pipeline.visuals import add_visuals, record_visual, visual_no
 from bscode_studio.visuals.spec import Engine, VisualError
 from bscode_studio.visuals.store import VISUALS_DIR, VISUALS_JSON, load_visuals
 from bscode_studio.visuals.styles import parse_styles
-from bscode_studio.world.store import WORLD_JSON
+from bscode_studio.world.canvas import CANVASES
 
-FILES = (VISUALS_JSON, VISUALS_DIR, WORLD_JSON)
+FILES = (VISUALS_JSON, VISUALS_DIR, *(c.file for c in CANVASES.values()))
 
 
 def restyle(

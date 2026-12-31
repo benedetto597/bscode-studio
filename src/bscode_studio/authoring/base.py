@@ -20,8 +20,9 @@ from bscode_studio.visuals.direct import CATALOG, THREE_D, TWO_D
 from bscode_studio.visuals.recipes import CLIPS, PICTURES
 from bscode_studio.visuals.spec import Engine
 from bscode_studio.visuals.styles import style
+from bscode_studio.world.canvas import SPACE, Canvas, canvas_of
 from bscode_studio.world.kit import load_kit
-from bscode_studio.world.schema import World
+from bscode_studio.world.schema import Scenery
 
 MAX_HASHTAGS = 5
 MAX_ERROR_CHARS = 2000
@@ -273,25 +274,34 @@ def _kit_lines() -> str:
     return "\n".join(lines)
 
 
-def world_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
+def _kit_fields(template: str) -> dict[str, Any]:
+    if "$kit" not in template:
+        return {}
+    return {"kit": _kit_lines(), "kit_size": len(load_kit())}
+
+
+def world_prompt(
+    sb: Storyboard, beats: list[Beat], error: str | None, canvas: Canvas = SPACE
+) -> str:
+    template = load_template(canvas.template)
     return render_prompt(
-        load_template("world.md"),
+        template,
         scenes_json=_world_scenes(sb, beats),
-        kit=_kit_lines(),
-        kit_size=len(load_kit()),
         error=f"Your previous answer was rejected: {error}" if error else "",
+        **_kit_fields(template),
     )
 
 
 def world_review_prompt(
     sb: Storyboard,
     beats: list[Beat],
-    world: World,
+    world: Scenery,
     problems: list[str],
     request: str | None,
     error: str | None,
 ) -> str:
     """``request``: what Edgar wants changed; then the answer must be a corrected world."""
+    canvas = canvas_of(world)
     notes = []
     if problems:
         notes.append("Measured on the frames:\n" + "\n".join(f"- {p}" for p in problems))
@@ -302,19 +312,17 @@ def world_review_prompt(
     if error:
         notes.append(f"Your previous answer was rejected: {error}")
     shown = [s.beat_id for s in world.shots]
-    rules = render_prompt(
-        load_template("world.md").split("## The table", 1)[1].split("Small example", 1)[0],
-        kit=_kit_lines(),
-        kit_size=len(load_kit()),
-    )
+    section = load_template(canvas.template).split(canvas.format, 1)[1].split("Small example", 1)[0]
+    rules = render_prompt(section, **_kit_fields(section))
     raw = world.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
     return render_prompt(
         load_template("world_review.md"),
+        medium=canvas.noun,
         order=", ".join(f"{b} (2)" for b in shown),
         scenes_json=_world_scenes(sb, beats),
         world_json=json.dumps(raw, ensure_ascii=False, separators=(",", ":")),
         problems="\n\n".join(notes),
-        rules=f"The format, for reference.\n\n## The table{rules}",
+        rules=f"The format, for reference.\n\n{canvas.format}{rules}",
     )
 
 
@@ -385,11 +393,15 @@ def parse_storyboard(raw: Any) -> Storyboard:
 
 
 def parse_world(
-    raw: Any, check: Callable[[World], list[str]], sb: Storyboard, beats: list[Beat]
-) -> World:
-    """Validate a world; ``check`` lists what else is wrong. Raises WorldRejected with both.
+    raw: Any,
+    check: Callable[[Scenery], list[str]],
+    sb: Storyboard,
+    beats: list[Beat],
+    canvas: Canvas = SPACE,
+) -> Scenery:
+    """Validate a world or mural; ``check`` lists what else is wrong. Raises WorldRejected.
 
-    A shot for a scene of ``sb`` that has no 3D view (code, the farewell) is left out."""
+    A shot for a scene of ``sb`` that is not drawn here (code, the farewell) is left out."""
     if not isinstance(raw, dict):
         raise AuthorError(f"world payload is {type(raw).__name__}, expected an object")
     spare = {b.id for b in sb.beats} - {b.id for b in beats}
@@ -399,7 +411,7 @@ def parse_world(
         ]
         raw = raw | {"shots": shots}
     try:
-        world = World.model_validate(raw)
+        world = canvas.model.model_validate(raw)
     except ValidationError as exc:
         problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:10]]
         raise WorldRejected("; ".join(problems)[:MAX_ERROR_CHARS], raw) from exc

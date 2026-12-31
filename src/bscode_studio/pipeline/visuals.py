@@ -127,13 +127,15 @@ def add_visuals(
 def _add_drawn(svc: Services, draft_id: str, sb: Storyboard, mdir: Path) -> bool:
     """The video drawn by Claude. False: the other engines, if any, take over."""
     try:
-        draw(svc, draft_id, sb, mdir)
+        notes = draw(svc, draft_id, sb, mdir)
     except Exception as exc:
         note = str(exc) if isinstance(exc, VisualError) else UNEXPECTED
         log.warning("claude drew nothing for %s: %s", draft_id, type(exc).__name__)
         for beat in world_beats(sb):
             record_visual(svc, draft_id, beat.id, note)
         return False
+    for beat_id, note in notes.items():
+        record_visual(svc, draft_id, beat_id, note)
     return True
 
 

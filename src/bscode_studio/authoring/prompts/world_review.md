@@ -1,4 +1,4 @@
-You directed a vertical short video that happens in one miniature 3D world, and this picture is
+You directed a vertical short video that happens in $medium, and this picture is
 what the camera sees: two moments of each scene (middle and end), in this order, from left to right
 and top to bottom: $order.
 
@@ -18,8 +18,8 @@ Look at every frame like a demanding art director and check:
 - Are two scenes in a row too similar? Is there an empty scene?
 
 If everything is good, answer {"good": true}. Otherwise answer with good false and the WHOLE
-corrected world in the same format (all things and one shot per scene): move things apart (put them
-in depth, not in a row), look at fewer things, change the angle, or replace weak actions. Keep what
-already works exactly as it is.
+corrected world in the same format (all things and one shot per scene): move things apart so none
+covers another (not in a wide row), look at fewer things, change how the camera frames or moves,
+or replace weak actions. Keep what already works exactly as it is.
 
 $rules

@@ -36,19 +36,23 @@ from bscode_studio.visuals.brief import (
 )
 from bscode_studio.visuals.direct import Direction, direction_schema
 from bscode_studio.visuals.meter import spend_tokens
-from bscode_studio.world.schema import World, world_json_schema
+from bscode_studio.world.canvas import SPACE, Canvas, canvas_of
+from bscode_studio.world.schema import Scenery
 
 WORLD_TIMEOUT = 900  # a whole world is a long answer
-REVIEW_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {"good": {"type": "boolean"}, "world": world_json_schema()},
-    "required": ["good"],
-}
 SCENE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {"code": {"type": "string"}},
     "required": ["code"],
 }
+
+
+def _review_schema(canvas: Canvas) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {"good": {"type": "boolean"}, "world": canvas.schema()},
+        "required": ["good"],
+    }
 
 
 def _image_message(prompt: str, image: bytes) -> str:
@@ -222,29 +226,31 @@ class ClaudeCodeAuthor:
         self,
         sb: Storyboard,
         beats: list[Beat],
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         error: str | None = None,
-    ) -> World:
+        canvas: Canvas = SPACE,
+    ) -> Scenery:
         payload = self._call(
-            world_prompt(sb, beats, error), world_json_schema(), timeout=WORLD_TIMEOUT
+            world_prompt(sb, beats, error, canvas), canvas.schema(), timeout=WORLD_TIMEOUT
         )
-        return parse_world(payload, check, sb, beats)
+        return parse_world(payload, check, sb, beats, canvas)
 
     def review_world(
         self,
         sb: Storyboard,
         beats: list[Beat],
-        world: World,
+        world: Scenery,
         sheet: bytes,
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         problems: list[str],
         request: str | None = None,
         error: str | None = None,
-    ) -> World | None:
-        """A better world after looking at its frames, or None when it is already good."""
+    ) -> Scenery | None:
+        """A better scenery after looking at its frames, or None when it is already good."""
+        canvas = canvas_of(world)
         payload = self._call(
             world_review_prompt(sb, beats, world, problems, request, error),
-            REVIEW_SCHEMA,
+            _review_schema(canvas),
             image=sheet,
             timeout=WORLD_TIMEOUT,
         )
@@ -253,4 +259,4 @@ class ClaudeCodeAuthor:
             if request:
                 raise AuthorError("claude did not change the world")
             return None
-        return parse_world(better, check, sb, beats)
+        return parse_world(better, check, sb, beats, canvas)

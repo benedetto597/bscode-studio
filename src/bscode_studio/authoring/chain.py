@@ -23,7 +23,8 @@ from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
 from bscode_studio.visuals.brief import PictureReview, VisualPlan
 from bscode_studio.visuals.direct import Direction
-from bscode_studio.world.schema import World
+from bscode_studio.world.canvas import SPACE, Canvas
+from bscode_studio.world.schema import Scenery
 
 log = logging.getLogger(__name__)
 REPAIR_EXTRA_ATTEMPTS = 1  # beat limits hide the storyboard-wide rules until beats are valid
@@ -180,11 +181,12 @@ class ChainAuthor:
         self,
         sb: Storyboard,
         beats: list[Beat],
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         error: str | None = None,
-    ) -> World:
-        def call(author: Any, err: str | None) -> World:
-            return author.write_world(sb, beats, check, error=err or error)
+        canvas: Canvas = SPACE,
+    ) -> Scenery:
+        def call(author: Any, err: str | None) -> Scenery:
+            return author.write_world(sb, beats, check, error=err or error, canvas=canvas)
 
         return self._run(call, need="write_world")
 
@@ -192,13 +194,13 @@ class ChainAuthor:
         self,
         sb: Storyboard,
         beats: list[Beat],
-        world: World,
+        world: Scenery,
         sheet: bytes,
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         problems: list[str],
         request: str | None = None,
-    ) -> World | None:
-        def call(author: Any, err: str | None) -> World | None:
+    ) -> Scenery | None:
+        def call(author: Any, err: str | None) -> Scenery | None:
             return author.review_world(
                 sb, beats, world, sheet, check, problems, request=request, error=err
             )
