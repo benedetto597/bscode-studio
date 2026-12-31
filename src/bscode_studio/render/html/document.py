@@ -6,6 +6,7 @@ import json
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
 from importlib import resources
+from itertools import accumulate
 from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
@@ -17,12 +18,18 @@ from bscode_studio.brand_tokens import DEEP, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
 from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_logo
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
-from bscode_studio.render.html.world_view import WORLD_TEMPLATE, WorldView, plan_headline
+from bscode_studio.render.html.world_view import (
+    WORLD_TEMPLATE,
+    FlatView,
+    WorldView,
+    plan_headline,
+)
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.compose import piece_zoom
 from bscode_studio.visuals.spec import BACKDROP_KINDS, FULL_BACKDROP_KINDS
 from bscode_studio.voice.transcribe import Word
+from bscode_studio.world.schema import Scenery
 from bscode_studio.world.timeline import plan_world
 
 EXIT_SECONDS = 0.30
@@ -150,19 +157,57 @@ def _world_view(
     words: Sequence[Word] | None,
     free: Mapping[str, list[int]],
 ) -> dict[str, Any]:
-    data = plan_world(world.world, sb, durations, brand, fps=fps, words=words)
-    for shot in data["shots"]:
-        if shot["beat_id"] in free:
-            shot["safe"] = free[shot["beat_id"]]
+    data = _scenery(world.world, sb, durations, brand, fps, words, free)
     cursor, dims = 0.0, []
     for beat, dur in zip(sb.beats, durations, strict=True):
         if beat.id not in world.beats:
             dims.append([round(cursor + BACKDROP_FADE, 4), round(cursor + float(dur), 4)])
         cursor += float(dur)
     data["dims"] = dims
-    # "<" cannot close the script element that carries the data.
-    raw = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    return {"json": Markup(raw), "samples": world.samples, "scale": world.scale}
+    return {"json": _data(data), "samples": world.samples, "scale": world.scale}
+
+
+def _flat_view(
+    flat: FlatView,
+    sb: Storyboard,
+    durations: Sequence[float],
+    brand: Brand,
+    fps: int,
+    words: Sequence[Word] | None,
+    free: Mapping[str, list[int]],
+    alone: bool,
+) -> dict[str, Any]:
+    """``alone``: there is no 3D world, so the mural is also behind the other scenes."""
+    data = _scenery(flat.mural, sb, durations, brand, fps, words, free)
+    if not alone:
+        ends = list(accumulate(float(d) for d in durations))
+        data["spans"] = [
+            [round(end - float(dur), 4), round(end, 4)]
+            for beat, dur, end in zip(sb.beats, durations, ends, strict=True)
+            if beat.id in flat.beats
+        ]
+    return {"json": _data(data), "scale": flat.scale}
+
+
+def _scenery(
+    scenery: Scenery,
+    sb: Storyboard,
+    durations: Sequence[float],
+    brand: Brand,
+    fps: int,
+    words: Sequence[Word] | None,
+    free: Mapping[str, list[int]],
+) -> dict[str, Any]:
+    data = plan_world(scenery, sb, durations, brand, fps=fps, words=words)
+    for shot in data["shots"]:
+        if shot["beat_id"] in free:
+            shot["safe"] = free[shot["beat_id"]]
+    return data
+
+
+def _data(data: dict[str, Any]) -> Markup:
+    """"<" cannot close the script element that carries the data."""
+    return Markup(json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
 
 
 def custom_fragment(code: str | None, start: float) -> Markup | None:
@@ -187,9 +232,12 @@ def build_document(
     custom_html: dict[str, str] | None = None,
     backdrops: Mapping[str, Backdrop] | None = None,
     world: WorldView | None = None,
+    flat: FlatView | None = None,
 ) -> str:
     """Render a full self-contained HTML document for ``sb``. ``backdrops`` go by beat id; the
     caller stages their files and those of ``world`` (see ``capture``)."""
+    drawn = (world.beats if world else frozenset()) | (flat.beats if flat else frozenset())
+    scenery = world is not None or flat is not None
     custom_html = custom_html or {}
     backdrops = backdrops or {}
     if len(durations) != len(sb.beats):
@@ -231,7 +279,7 @@ def build_document(
         zip(sb.beats, durations, starts, ends, strict=True)
     ):
         template, kind_class, ctx = None, "", {}
-        in_world = world is not None and beat.id in world.beats
+        in_world = beat.id in drawn
         if in_world:
             template, kind_class = WORLD_TEMPLATE, "kind-world"
             ctx = plan_headline(beat, start, float(dur), fps, words)
@@ -260,7 +308,7 @@ def build_document(
                 "backdrop": None
                 if in_world
                 else _backdrop_view(beat, backdrops.get(beat.id), i, start, float(dur)),
-                "dim": world is not None and not in_world,
+                "dim": scenery and not in_world,
             }
         )
 
@@ -268,7 +316,7 @@ def build_document(
     css = _static_text("base.css") + "\n" + _kind_css()
     if any(view["backdrop"] for view in beat_views):
         css += "\n" + _static_text("backdrop.css")
-    if world is not None:
+    if scenery:
         css += "\n" + _static_text("world/world.css")
     template = _jinja_env().get_template("document.html.j2")
     return template.render(
@@ -283,4 +331,8 @@ def build_document(
         pills=pills,
         beats=beat_views,
         world=_world_view(world, sb, durations, brand, fps, words, free) if world else None,
+        flat=_flat_view(flat, sb, durations, brand, fps, words, free, world is None)
+        if flat
+        else None,
+        flat_js=Markup(_static_text("flat/flat.js")) if flat else "",
     )

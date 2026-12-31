@@ -169,8 +169,9 @@
       }
     }
 
-    // 6. The 3D world behind the scenes, when the document has one.
+    // 6. The 3D world and the mural behind the scenes, when the document has them.
     if (window.__world) window.__world.seek(time);
+    if (window.__flat) window.__flat.seek(time);
   };
 
   window.__ready = (async () => {
@@ -201,6 +202,7 @@
       })
     );
     if (window.__startWorld) await window.__startWorld();
+    if (window.__startFlat) await window.__startFlat();
     window.__seek(0);
     return true;
   })();

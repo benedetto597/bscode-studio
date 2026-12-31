@@ -45,6 +45,9 @@ _WORLD_ARGS = [
 ]
 
 
+_FACTS = "() => { const s = window.__flat || window.__world; return s ? s.report() : []; }"
+
+
 def _launch(pw, world: bool):
     return pw.chromium.launch(headless=True, args=_WORLD_ARGS if world else _CHROMIUM_ARGS)
 
@@ -212,7 +215,7 @@ def stills(
     world: bool = False,
 ) -> list[dict[str, Any]]:
     """Render the frame at each moment of ``shots`` (seconds, PNG) in one browser session.
-    With a ``world``, returns how each thing is seen in each scene (``report`` in world.js)."""
+    With a 3D world or a mural, returns how each thing is seen in each scene (``report``)."""
     scale = _validate_dimensions(width, height)
 
     from playwright.sync_api import sync_playwright
@@ -236,7 +239,7 @@ def stills(
                         _check_deadline(deadline, timeout)
                         _seek_and_flush(page, t)
                         page.screenshot(path=str(part), type="png", scale="device")
-                    facts = page.evaluate("() => window.__world.report()") if world else []
+                    facts = page.evaluate(_FACTS)
                 finally:
                     browser.close()
         for (_, out), part in zip(pairs, parts, strict=True):

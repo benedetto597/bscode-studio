@@ -1,4 +1,4 @@
-"""A 3D world inside the video: the canvas behind everything and the headline over it."""
+"""A 3D world or a mural inside the video: the canvas behind everything and the headline over it."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any
 
+from bscode_studio.flat.schema import Mural
 from bscode_studio.render.html.schedule import StepSpec, schedule
 from bscode_studio.render.html.textwidth import sans_em
 from bscode_studio.storyboard.schema import Beat, KeywordParams, StatParams, TitleCardParams
@@ -36,6 +37,15 @@ class WorldView:
     world: World
     beats: frozenset[str] = field(default_factory=frozenset)
     samples: int = 12
+    scale: float = 1.0
+
+
+@dataclass(frozen=True)
+class FlatView:
+    """A mural, and the scenes that are only it and a headline."""
+
+    mural: Mural
+    beats: frozenset[str] = field(default_factory=frozenset)
     scale: float = 1.0
 
 

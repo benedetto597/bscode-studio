@@ -76,7 +76,7 @@ def test_the_style_comes_from_what_the_video_really_showed(session):
 
 
 def test_a_draft_without_a_script_has_no_traits(session):
-    draft = Draft(content_line="terminal", storyboard_json="{}")
+    draft = Draft(idea_id="a", idea_source="radar", content_line="terminal", storyboard_json="{}")
     session.add(draft)
     session.flush()
     assert draft_traits(session, draft) is None
