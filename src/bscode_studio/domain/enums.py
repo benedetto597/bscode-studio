@@ -44,3 +44,11 @@ class ExampleValidation(StrEnum):
     failed = "failed"
     unverified = "unverified"
     skipped = "skipped"
+
+
+class ArtState(StrEnum):
+    draft = "draft"
+    preparing = "preparing"
+    ready = "ready"
+    approved = "approved"
+    failed = "failed"

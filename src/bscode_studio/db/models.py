@@ -28,6 +28,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
 from bscode_studio.domain.enums import (
+    ArtState,
     DraftState,
     ExampleValidation,
     JobStatus,
@@ -259,3 +260,95 @@ class SocialPost(Base):
     saves: Mapped[int | None] = mapped_column(Integer)
     shares: Mapped[int | None] = mapped_column(Integer)
     fetched_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class ArtBatch(Base):
+    """Upload batch of artwork files for a single account."""
+
+    __tablename__ = "art_batches"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    account_key: Mapped[str] = mapped_column(String(32))
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class ArtAsset(Base):
+    """Single media file belonging to an `ArtBatch`."""
+
+    __tablename__ = "art_assets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("art_batches.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))  # photo | video
+    original: Mapped[str] = mapped_column(String(255))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    duration: Mapped[float | None] = mapped_column(Float)
+    has_audio: Mapped[bool] = mapped_column(Boolean, default=False)
+    fingerprint: Mapped[str] = mapped_column(String(16))
+    similar_to: Mapped[str | None] = mapped_column(String(36))
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class ArtPost(Base):
+    """Prepared artwork post built from one or more assets in a batch."""
+
+    __tablename__ = "art_posts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("art_batches.id"), index=True)
+    account_key: Mapped[str] = mapped_column(String(32))
+    state: Mapped[ArtState] = mapped_column(enum_col(ArtState), default=ArtState.draft)
+    caption: Mapped[str] = mapped_column(Text, default="")
+    hashtags: Mapped[list[str]] = mapped_column(JSON, default=list)
+    sound: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    trim_start: Mapped[float | None] = mapped_column(Float)
+    trim_end: Mapped[float | None] = mapped_column(Float)
+    cover_second: Mapped[float | None] = mapped_column(Float)
+    networks: Mapped[list[str]] = mapped_column(JSON, default=list)
+    scheduled_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    moved_from: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
+class ArtPostItem(Base):
+    """Ordered asset inside an `ArtPost`."""
+
+    __tablename__ = "art_post_items"
+
+    post_id: Mapped[str] = mapped_column(ForeignKey("art_posts.id"), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("art_assets.id"), primary_key=True)
+    position: Mapped[int] = mapped_column(Integer)
+    alt_text: Mapped[str] = mapped_column(Text, default="")
+    crop: Mapped[bool] = mapped_column(Boolean, default=False)
+    facebook_reel: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ArtPublication(Base):
+    """Scheduled or completed publication of an `ArtPost` part to a network."""
+
+    __tablename__ = "art_publications"
+    __table_args__ = (
+        UniqueConstraint("post_id", "network", "part", name="uq_art_publication_part"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    post_id: Mapped[str] = mapped_column(ForeignKey("art_posts.id"), index=True)
+    network: Mapped[Platform] = mapped_column(enum_col(Platform))
+    part: Mapped[str] = mapped_column(String(36), default="main")
+    status: Mapped[PubStatus] = mapped_column(enum_col(PubStatus), default=PubStatus.pending)
+    scheduled_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    claim_token: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    checkpoint: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    external_id: Mapped[str | None] = mapped_column(String(128))
+    url: Mapped[str | None] = mapped_column(Text)
+    published_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    notice: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
