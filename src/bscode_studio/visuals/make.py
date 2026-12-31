@@ -141,11 +141,11 @@ class VisualMaker:
         """Frames written and movement style; ``(0, "")`` when the picture stays still. A clip is
         never asked for twice: the free quota only covers a few a day."""
         folder = frames_dir(mdir, brief.beat_id)
-        spend(hf_clips=1)
         try:
             clip = self.spaces.clip(
                 image_path(mdir, brief.beat_id), motion_prompt(brief), tmp_dir / "clip.mp4"
             )
+            spend(hf_clips=1)
             fit = clip_fitter(self.brand)
             frames = ingest_clip(clip, mdir, brief.beat_id, self.brand.bg, prepare=fit)
             moments = [folder / f"{n:04d}.jpg" for n in (1, (frames + 1) // 2, frames)]

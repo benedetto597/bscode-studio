@@ -7,6 +7,7 @@ from pathlib import Path
 
 from bscode_studio.pipeline.choice import choice_of, free_styles, settle
 from bscode_studio.pipeline.services import Services
+from bscode_studio.pipeline.style_hints import hints_for
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.direct import CATALOG, MIXED, THREE_D, TWO_D, direct
 from bscode_studio.visuals.spec import Engine, VisualError
@@ -73,7 +74,7 @@ def draw(svc: Services, draft_id: str, sb: Storyboard, mdir: Path) -> dict[str, 
         noun = _canvas_for_style(asked).name.removeprefix("La ")
         raise VisualError(f"Este guion no tiene escenas para una {noun}.")
     styles = free_styles(svc, draft_id, Engine.claude) if asked == AUTO else (asked,)
-    style, looks = direct(svc.author, sb, beats, styles, LOOKS)
+    style, looks = direct(svc.author, sb, beats, styles, LOOKS, hints_for(svc, styles))
     if asked == AUTO:
         settle(svc, draft_id, Engine.claude, style)
     if style == MIXED:

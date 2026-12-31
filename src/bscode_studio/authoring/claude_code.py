@@ -188,10 +188,10 @@ class ClaudeCodeAuthor:
         error: str | None = None,
         styles: Sequence[str] = ("objeto_3d",),
         moves: Sequence[str] = ("accion",),
+        hints: str = "",
     ) -> VisualPlan:
-        payload = self._call(
-            visuals_prompt(sb, beats, error, styles, moves), visual_plan_schema(styles, moves)
-        )
+        prompt = visuals_prompt(sb, beats, error, styles, moves, hints)
+        payload = self._call(prompt, visual_plan_schema(styles, moves))
         return VisualPlan.model_validate(payload)
 
     def choose_look(
@@ -201,10 +201,10 @@ class ClaudeCodeAuthor:
         styles: Sequence[str],
         looks: Sequence[str],
         error: str | None = None,
+        hints: str = "",
     ) -> Direction:
-        payload = self._call(
-            direction_prompt(sb, beats, styles, looks, error), direction_schema(styles, looks)
-        )
+        prompt = direction_prompt(sb, beats, styles, looks, error, hints)
+        payload = self._call(prompt, direction_schema(styles, looks))
         return Direction.model_validate(payload)
 
     def review_picture(

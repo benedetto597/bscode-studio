@@ -175,24 +175,25 @@ def briefs_for(
     error: str | None = None,
     styles: Sequence[str] = ("objeto_3d",),
     moves: Sequence[str] = ("accion",),
+    hints: str = "",
 ) -> list[VisualBrief]:
     """Ask ``author`` for one brief per beat; fall back per scene so this never raises.
-    ``error`` says what was wrong with the previous picture."""
+    ``error`` says what was wrong with the previous picture; ``hints``, what the published videos
+    say about the styles."""
     if not beats:
         return []
     offered_styles, offered_moves = tuple(styles), tuple(moves)
+    offer = {"styles": offered_styles, "moves": offered_moves, "hints": hints}
     plan: VisualPlan | None = None
     described: dict[str, VisualScene] = {}
     describe = getattr(author, "describe_visuals", None)
     if callable(describe):
         try:
-            plan = describe(sb, beats, error=error, styles=offered_styles, moves=offered_moves)
+            plan = describe(sb, beats, error=error, **offer)
             if problems := wildcards(list(plan.scenes), beats):
                 again = "; ".join(filter(None, [error, *problems]))
                 try:
-                    retry = describe(
-                        sb, beats, error=again, styles=offered_styles, moves=offered_moves
-                    )
+                    retry = describe(sb, beats, error=again, **offer)
                     if retry.scenes:
                         plan = retry
                 except Exception as exc:  # the first ones can still be drawn

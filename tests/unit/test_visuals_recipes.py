@@ -73,7 +73,7 @@ class Artist:
     def __init__(self, style="papel", move="camara"):
         self.style, self.move, self.asked = style, move, []
 
-    def describe_visuals(self, sb, beats, error=None, styles=(), moves=()):
+    def describe_visuals(self, sb, beats, error=None, styles=(), moves=(), hints=""):
         self.asked.append((tuple(styles), tuple(moves)))
         scenes = [
             {"beat_id": b.id, "subject": f"a wooden {n} drawer half open", "motion": "it closes"}

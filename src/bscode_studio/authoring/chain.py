@@ -146,19 +146,25 @@ class ChainAuthor:
         error: str | None = None,
         styles: Sequence[str] = ("objeto_3d",),
         moves: Sequence[str] = ("accion",),
+        hints: str = "",
     ) -> VisualPlan:
         def call(author: Any, err: str | None) -> VisualPlan:
             return author.describe_visuals(
-                sb, beats, error=err or error, styles=styles, moves=moves
+                sb, beats, error=err or error, styles=styles, moves=moves, hints=hints
             )
 
         return self._run(call, need="describe_visuals")
 
     def choose_look(
-        self, sb: Storyboard, beats: list[Beat], styles: Sequence[str], looks: Sequence[str]
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        styles: Sequence[str],
+        looks: Sequence[str],
+        hints: str = "",
     ) -> Direction:
         def call(author: Any, err: str | None) -> Direction:
-            return author.choose_look(sb, beats, styles, looks, error=err)
+            return author.choose_look(sb, beats, styles, looks, error=err, hints=hints)
 
         return self._run(call, need="choose_look")
 

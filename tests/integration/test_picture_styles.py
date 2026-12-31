@@ -18,7 +18,7 @@ class Artist(Author):
         super().__init__()
         self.style, self.move, self.offered = style, move, []
 
-    def describe_visuals(self, sb, beats, error=None, styles=(), moves=()):
+    def describe_visuals(self, sb, beats, error=None, styles=(), moves=(), hints=""):
         self.errors.append(error)
         self.offered.append((tuple(styles), tuple(moves)))
         words = ("tall", "small", "round")

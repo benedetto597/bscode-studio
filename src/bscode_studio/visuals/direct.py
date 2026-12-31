@@ -53,9 +53,15 @@ def direction_schema(styles: Sequence[str], looks: Sequence[str]) -> dict[str, A
 
 
 def direct(
-    author: Any, sb: Storyboard, beats: list[Beat], styles: Sequence[str], looks: Sequence[str]
+    author: Any,
+    sb: Storyboard,
+    beats: list[Beat],
+    styles: Sequence[str],
+    looks: Sequence[str],
+    hints: str = "",
 ) -> tuple[str, dict[str, str]]:
     """The style, one of ``styles``, and the look of every beat of ``beats`` when it is mixed.
+    ``hints``: what the published videos say about the styles.
     Never raises: without an answer, the first style that suits the script."""
     if len(beats) < MIN_MIXED:
         styles = [s for s in styles if s != MIXED] or list(styles)
@@ -64,7 +70,7 @@ def direct(
     choose = getattr(author, "choose_look", None)
     if callable(choose) and (len(styles) > 1 or chosen == MIXED):
         try:
-            answer: Direction = choose(sb, beats, styles, looks)
+            answer: Direction = choose(sb, beats, styles, looks, hints=hints)
         except Exception as exc:
             log.warning("nobody chose the style: %s", type(exc).__name__)
         else:

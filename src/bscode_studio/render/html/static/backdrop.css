@@ -14,7 +14,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  transform-origin: 50% 25%; /* the subject is in the upper half: never push it out */
+  transform-origin: 50% 15%; /* the subject starts around here: growing never cuts its top */
 }
 
 .bd-scrim {

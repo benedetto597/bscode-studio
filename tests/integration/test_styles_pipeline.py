@@ -8,6 +8,7 @@ from test_world_draft import ALL, CLAUDE, Author, _draft, _engines, studio  # no
 
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState
+from bscode_studio.pipeline import style_hints
 from bscode_studio.pipeline.ai_draft import create_ai_draft
 from bscode_studio.pipeline.batch import author_existing, duplicate_draft, regenerate
 from bscode_studio.pipeline.choice import AI_EVENT, choice_of, free_styles, look_in
@@ -29,10 +30,11 @@ class Director(Author):
 
     def __init__(self, style="mixto", flat=("b2",), **kw):
         super().__init__(**kw)
-        self.style, self.flat, self.offered = style, flat, []
+        self.style, self.flat, self.offered, self.hints = style, flat, [], []
 
-    def choose_look(self, sb, beats, styles, looks, error=None):
+    def choose_look(self, sb, beats, styles, looks, error=None, hints=""):
         self.offered.append(tuple(styles))
+        self.hints.append(hints)
         if self.style == "fails":
             raise RuntimeError("no answer")
         scenes = [
@@ -77,6 +79,14 @@ def test_automatic_does_not_repeat_the_last_video(studio):  # noqa: F811
     assert _look(svc, second)[0] == "maqueta_3d"
     assert "maqueta_3d" not in free_styles(svc, "new", Engine.claude)
     assert free_styles(svc, second, Engine.claude) == ("ilustracion_2d",)  # nor the one it has
+
+
+def test_whoever_chooses_hears_what_worked(studio, monkeypatch):  # noqa: F811
+    monkeypatch.setattr(style_hints, "style_hints", lambda sf, s, now, styles: f"seen {styles[0]}")
+    svc, _ = studio(Director("mixto"))
+    assert svc.author.hints == ["seen maqueta_3d"]
+    _another(svc, "b", {"claude": "mixto"})
+    assert svc.author.hints[1:] == [""]  # there was nothing to choose
 
 
 def test_a_chosen_style_is_not_asked_about(studio):  # noqa: F811

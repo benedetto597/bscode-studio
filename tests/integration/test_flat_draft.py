@@ -41,7 +41,7 @@ class Illustrator(Director):
         super().__init__(style, flat)
         self.drawn, self.cannot, self.asked = drawn, cannot, []
 
-    def choose_look(self, sb, beats, styles, looks, error=None):
+    def choose_look(self, sb, beats, styles, looks, error=None, hints=""):
         answer = super().choose_look(sb, beats, styles, looks)
         scenes = [
             {"beat_id": s.beat_id, "look": "2d" if s.beat_id in self.drawn else s.look}

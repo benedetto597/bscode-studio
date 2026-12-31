@@ -48,7 +48,7 @@ class Author(FakeAuthor):
         raw["beats"][3] |= {"kind": "stat", "params": {"items": items}}
         return parse_storyboard(raw)
 
-    def describe_visuals(self, sb, beats, error=None, styles=(), moves=()):
+    def describe_visuals(self, sb, beats, error=None, styles=(), moves=(), hints=""):
         self.errors.append(error)
         raise RuntimeError("the plain description is enough here")
 

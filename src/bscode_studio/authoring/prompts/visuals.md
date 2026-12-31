@@ -25,6 +25,7 @@ $style_rules
 
 The movement of the clips, the same for all of them:
 $move_rules
+$hints
 
 Never use the wildcards that fit any topic: cubes, spheres, orbs, glowing networks, floating
 particles, circuit patterns, holograms, abstract shapes, unless the narration names them. Never

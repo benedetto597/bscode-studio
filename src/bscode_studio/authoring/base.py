@@ -163,6 +163,7 @@ def visuals_prompt(
     error: str | None,
     styles: Sequence[str] = ("objeto_3d",),
     moves: Sequence[str] = ("accion",),
+    hints: str = "",
 ) -> str:
     scenes = [
         {
@@ -186,6 +187,7 @@ def visuals_prompt(
         style_rules=_recipe_rules(styles, PICTURES),
         move_rules=_recipe_rules(moves, CLIPS),
         choices="\n".join(choices),
+        hints=hints,
         error=f"Your previous answer was rejected: {error}" if error else "",
     )
 
@@ -204,6 +206,7 @@ def direction_prompt(
     styles: Sequence[str],
     looks: Sequence[str],
     error: str | None,
+    hints: str = "",
 ) -> str:
     chosen = {b.id for b in beats}
     scenes = [
@@ -220,6 +223,7 @@ def direction_prompt(
         load_template("direction.md"),
         styles="\n".join(f"- `{s}`: {style(Engine.claude, s).fits}." for s in styles),
         looks="\n".join(f"   - `{look}`: {_LOOKS[look]}." for look in looks),
+        hints=hints,
         scenes_json=json.dumps(scenes, ensure_ascii=False, indent=1),
         error=f"Your previous answer was rejected: {error}" if error else "",
     )
