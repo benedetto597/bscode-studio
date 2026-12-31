@@ -1,0 +1,12 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<path class="l" d="M26 85L20 110M70 85L76 110M23 100H73M82 68H108M98 68V48"/>
+{%- for i in range(4) %}
+{%- set y = 69 - i * 12 %}
+<path class="c" d="M17 {{ y }}a31 8 0 0 0 62 0v8a31 8 0 0 1-62 0Z" style="{{ cell(i, 4) }}"/>
+{%- endfor %}
+<path class="f" d="M14 22v56a34 10 0 0 0 68 0V22"/>
+<ellipse class="k" cx="48" cy="22" rx="34" ry="10"/>
+<path class="l t" d="M14 45a34 9 0 0 0 68 0M14 63a34 9 0 0 0 68 0"/>
+<circle class="k" cx="98" cy="68" r="6"/>
+<path class="w" d="M86 48h24"/>
+</svg>

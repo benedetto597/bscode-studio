@@ -1,0 +1,9 @@
+<svg class="art" viewBox="0 0 120 120" aria-hidden="true">
+<path class="f" d="M40 73V24a14 14 0 0 1 28 0v49a22 22 0 1 1-28 0Z"/>
+<circle class="c" cx="54" cy="90" r="14" style="{{ cell(0, 5) }}"/>
+{%- for i in range(4) %}
+<rect class="c" x="48" y="{{ 63 - i * 14 }}" width="12" height="12" rx="3" style="{{ cell(i + 1, 5) }}"/>
+{%- endfor %}
+<path class="l" d="M76 26h14M76 40h10M76 54h14M76 68h10"/>
+<path class="w t" d="M42 97a14 14 0 0 1 0-14"/>
+</svg>
