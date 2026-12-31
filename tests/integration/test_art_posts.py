@@ -322,6 +322,38 @@ def test_an_edit_while_preparing_wins(svc, batch, photo, monkeypatch):
     assert get(svc, post_id).state is ArtState.ready and names(svc, post_id) == ["01.jpg"]
 
 
+def test_preparing_that_starts_during_an_edit_does_not_win(
+    svc, batch, video, tmp_path, monkeypatch
+):
+    """Checking the song takes a moment, enough for an earlier job to pick up the old choice."""
+    post_id = posts.create_post(svc, batch, [video()])
+    song = tmp_path / "s.wav"
+    run_ffmpeg(["-y", "-f", "lavfi", "-i", "sine=duration=5", str(song)])
+
+    def meanwhile(cut):
+        with svc.session_factory() as session:
+            session.execute(update(ArtPost).values(state=ArtState.preparing))
+            session.commit()
+
+    monkeypatch.setattr(posts, "check_audio", meanwhile)
+    posts.set_sound(svc, post_id, SoundSpec("file"), song)
+    assert get(svc, post_id).state is ArtState.draft
+
+
+def test_prepares_again_while_the_old_video_is_being_watched(svc, batch, video):
+    """Windows does not let anyone replace an open file, and the phone keeps it open."""
+    post_id = posts.create_post(svc, batch, [video(4, tone=440)])
+    posts.prepare_post(svc, post_id)
+    final = posts.post_dir(svc, get(svc, post_id)) / "final.mp4"
+    with final.open("rb"):
+        posts.set_sound(svc, post_id, SoundSpec("none"))
+        posts.prepare_post(svc, post_id)
+    assert get(svc, post_id).state is ArtState.ready
+    assert loud(final, 1, 1)[1] < 0.001
+    assert names(svc, post_id) == ["cover.jpg", "final.mp4"]
+    assert [p.name for p in final.parent.parent.iterdir()] == [post_id]
+
+
 def test_a_restart_while_preparing_can_be_prepared_again(svc, batch, photo):
     post_id = posts.create_post(svc, batch, [photo()])
     with svc.session_factory() as session:
@@ -372,6 +404,9 @@ def test_notices_explain_what_changes(svc, batch, photo, video):
 def test_a_long_reel_says_which_part_is_used(svc, batch, video):
     post_id = posts.create_post(svc, batch, [video(100, fps=2)])
     assert "1:30" in " ".join(posts.notices(svc, post_id))
+    posts.set_video(svc, post_id, start=5, end=None, cover=None)
+    text = " ".join(posts.notices(svc, post_id))
+    assert "1:30" in text and "0:05" in text
     posts.set_video(svc, post_id, start=20, end=60, cover=None)
     assert posts.notices(svc, post_id) == []
 

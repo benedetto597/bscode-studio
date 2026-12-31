@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from bscode_studio.art.build import (
     build_post,
@@ -111,6 +112,12 @@ def _revoke_approval(session: Session, post: ArtPost) -> None:
             raise ArtError(_STARTED_MSG)
 
 
+def _back_to_draft(post: ArtPost) -> None:
+    """Written even if it was a draft when read: a job may have started preparing it since."""
+    post.state, post.error = ArtState.draft, None
+    flag_modified(post, "state")
+
+
 @contextmanager
 def _edit_post(
     svc: Services, post_id: str, *, keep_copies: bool = False
@@ -127,8 +134,7 @@ def _edit_post(
             if post.state is ArtState.approved:
                 post.state = ArtState.ready
         else:
-            post.state = ArtState.draft
-            post.error = None
+            _back_to_draft(post)
             cleanup.append(post_dir(svc, post))
         post.updated_at = svc.clock()
         session.commit()
@@ -195,7 +201,8 @@ def _steal_pieces(
                 [a.kind for _, a in remaining]
             ) == "reel":
                 other.sound = {"kind": "video"}
-            other.state, other.error, other.updated_at = ArtState.draft, None, now
+            _back_to_draft(other)
+            other.updated_at = now
             cleanup.append(post_dir(svc, other))
     session.flush()
 
@@ -548,8 +555,15 @@ def notices(svc: Services, post_id: str) -> list[str]:
     fmt = post_format([a.kind for _, a in pieces])
     if fmt == "reel":
         duration = float(pieces[0][1].duration or 0.0)
-        if post.trim_start is None and post.trim_end is None and duration > REEL_MAX:
-            out.append(f"El video dura {clock(duration)}: se usan los primeros {clock(REEL_MAX)}")
+        begin = post.trim_start or 0.0
+        chosen = min(post.trim_end or duration, duration) - begin
+        if chosen > REEL_MAX and begin:
+            out.append(
+                f"El tramo elegido dura {clock(chosen)}: "
+                f"se usa {clock(REEL_MAX)} desde {clock(begin)}"
+            )
+        elif chosen > REEL_MAX:
+            out.append(f"El video dura {clock(chosen)}: se usan los primeros {clock(REEL_MAX)}")
     elif fmt == "carousel":
         for pos, (_, asset) in enumerate(pieces):
             if asset.kind == "video" and (asset.duration or 0.0) > CAROUSEL_VIDEO_MAX:

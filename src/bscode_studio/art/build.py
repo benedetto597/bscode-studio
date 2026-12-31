@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import math
 import shutil
 import tempfile
-import uuid
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Literal
@@ -24,6 +24,7 @@ from bscode_studio.art.prepare import (
 )
 from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem
 from bscode_studio.domain.enums import ArtState
+from bscode_studio.files import put_in_place
 from bscode_studio.lyrics.fragment import parse_clock
 from bscode_studio.pipeline.services import Services
 from bscode_studio.terminal_art.audio import AudioCut, check_audio, mux
@@ -106,18 +107,16 @@ def load_pieces(session: Session, post_id: str) -> list[tuple[ArtPostItem, ArtAs
     return [(item, asset) for item, asset in rows]
 
 
-def _swap_dir(src: Path, dst: Path) -> None:
-    old = dst.with_name(f".old-{dst.name}-{uuid.uuid4().hex[:8]}") if dst.exists() else None
-    if old is not None:
-        dst.rename(old)
-    try:
-        src.rename(dst)
-    except Exception:
-        if old is not None and old.exists() and not dst.exists():
-            old.rename(dst)
-        raise
-    if old is not None:
-        shutil.rmtree(old, ignore_errors=True)
+def _deliver(src: Path, dst: Path) -> None:
+    """Make ``dst`` hold exactly the files of ``src``, even while somebody watches the old ones."""
+    dst.mkdir(parents=True, exist_ok=True)
+    names = {path.name for path in src.iterdir()}
+    for name in names:
+        put_in_place(src / name, dst / name)
+    for old in dst.iterdir():
+        if old.name not in names:
+            with contextlib.suppress(PermissionError):
+                old.unlink()
 
 
 def _mark_failed(svc: Services, post_id: str, message: str) -> None:
@@ -233,7 +232,7 @@ def build_post(
             if res.rowcount != 1:
                 session.rollback()
                 return
-            _swap_dir(tmp_dir, target)
+            _deliver(tmp_dir, target)
             session.commit()
     except (ArtError, TerminalArtError, FFmpegError) as exc:
         _mark_failed(svc, db_post_id, str(exc) or "No se pudo preparar la publicación")
