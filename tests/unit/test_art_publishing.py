@@ -216,6 +216,33 @@ def test_expired_containers_start_over(meta, clock, tmp_path, already_sent):
     assert len(meta.media) == 1 and len(meta.photos) == 4
 
 
+@pytest.mark.parametrize("trace", ["expired", "gone"])
+def test_the_profile_has_the_last_word(meta, clock, tmp_path, trace):
+    """Sent, public, and the container no longer says so: never a second publication."""
+    desk = Desk(meta, clock, publish_instagram, photos(tmp_path, "a"))
+    meta.cut_on("POST", "media_publish", "after")
+    with pytest.raises(PublishError):
+        desk.once()
+    (container,) = meta.containers.values()
+    container["published"] = False
+    if trace == "gone":
+        meta.containers.clear()
+    clock.advance(hours=25)
+    result = desk.until_done()
+    assert desk.errors == [] and len(meta.media) == 1
+    assert result.external_id == meta.media[0]["id"]
+
+
+def test_a_vanished_container_starts_over(meta, clock, tmp_path):
+    desk = Desk(meta, clock, publish_instagram, photos(tmp_path, "a"))
+    meta.cut_on("POST", "media_publish", "before")
+    with pytest.raises(PublishError):
+        desk.once()
+    meta.containers.clear()
+    desk.until_done()
+    assert len(meta.media) == 1
+
+
 def test_an_upload_error_that_was_not_true(meta, clock, tmp_path):
     meta.soft_upload_error = True
     desk = Desk(meta, clock, publish_instagram, [video(tmp_path)])
@@ -339,6 +366,17 @@ def test_old_hidden_photos_are_uploaded_again(meta, clock, tmp_path):
     clock.advance(hours=21)
     desk.until_done()
     assert len(meta.photos) == 4 and len(meta.feed) == 1
+
+
+def test_hidden_photos_that_vanished_are_uploaded_again(meta, clock, tmp_path):
+    desk = Desk(meta, clock, publish_facebook, photos(tmp_path, "a", "b"))
+    meta.cut_on("POST", "P1/feed", "before")
+    with pytest.raises(PublishError):
+        desk.once()
+    meta.photos.clear()
+    clock.advance(minutes=11)
+    desk.until_done(attempts=12)
+    assert len(meta.photos) == 2 and len(meta.feed) == 1
 
 
 def test_facebook_copyright_match_is_a_notice(meta, clock, tmp_path):
