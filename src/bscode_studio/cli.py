@@ -5,11 +5,12 @@ from __future__ import annotations
 import logging
 import sys
 import threading
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
 
@@ -48,6 +49,9 @@ from bscode_studio.visuals.gemini_cli import GeminiImages
 from bscode_studio.visuals.hf_space import HuggingFaceSpaces
 from bscode_studio.visuals.make import VisualMaker
 from bscode_studio.world.make import WorldMaker
+
+if TYPE_CHECKING:
+    from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.world.stills import WorldPhotographer
 
 log = logging.getLogger(__name__)
@@ -324,14 +328,27 @@ def batch() -> None:
         typer.echo(draft_id)
 
 
-def _publisher_loop(svc: Services, stop: threading.Event, interval: float) -> None:
-    from bscode_studio.jobs.publisher_loop import publisher_tick
+def _every(tick: Callable[[], None], stop: threading.Event, interval: float, name: str) -> None:
+    """Call ``tick`` until ``stop``, in its own thread; a failure waits for the next turn."""
 
-    while not stop.wait(interval):
-        try:
-            publisher_tick(svc, datetime.now(UTC))
-        except Exception:
-            log.exception("publisher loop tick failed")
+    def loop() -> None:
+        while not stop.wait(interval):
+            try:
+                tick()
+            except Exception:
+                log.exception("%s tick failed", name)
+
+    threading.Thread(target=loop, name=name, daemon=True).start()
+
+
+def _start_art(svc: Services, queue: JobQueue, stop: threading.Event) -> None:
+    """Prepare what a restart left halfway and publish art in its own thread: a slow upload
+    never delays the rest of the studio."""
+    from bscode_studio.art import posts, runner
+
+    for post_id in runner.recover_art(svc):
+        queue.submit("art", None, partial(posts.prepare_post, svc, post_id))
+    _every(partial(runner.art_tick, svc), stop, PUBLISHER_TICK_SECONDS, "art-loop")
 
 
 @app.command()
@@ -364,12 +381,14 @@ def serve(
     publisher_loop.recover_publications(svc)
     queue.start()
     stop = threading.Event()
-    threading.Thread(
-        target=_publisher_loop,
-        args=(svc, stop, PUBLISHER_TICK_SECONDS),
-        name="publisher-loop",
-        daemon=True,
-    ).start()
+    _every(
+        lambda: publisher_loop.publisher_tick(svc, datetime.now(UTC)),
+        stop,
+        PUBLISHER_TICK_SECONDS,
+        "publisher-loop",
+    )
+    if settings.art_accounts:
+        _start_art(svc, queue, stop)
     try:
         uvicorn.run(create_app(svc, queue), host=bind, port=port or settings.port)
     finally:

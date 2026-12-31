@@ -500,7 +500,7 @@ def approve_post(svc: Services, post_id: str) -> datetime:
         res = session.execute(
             update(ArtPost)
             .where(ArtPost.id == post.id, ArtPost.state == ArtState.ready)
-            .values(state=ArtState.approved, updated_at=now)
+            .values(state=ArtState.approved, moved_from=None, updated_at=now)
         )
         if res.rowcount != 1:
             raise ArtError("Todavía se está preparando la publicación")

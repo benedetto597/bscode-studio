@@ -285,6 +285,25 @@ def test_a_long_time_off_spreads_the_late_posts(svc, meta, clock, tick, approved
     clock.t = days[0].astimezone(UTC)
     tick()
     assert row(svc, ids[2]).status is PubStatus.published
+    posts.set_plan(svc, ids[1], None, [IG, FB])
+    posts.approve_post(svc, ids[1])
+    assert _post(svc, ids[1]).moved_from is None  # a new date is not a moved one
+
+
+def test_posts_without_permission_do_not_pile_up(svc, meta, clock, tick, approved):
+    """Weeks without permission: they keep their turns instead of going out all together."""
+    ids = [approved(SOON), approved(SOON + timedelta(minutes=1))]
+
+    def connect(settings, key):
+        raise ArtNotConnected("«marca_uno» no tiene permiso para publicar")
+
+    for _ in range(40):
+        clock.advance(hours=12)
+        tick(connect)
+    tick()
+    assert len(meta.media) <= 1
+    dates = {row(svc, i).scheduled_at.date() for i in ids}
+    assert len(dates) == 2
 
 
 def test_a_little_late_goes_out_now(svc, meta, clock, tick, approved):
