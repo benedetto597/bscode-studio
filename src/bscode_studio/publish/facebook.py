@@ -105,11 +105,13 @@ class FacebookReelsPublisher:
     def submit(self, ctx: PublishContext) -> PublishResult:
         client, token = self._factory()
         try:
-            return self._submit(client, token, ctx)
+            return self.submit_with(client, token, ctx)
         finally:
             client.close()
 
-    def _submit(self, client: GraphClient, token: MetaToken, ctx: PublishContext) -> PublishResult:
+    def submit_with(
+        self, client: GraphClient, token: MetaToken, ctx: PublishContext
+    ) -> PublishResult:
         page = token.page_id
         resume = ctx.resume_id or ""
         if resume.startswith(FINISH_PREFIX):

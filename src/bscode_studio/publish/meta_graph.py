@@ -96,6 +96,15 @@ class GraphClient:
             "POST", f"{self._base}/{path.lstrip('/')}", data=data, params=params or None
         )
 
+    def post_file(self, path: str, file: Path, data: dict | None = None) -> dict:
+        with file.open("rb") as fh:
+            return self._request(
+                "POST",
+                f"{self._base}/{path.lstrip('/')}",
+                data=data,
+                files={"source": (file.name, fh)},
+            )
+
     def rupload(
         self,
         url: str,
