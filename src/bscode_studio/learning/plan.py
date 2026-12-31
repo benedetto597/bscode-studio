@@ -23,8 +23,10 @@ from bscode_studio.ideas.models import Idea
 from bscode_studio.ideas.select import idea_topic, rank_ideas, select_ideas
 from bscode_studio.learning.brief import (
     ASKED,
+    CONFIDENCE_EN,
     EXPLOIT,
     EXPLORE,
+    STYLE_TRAITS,
     choose_experiment,
     make_brief,
     next_role,
@@ -162,3 +164,30 @@ def guide(
     except Exception:
         log.exception("learning: draft %s is written without hints", draft_id)
         return idea
+
+
+def style_hints(
+    session_factory: sessionmaker[Session],
+    settings: Settings,
+    now: datetime,
+    offered: Iterable[str],
+) -> str:
+    """What the published Shorts say about the ``offered`` styles, in English, for whoever chooses
+    one; "" when they say nothing yet."""
+    wanted = set(offered)
+    try:
+        with session_factory() as session:
+            effects = load_learned(session, ZoneInfo(settings.timezone), now).model.effects
+        lines = [
+            f"- `{e.value}` held viewers {'better' if e.lift > 0 else 'worse'} than the rest"
+            f" ({CONFIDENCE_EN[e.level]} confidence)."
+            for e in effects.values()
+            if e.trait in STYLE_TRAITS and e.value in wanted and e.level
+        ]
+    except Exception:
+        log.exception("learning: the style is chosen without hints")
+        return ""
+    if not lines:
+        return ""
+    head = "Results of the channel's Shorts so far. Weak evidence: the idea decides first."
+    return "\n".join([head, *sorted(lines)])

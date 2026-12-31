@@ -14,6 +14,7 @@ from bscode_studio.db.models import Draft
 from bscode_studio.db.session import record_event
 from bscode_studio.learning import explain
 from bscode_studio.learning.brief import AUTHOR_TRAITS, EXPERIMENTS
+from bscode_studio.learning.plan import style_hints
 from bscode_studio.learning.store import draft_traits, load_learned
 from bscode_studio.learning.traits import TRAIT_LABELS, VALUES, describe, traits_of
 from bscode_studio.pipeline.choice import AI_EVENT, STYLE_EVENT
@@ -82,7 +83,7 @@ def test_a_draft_without_a_script_has_no_traits(session):
     assert draft_traits(session, draft) is None
 
 
-def test_a_style_that_holds_more_people_is_noticed(session):
+def _mixed_wins(session) -> list[str]:
     ids = []
     for i in range(12):
         at, good = (NIGHT if i % 2 else AFTERNOON) + timedelta(days=i), i % 4 < 2
@@ -90,8 +91,28 @@ def test_a_style_that_holds_more_people_is_noticed(session):
             publish_short(session, f"v{i}", storyboard(IA), stayed=75 if good else 15, at=at)
         )
         _style(session, ids[i], "mixto" if good else "maqueta_3d")
+    return ids
+
+
+def test_a_style_that_holds_more_people_is_noticed(session):
+    ids = _mixed_wins(session)
     learned = load_learned(session, TZ, NOW + timedelta(days=60))
     better = [row.text for row in explain.effect_rows(learned.model, better=True)]
     assert "Escenas en estilo Mixto" in better
     lines = explain.compare(learned, draft_traits(session, session.get(Draft, ids[0])))
     assert any(line.startswith("A favor: escenas en estilo Mixto") for line in lines)
+
+
+def test_whoever_chooses_the_style_hears_only_about_what_is_offered(make_svc):
+    svc, later = make_svc(), NOW + timedelta(days=60)
+
+    def hints(*offered):
+        return style_hints(svc.session_factory, svc.settings, later, offered)
+
+    assert hints("mixto", "maqueta_3d") == ""  # nothing published yet
+    with svc.session_factory() as s:
+        _mixed_wins(s)
+        s.commit()
+    assert "`mixto` held viewers better than the rest" in hints("mixto", "ilustracion_2d")
+    assert "maqueta_3d" not in hints("mixto", "ilustracion_2d")
+    assert hints("ilustracion_2d") == ""
