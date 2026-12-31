@@ -15,7 +15,7 @@ Spec `docs/superpowers/specs/2026-12-31-maqueta-3d-y-catalogo-design.md`. Gemini
 - **Pictures**: the brief asks for one object that means the idea, refuses clichés and repeated objects; each engine gets its own wording; Claude reviews the picture and has a weak one drawn once more; clips keep the palette with one fixed adjustment, so they do not flicker.
 - **Catalogue of the usual flow**: 206 drawings by theme (`GROUPS` in `storyboard/art.py`), 8 new actions (`render/html/acts.py`) and 4 new kinds (`anatomy`, `cycle`, `layers`, `zoom`: `storyboard/explain.py`, `kinds_e.py`).
 - **Ways of telling**: 11 patterns (`storyboard/patterns.py`). The author picks one, Edgar can fix it in "Cómo contarla", the last 8 scripts tell which drawings and patterns to rest (`learning/variety.py`), and the learning measures them as "Formato".
-- **Saved drafts look the same**: 90 frames of 45 saved scenes against `main`; 72 are identical and the rest differ in under 1.4% of the pixels.
+- **Saved drafts look the same**: 90 frames of 45 saved scenes against `main`; 68 are identical and the rest differ in at most 2.7% of the pixels (speech bubbles under a title sit 10 px lower).
 - **Times on this laptop**: world and correction, about two minutes after the script; final 1080x1920 render of a whole 3D Short, about five and a half minutes (the 2D one takes two).
 
 No database migration.
