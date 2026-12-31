@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 
 # A different picture of the same scene, when nobody says how it should change.
 ANOTHER = "show it in a clearly different way: other things, other actions or another angle"
+ADDED = "Show what its narration says with the things of this world, or with new ones."
 
 Check = Callable[[World], list[str]]
 Keep = Callable[[World, WorldStills], None]
@@ -52,9 +53,12 @@ def world_beats(sb: Storyboard) -> list[Beat]:
 class WorldMaker:
     photographer: Photographer
 
-    def make(self, author: WorldAuthor, sb: Storyboard, keep: Keep) -> None:
-        """``keep`` gets the final world while its stills still exist."""
-        beats = world_beats(sb)
+    def make(
+        self, author: WorldAuthor, sb: Storyboard, keep: Keep, beats: list[Beat] | None = None
+    ) -> None:
+        """``keep`` gets the final world while its stills still exist. ``beats``: the scenes that
+        are the world; None = all it can carry."""
+        beats = world_beats(sb) if beats is None else beats
         if not beats:
             raise VisualError("Este guion no tiene escenas para una maqueta.")
         with tempfile.TemporaryDirectory(prefix="bscode-world-", ignore_cleanup_errors=True) as tmp:
@@ -78,10 +82,13 @@ class WorldMaker:
         beat_id: str,
         request: str,
         keep: Keep,
+        beats: list[Beat] | None = None,
     ) -> None:
-        """The same world with one scene changed as asked."""
-        beats = world_beats(sb)
+        """The same world with one scene changed as asked, or added if it had no shot."""
+        beats = world_beats(sb) if beats is None else beats
         wish = f"in scene {beat_id}, {request.strip() or ANOTHER}. Leave the other scenes alone."
+        if beat_id not in {s.beat_id for s in world.shots}:
+            wish = f"scene {beat_id} has no shot yet: add one. {request.strip() or ADDED}"
         with tempfile.TemporaryDirectory(prefix="bscode-world-", ignore_cleanup_errors=True) as tmp:
             stills = self._shoot(world, sb, Path(tmp) / "before")
             better = self._look(author, sb, beats, world, stills, wish)

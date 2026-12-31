@@ -9,12 +9,15 @@ from dataclasses import replace
 from pathlib import Path
 
 from bscode_studio.db.models import Draft
+from bscode_studio.pipeline.choice import record_look
+from bscode_studio.pipeline.cost import billed
 from bscode_studio.pipeline.rerender import OPEN_STATES, rerender_draft, video_taken
 from bscode_studio.pipeline.services import Services, load_storyboard
 from bscode_studio.pipeline.visuals import critic_of, engines_of, may_redraw, record_visual
 from bscode_studio.pipeline.worlds import change_scene, is_world
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.brief import briefs_for, pick_beats
+from bscode_studio.visuals.direct import CATALOG
 from bscode_studio.visuals.plan import limits, load_plan
 from bscode_studio.visuals.spec import BACKDROP_KINDS, WORLD_KINDS, Engine, VisualError
 from bscode_studio.visuals.store import (
@@ -82,11 +85,23 @@ def _save(svc: Services, draft_id: str, beat_id: str, visual: Visual | None) -> 
 
 def _changed(svc: Services, draft_id: str, beat_id: str) -> None:
     record_visual(svc, draft_id, beat_id, None)
+    record_look(svc, draft_id)
     rerender_draft(svc, draft_id)
 
 
-def redo_visual(svc: Services, draft_id: str, beat_id: str, request: str = "") -> None:
-    """Another picture for one scene, as Edgar asks. On failure the old one stays."""
+def redo_visual(
+    svc: Services, draft_id: str, beat_id: str, request: str = "", look: str = ""
+) -> None:
+    """Another picture for one scene, as Edgar asks. On failure the old one stays. ``look``: in a
+    mixed video, how he wants to see this scene (see ``worlds.LOOKS``)."""
+    with billed(svc, draft_id, "scene"):
+        if look == CATALOG and beat_id in load_visuals(svc.media_dir(draft_id)):
+            remove_visual(svc, draft_id, beat_id)
+        else:
+            _redo(svc, draft_id, beat_id, request)
+
+
+def _redo(svc: Services, draft_id: str, beat_id: str, request: str) -> None:
     sb, beat = _open_scene(svc, draft_id, beat_id)
     engines = engines_of(svc, draft_id)
     pictures = engines - {Engine.claude}

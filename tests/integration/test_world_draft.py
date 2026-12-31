@@ -82,14 +82,14 @@ class Photographer:
 
 @pytest.fixture
 def studio(make_svc):
-    def _make(author=None, photographer=None, engines=CLAUDE, maker=None):
+    def _make(author=None, photographer=None, engines=CLAUDE, maker=None, styles=None):
         svc = make_svc(
             author=author or Author(),
             visual_maker=maker or Maker(),
             world_maker=WorldMaker(photographer or Photographer()),
             render=Render(),
         )
-        draft_id = create_ai_draft(svc, "a", "radar", engines)
+        draft_id = create_ai_draft(svc, "a", "radar", engines, styles)
         author_existing(svc, draft_id, None)
         return svc, draft_id
 
@@ -108,7 +108,7 @@ def _engines(svc, draft_id) -> dict[str, str]:
 
 
 def test_the_whole_video_is_the_world_and_he_corrects_it_after_looking(studio):
-    svc, draft_id = studio(engines=ALL)
+    svc, draft_id = studio(engines=ALL, styles={"claude": "maqueta_3d"})
     assert _draft(svc, draft_id).state == DraftState.awaiting_voice
     assert _model(svc, draft_id) == "laptop"
     assert {"b1", "b2", "b4"} <= set(_engines(svc, draft_id))

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from importlib import resources
 from string import Template
 from typing import Any, Protocol
@@ -16,6 +16,9 @@ from bscode_studio.storyboard import patterns
 from bscode_studio.storyboard.art import FILLABLE, catalog
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.direct import CATALOG, THREE_D, TWO_D
+from bscode_studio.visuals.spec import Engine
+from bscode_studio.visuals.styles import style
 from bscode_studio.world.kit import load_kit
 from bscode_studio.world.schema import World
 
@@ -160,6 +163,41 @@ def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
         load_template("visuals.md"),
         story=json.dumps(" ".join(b.narration_es for b in sb.beats), ensure_ascii=False),
         scenes_json=json.dumps(scenes, ensure_ascii=False, indent=2),
+        error=f"Your previous answer was rejected: {error}" if error else "",
+    )
+
+
+_LOOKS = {
+    THREE_D: "one 3D world on a table that the camera travels through; the same things stay in it",
+    TWO_D: "a flat illustration with pieces drawn for this video",
+    CATALOG: "the scene the studio already has for its kind: a diagram with ready-made drawings, "
+    "a comparison, a list, a big figure",
+}
+
+
+def direction_prompt(
+    sb: Storyboard,
+    beats: list[Beat],
+    styles: Sequence[str],
+    looks: Sequence[str],
+    error: str | None,
+) -> str:
+    chosen = {b.id for b in beats}
+    scenes = [
+        {
+            "id": beat.id,
+            "kind": beat.kind,
+            "headline": beat.on_screen_text,
+            "narration_es": beat.narration_es,
+        }
+        for beat in sb.beats
+        if beat.id in chosen
+    ]
+    return render_prompt(
+        load_template("direction.md"),
+        styles="\n".join(f"- `{s}`: {style(Engine.claude, s).fits}." for s in styles),
+        looks="\n".join(f"   - `{look}`: {_LOOKS[look]}." for look in looks),
+        scenes_json=json.dumps(scenes, ensure_ascii=False, indent=1),
         error=f"Your previous answer was rejected: {error}" if error else "",
     )
 

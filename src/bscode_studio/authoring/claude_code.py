@@ -5,12 +5,13 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from bscode_studio.authoring.base import (
     DEFAULT_BRAND_COLORS,
     AuthorError,
+    direction_prompt,
     lyrics_prompt,
     parse_storyboard,
     parse_world,
@@ -33,6 +34,8 @@ from bscode_studio.visuals.brief import (
     picture_review_schema,
     visual_plan_schema,
 )
+from bscode_studio.visuals.direct import Direction, direction_schema
+from bscode_studio.visuals.meter import spend_tokens
 from bscode_studio.world.schema import World, world_json_schema
 
 WORLD_TIMEOUT = 900  # a whole world is a long answer
@@ -127,6 +130,7 @@ class ClaudeCodeAuthor:
             raise AuthorError(f"claude stdout is not JSON: {exc}") from exc
         if not isinstance(envelope, dict):
             raise AuthorError("claude envelope is not an object")
+        spend_tokens(envelope.get("usage"))
         if envelope.get("is_error") or envelope.get("subtype", "success") != "success":
             detail = str(envelope.get("result") or envelope.get("subtype") or "")[:500]
             raise AuthorError(f"claude reported an error: {detail}")
@@ -178,6 +182,19 @@ class ClaudeCodeAuthor:
     ) -> VisualPlan:
         payload = self._call(visuals_prompt(sb, beats, error), visual_plan_schema())
         return VisualPlan.model_validate(payload)
+
+    def choose_look(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        styles: Sequence[str],
+        looks: Sequence[str],
+        error: str | None = None,
+    ) -> Direction:
+        payload = self._call(
+            direction_prompt(sb, beats, styles, looks, error), direction_schema(styles, looks)
+        )
+        return Direction.model_validate(payload)
 
     def review_picture(
         self, image: bytes, subject: str, motion: str, narration: str, clip: bool

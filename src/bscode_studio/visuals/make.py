@@ -23,6 +23,7 @@ from bscode_studio.visuals.brief import (
 from bscode_studio.visuals.compose import clip_fitter, fit_brand
 from bscode_studio.visuals.gemini_cli import GeminiImages
 from bscode_studio.visuals.hf_space import HuggingFaceSpaces
+from bscode_studio.visuals.meter import spend
 from bscode_studio.visuals.spec import Engine, VisualBrief, VisualError
 from bscode_studio.visuals.store import (
     Visual,
@@ -113,6 +114,7 @@ class VisualMaker:
         error = VisualError("No hay ningún motor disponible para esta escena.")
         if use_gemini:
             try:
+                spend(gemini_pictures=1)  # one that fails also spends quota
                 self.gemini.image(image_prompt(brief, self.brand), out)
                 return Engine.gemini
             except VisualError as exc:
@@ -120,6 +122,7 @@ class VisualMaker:
                 if use_hf:
                     notes.append(_GEMINI_FALLBACK_NOTE)
         if use_hf:
+            spend(hf_pictures=1)
             self.spaces.image(flux_prompt(brief), out)
             return Engine.huggingface
         raise error
@@ -135,6 +138,7 @@ class VisualMaker:
         """Frames written; 0 when the picture stays still. A clip is never asked for twice: the
         free quota only covers a few a day."""
         folder = frames_dir(mdir, brief.beat_id)
+        spend(hf_clips=1)
         try:
             clip = self.spaces.clip(
                 image_path(mdir, brief.beat_id), motion_prompt(brief), tmp_dir / "clip.mp4"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from pydantic import ValidationError
@@ -22,6 +22,7 @@ from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
 from bscode_studio.visuals.brief import PictureReview, VisualPlan
+from bscode_studio.visuals.direct import Direction
 from bscode_studio.world.schema import World
 
 log = logging.getLogger(__name__)
@@ -144,6 +145,14 @@ class ChainAuthor:
             return author.describe_visuals(sb, beats, error=err or error)
 
         return self._run(call, need="describe_visuals")
+
+    def choose_look(
+        self, sb: Storyboard, beats: list[Beat], styles: Sequence[str], looks: Sequence[str]
+    ) -> Direction:
+        def call(author: Any, err: str | None) -> Direction:
+            return author.choose_look(sb, beats, styles, looks, error=err)
+
+        return self._run(call, need="choose_look")
 
     def review_picture(
         self, image: bytes, subject: str, motion: str, narration: str, clip: bool

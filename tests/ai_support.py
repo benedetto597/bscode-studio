@@ -5,7 +5,8 @@ from __future__ import annotations
 from PIL import Image
 
 from bscode_studio.db.session import record_event
-from bscode_studio.pipeline.visuals import AI_EVENT, FAILED_EVENT
+from bscode_studio.pipeline.choice import AI_EVENT
+from bscode_studio.pipeline.visuals import FAILED_EVENT
 from bscode_studio.visuals.store import Visual, ingest_image, load_visuals, save_visuals
 
 
