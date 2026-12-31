@@ -197,7 +197,7 @@ class ClaudeCodeAuthor:
         payload = self._call(
             world_prompt(sb, beats, error), world_json_schema(), timeout=WORLD_TIMEOUT
         )
-        return parse_world(payload, check)
+        return parse_world(payload, check, sb, beats)
 
     def review_world(
         self,
@@ -222,4 +222,4 @@ class ClaudeCodeAuthor:
             if request:
                 raise AuthorError("claude did not change the world")
             return None
-        return parse_world(better, check)
+        return parse_world(better, check, sb, beats)

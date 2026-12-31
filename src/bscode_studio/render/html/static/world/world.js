@@ -554,7 +554,7 @@
     state(th, t) {
       const s = {
         on: !th.spec.hidden, x: th.x, y: th.y, z: th.z, turn: rad(th.spec.turn), size: th.spec.scale,
-        squash: 1, open: 0, apart: 0, broken: -1, ghost: 0, level: th.spec.level ?? 1, glow: 0,
+        squash: 1, open: 0, apart: 0, broken: -1, mended: 0, ghost: 0, level: th.spec.level ?? 1, glow: 0,
         tone: th.spec.tone, from: th.spec.tone, blend: 1, copies: th.spec.count > 1 ? 1 : 0, spread: -1, hop: 0, alarm: 0,
       };
       for (const a of th.acts) {
@@ -592,7 +592,11 @@
           case "open": s.open = mix(s.open, 1, smooth(p)); break;
           case "close": s.open = mix(s.open, 0, smooth(p)); break;
           case "explode": s.apart = mix(s.apart, 1, back(p)); break;
-          case "join": s.apart = mix(s.apart, 0, smooth(p)); break;
+          case "join":
+            s.apart = mix(s.apart, 0, smooth(p));
+            s.mended = smooth(p);
+            if (s.mended >= 1) s.broken = -1;
+            break;
           case "multiply": s.copies = 1; s.spread = p; break;
           case "fill": s.level = mix(s.level, a.level, smooth(p)); break;
           case "shake":
@@ -600,7 +604,7 @@
             // Clean blinks: half-way between blue and orange there is a purple nobody asked for.
             if (since < 1.5) s.alarm = Math.max(s.alarm, clamp(0.5 + 3 * Math.cos(since * 12.6)));
             break;
-          case "break": s.broken = since; break;
+          case "break": s.broken = since; s.mended = 0; break;
           case "glow": s.glow = 0.35 * out(p) + 0.9 * Math.sin(Math.PI * p); break;
           case "paint": s.from = s.tone; s.tone = a.tone; s.blend = smooth(p); break;
           case "spin": s.turn += Math.PI * 2 * smooth(p); break;
@@ -673,8 +677,8 @@
             const up = 2.5 + 3 * rnd();
             const spin = [rnd() * 5, rnd() * 5, rnd() * 5];
             const fall = (up + Math.sqrt(up * up + 2 * 14 * Math.max(0, c.middle.y - 0.12))) / 14;
-            const k = Math.min(s.broken, fall);
-            const y = Math.max(0.12 - c.middle.y, up * k - 7 * k * k);
+            const k = Math.min(s.broken, fall) * (1 - s.mended); // mending runs the fall backwards
+            const y = Math.max(Math.min(0, 0.12 - c.middle.y), up * k - 7 * k * k);
             local.makeTranslation(dir.x * speed * k, y, dir.z * speed * k);
             about(c.middle, new T.Matrix4().makeRotationFromEuler(new T.Euler(spin[0] * k, spin[1] * k, spin[2] * k)));
           }

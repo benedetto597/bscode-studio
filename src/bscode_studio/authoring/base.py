@@ -315,10 +315,20 @@ def parse_storyboard(raw: Any) -> Storyboard:
         raise StoryboardRejected(error_text(exc), data) from exc
 
 
-def parse_world(raw: Any, check: Callable[[World], list[str]]) -> World:
-    """Validate a world; ``check`` lists what else is wrong. Raises WorldRejected with both."""
+def parse_world(
+    raw: Any, check: Callable[[World], list[str]], sb: Storyboard, beats: list[Beat]
+) -> World:
+    """Validate a world; ``check`` lists what else is wrong. Raises WorldRejected with both.
+
+    A shot for a scene of ``sb`` that has no 3D view (code, the farewell) is left out."""
     if not isinstance(raw, dict):
         raise AuthorError(f"world payload is {type(raw).__name__}, expected an object")
+    spare = {b.id for b in sb.beats} - {b.id for b in beats}
+    if isinstance(raw.get("shots"), list):
+        shots = [
+            s for s in raw["shots"] if not isinstance(s, dict) or s.get("beat_id") not in spare
+        ]
+        raw = raw | {"shots": shots}
     try:
         world = World.model_validate(raw)
     except ValidationError as exc:

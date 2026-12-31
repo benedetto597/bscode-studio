@@ -289,7 +289,8 @@ def plan_scene(
                     "text": text,
                     "x": left,
                     "w": width,
-                    "y": max(0.0, spot.top - 26),
+                    # Under the title there is less room: it leans on the piece.
+                    "y": max(0.0, spot.top - (16 if params.title and spot.row == 0 else 26)),
                     "tail": min(max(16.0, spot.cx - left), width - 16),
                     "when": when,
                     "gone": None,

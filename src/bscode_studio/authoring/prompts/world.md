@@ -58,6 +58,8 @@ Each has: beat_id, look (ids the camera frames, 1 to 3: fewer is closer and bett
 left, right, high, top, low), move (push, pull, orbit, slide, rise, still), cut (true jumps instead
 of flying; almost never), actions (1 to 5, in order).
 - Everything in `look` must be on the table by the end of the scene.
+- At least half of the shots look at ONE thing, close: it must fill the width of a phone. The last
+  one may look at everything only if it all fits in 8 x 10 units; otherwise return to the hero.
 - Change angle and move from scene to scene. high is best for crowds and for several things in
   depth; left, right and low for one hero; top for boards and mazes.
 Action: do, who (id or list), and:
@@ -65,7 +67,8 @@ Action: do, who (id or list), and:
   is one.
 - enter: drop (falls), rise (comes out of the table), grow. exit: leave.
 - go (to: walks next to it), stack (to: on top of it), hop, spin, shake (error, overload).
-- open / close (only models with a lid), explode (taken apart in the air) / join (back together),
+- open / close (only models with a lid), explode (taken apart in the air) / join (whole again, also
+  what was broken),
   ghost (see-through) / solid, scan (a light goes through it), break (falls to pieces).
 - link (to: a cable), flow (to: small cubes travel; n = how many at once; goes on until the scene
   ends), multiply (n: 2..60 copies of it), fill (level).
