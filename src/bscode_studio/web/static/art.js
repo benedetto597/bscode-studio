@@ -152,14 +152,20 @@
     say(form, e.detail.successful ? "Guardado" : "No se pudo guardar");
   });
 
-  /* «Aprobar» does not leave behind a sound or a cut that he chose and did not save. */
+  /* «Aprobar» does not leave behind a sound or a cut that he chose and did not save, and
+     another version of the edit does not replace the cuts that he is changing. */
   document.addEventListener("htmx:confirm", function (e) {
-    if (!e.detail.elt.matches("[data-approve]")) return;
-    var button = document.querySelector("[data-saves][data-dirty] button[type=submit]");
+    var approving = e.detail.elt.matches("[data-approve]");
+    if (!approving && !e.detail.elt.matches("#art-cuts [hx-post]:not([data-edit-form])")) return;
+    var where = approving ? "[data-saves][data-dirty]" : "[data-edit-form][data-dirty]";
+    var button = document.querySelector(where + " button[type=submit]");
     if (!button) return;
     e.preventDefault();
-    say(button.form, "Falta guardar este cambio antes de aprobar");
-    announce("Falta guardar este cambio antes de aprobar");
+    var text = approving
+      ? "Falta guardar este cambio antes de aprobar"
+      : "Aplica o deshaz tus cambios antes de pedir otra versión";
+    say(button.form, text);
+    announce(text);
     (button.disabled ? button.form.querySelector("[data-undo]") || button : button).focus();
   });
 

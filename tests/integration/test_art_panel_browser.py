@@ -313,6 +313,9 @@ def test_an_edit_from_the_batch_to_its_cuts(art, phone, tmp_path, monkeypatch):
     phone.get_by_role("button", name="Aprobar").click()
     phone.get_by_text("Falta guardar este cambio").first.wait_for()
     assert row(svc, post_id).state is ArtState.ready
+    press("Otra versión")
+    phone.get_by_text("Aplica o deshaz tus cambios").first.wait_for()
+    assert rows.count() == len(first) - 1  # what he was doing is still there
 
     wide = phone.evaluate("() => document.documentElement.scrollWidth")
     assert wide <= 320

@@ -2414,7 +2414,8 @@ details > summary {
 .art-card .sec-head .count { margin-left: auto; }
 .art-card fieldset:disabled { opacity: .65; }
 .art-cut-meta { margin: 0; }
-.art-cut-sec { font: 700 .9rem/1 var(--mono); color: var(--fg); }
+.art-cut-sec { font: 700 .9rem/1 var(--mono); color: var(--fg); white-space: nowrap; }
+#art-state .btn + .note { margin-top: 12px; }
 .art-cut-actions { gap: 6px; }
 .art-cut-btn {
   flex: 0 0 auto;
