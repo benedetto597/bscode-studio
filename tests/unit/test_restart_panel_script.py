@@ -41,7 +41,7 @@ function Get-Process { [CmdletBinding()] param($Id)
   $procs | Where-Object ProcessId -eq $Id | Select-Object @{ n = 'ProcessName'; e = { $_.Name } }
 }
 function Stop-Process { [CmdletBinding()] param($Id, [switch]$Force)
-  "KILL $Id" | Out-Host
+  "KILL $Id at $global:sec" | Out-Host
   $global:killed = $global:sec
 }
 function Get-NetTCPConnection { [CmdletBinding()] param($LocalPort, $State)
@@ -61,13 +61,19 @@ function Get-ScheduledTaskInfo { [CmdletBinding()] param($TaskName)
   [pscustomobject]@{ LastTaskResult = 1 }
 }
 function Invoke-WebRequest { [CmdletBinding()] param($Uri, [switch]$UseBasicParsing, $TimeoutSec)
+  if ($Uri -like '*/busy') {
+    if ($mute -or $null -ne $global:killed) { throw 'no answer' }
+    $jobs = if ($global:sec -lt $busy) { '"voice", "art"' } else { '' }
+    return [pscustomobject]@{ StatusCode = 200; Content = "{""busy"": [$jobs]}" }
+  }
   if ($null -eq $global:started -or $global:sec -lt $global:started + $boot) { throw 'refused' }
   [pscustomobject]@{ StatusCode = 200 }
 }
 """
 NEVER = 10_000
 
-# seconds until the old panel frees the port, until the new one answers, until it exits
+# seconds until the old panel frees the port, until the new one answers, until it exits, until
+# the old one ends its work; ``mute``: it does not say whether it is working
 SCENARIOS = {
     "normal": {"release": 1, "boot": 5},
     "slow_port": {"release": 20},
@@ -77,6 +83,11 @@ SCENARIOS = {
     "never_stops": {"release": NEVER},
     "port_taken": {"owner": 99},
     "stop_only": {"release": 1, "flags": "-StopOnly"},
+    "busy": {"busy": 40},
+    "busy_stop_only": {"busy": 40, "flags": "-StopOnly"},
+    "always_busy": {"busy": NEVER},
+    "forced": {"busy": NEVER, "flags": "-Force"},
+    "mute": {"mute": "$true"},
 }
 
 
@@ -85,7 +96,8 @@ def outputs() -> dict[str, str]:
     """What the script prints in each scenario (one PowerShell process for all of them)."""
     parts = [FAKE_WINDOWS]
     for name, values in SCENARIOS.items():
-        state = {"release": 0, "boot": 0, "dies": NEVER, "owner": 12} | values
+        state = {"release": 0, "boot": 0, "dies": NEVER, "owner": 12, "busy": 0} | values
+        state.setdefault("mute", "$false")
         flags = state.pop("flags", "")
         parts.append("; ".join(f"${k} = {v}" for k, v in state.items()))
         parts.append("$global:sec = 0; $global:killed = $null; $global:started = $null")
@@ -140,3 +152,32 @@ def test_stops_nothing_when_another_program_has_the_port(outputs):
 def test_can_leave_the_panel_stopped(outputs):
     out = outputs["stop_only"]
     assert "KILL 11" in out and "Panel stopped." in out and "START" not in out
+
+
+def _killed_at(out: str) -> int:
+    return int(out.partition("KILL 11 at ")[2].split()[0])
+
+
+@pytest.mark.parametrize("name", ["busy", "busy_stop_only"])
+def test_waits_for_the_work_in_progress(outputs, name):
+    """A voice sent from the phone was lost because the panel stopped in the middle of it."""
+    out = outputs[name]
+    assert 40 <= _killed_at(out) <= 50
+    assert "voice, art" in out and "THROW" not in out
+
+
+def test_stops_nothing_if_the_work_does_not_end(outputs):
+    out = outputs["always_busy"]
+    assert "KILL" not in out and "START" not in out
+    assert "THROW The panel is still working (voice, art)" in out
+    assert "Nothing was stopped" in out and "-Force" in out
+
+
+def test_can_be_told_not_to_wait(outputs):
+    assert _killed_at(outputs["forced"]) == 0 and "EXIT 0" in outputs["forced"]
+
+
+def test_a_panel_that_does_not_answer_can_still_be_restarted(outputs):
+    """Hung, or older than the question; but one slow answer is not enough to stop it."""
+    out = outputs["mute"]
+    assert 30 <= _killed_at(out) <= 90 and "EXIT 0" in out

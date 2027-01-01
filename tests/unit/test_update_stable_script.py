@@ -14,9 +14,10 @@ import pytest
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Windows PowerShell script")
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
-RESTART = "param([switch]$StopOnly)\n" + (
-    "if ($StopOnly) { $global:panel = $false; 'STOP' } else { 'START' }\n"
-)
+RESTART = """param([switch]$StopOnly, [switch]$Force)
+if ($StopOnly -and $global:busy -and -not $Force) { throw 'The panel is still working (voice)' }
+if ($StopOnly) { $global:panel = $false; 'STOP' } else { 'START' }
+"""
 FAKE_PIP = """import os, sys
 if "install" in sys.argv:
     print("PIP")
@@ -55,10 +56,12 @@ class Studio:
     def head(self) -> str:
         return _git(self.stable, "rev-parse", "HEAD")
 
-    def update(self, *flags: str, panel: bool = False, pip_exit: int = 0) -> str:
+    def update(
+        self, *flags: str, panel: bool = False, busy: bool = False, pip_exit: int = 0
+    ) -> str:
         """What the script prints; ``panel`` says whether the stable copy is running."""
         fake = (
-            f"$global:panel = ${str(panel).lower()}\n"
+            f"$global:panel = ${str(panel).lower()}; $global:busy = ${str(busy).lower()}\n"
             "function Get-CimInstance { if ($global:panel) { [pscustomobject]@{ "
             f"ExecutablePath = '{self.stable}\\.venv\\Scripts\\bscode-studio.exe' }} }} }}\n"
         )
@@ -79,7 +82,16 @@ def studio(tmp_path) -> Studio:
 def test_without_new_dependencies_nothing_is_installed(studio):
     new = _commit(studio.repo, "one")
     out = studio.update("-Restart", panel=True)
-    assert "PIP" not in out and "STOP" not in out and "START" in out
+    assert "PIP" not in out and out.index("STOP") < out.index("Stable copy") < out.index("START")
+    assert studio.head() == new
+
+
+def test_the_code_does_not_change_under_a_panel_that_is_working(studio):
+    new = _commit(studio.repo, "one")
+    out = studio.update("-Restart", panel=True, busy=True)
+    assert "THROW The panel is still working" in out
+    assert "STOP" not in out and "START" not in out and studio.head() == studio.first
+    assert "START" in studio.update("-Restart", "-Force", panel=True, busy=True)
     assert studio.head() == new
 
 
