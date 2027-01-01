@@ -173,3 +173,24 @@ def save_song(path: Path, samples: np.ndarray) -> Path:
         out.setframerate(SONG_RATE)
         out.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
     return path
+
+
+def quick_edits(monkeypatch) -> list[list]:
+    """Small pictures and a look without ffmpeg, to go fast. Holds the takes of every video."""
+    from bscode_studio.art import edit, prepare
+    from bscode_studio.art.look import Look, Shot
+
+    made: list[list] = []
+    real = prepare.join_takes
+
+    def small(takes, out, size, work):
+        assert size == prepare.REEL_SIZE
+        made.append(list(takes))
+        return real(takes, out, (90, 160), work)
+
+    def look(svc, assets):
+        return Look([b"sheet"], [Shot(n, 4.0, 20, 90) for n, a in assets if a.kind == "video"])
+
+    monkeypatch.setattr(prepare, "join_takes", small)
+    monkeypatch.setattr(edit, "edit_look", look)
+    return made

@@ -9,16 +9,15 @@ import numpy as np
 import pytest
 from sqlalchemy import select
 
-from bscode_studio.art import build, edit, posts, prepare, runner
+from bscode_studio.art import build, posts, prepare, runner
 from bscode_studio.art.intake import ArtError, add_asset, create_batch
-from bscode_studio.art.look import Look, Shot
 from bscode_studio.art.posts import SoundSpec
 from bscode_studio.authoring.base import AuthorError
 from bscode_studio.authoring.chain import ChainAuthor
 from bscode_studio.db.models import ArtPost, ArtPublication
 from bscode_studio.domain.enums import ArtState, PubStatus
 from tests.art_meta import START, TOKEN, Clock, FakeMeta
-from tests.art_support import clip, frame, media, save_song, solid, song, texture
+from tests.art_support import clip, frame, media, quick_edits, save_song, solid, song, texture
 
 pytestmark = pytest.mark.render
 
@@ -83,21 +82,8 @@ def add(svc, batch, tmp_path):
 
 @pytest.fixture
 def made(monkeypatch) -> list[list[prepare.Take]]:
-    """Small pictures and a look without ffmpeg, to go fast. Holds the takes of every video."""
-    found: list[list[prepare.Take]] = []
-    real = prepare.join_takes
-
-    def small(takes, out, size, work):
-        assert size == prepare.REEL_SIZE
-        found.append(list(takes))
-        return real(takes, out, (90, 160), work)
-
-    def look(svc, assets):
-        return Look([b"sheet"], [Shot(n, 4.0, 20, 90) for n, a in assets if a.kind == "video"])
-
-    monkeypatch.setattr(prepare, "join_takes", small)
-    monkeypatch.setattr(edit, "edit_look", look)
-    return found
+    """The takes of every video that was made."""
+    return quick_edits(monkeypatch)
 
 
 @pytest.fixture

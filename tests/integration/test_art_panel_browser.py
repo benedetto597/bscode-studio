@@ -24,7 +24,7 @@ from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.voice.clean import run_ffmpeg
 from bscode_studio.web import app as web_app
 from bscode_studio.web import pin as pin_mod
-from tests.art_support import clip, media, texture
+from tests.art_support import clip, media, quick_edits, texture
 
 pytestmark = [pytest.mark.browser, pytest.mark.render]
 AXE = Path(__file__).resolve().parents[1] / "assets" / "axe-core" / "axe.min.js"
@@ -93,6 +93,18 @@ def ready_post(svc, batch: str, ids: list[str]) -> str:
     post_id = posts.create_post(svc, batch, ids)
     posts.prepare_post(svc, post_id)
     return post_id
+
+
+def new_edit(svc, tmp_path) -> str:
+    """An edited reel of two clips and a photo that waits for its song."""
+    clips = [clip(tmp_path / f"c{n}.mp4", 8, tone=None) for n in range(2)]
+    texture(7).save(tmp_path / "c.jpg")
+    batch, ids = fill_batch(svc, [*map(str, clips), str(tmp_path / "c.jpg")], tmp_path)
+    return posts.create_edit(svc, batch, ids)
+
+
+def cuts(svc, post_id: str) -> list[dict]:
+    return row(svc, post_id).edit["cuts"]
 
 
 def row(svc, post_id: str) -> ArtPost:
@@ -244,10 +256,105 @@ def test_the_frame_on_screen_becomes_the_cover(art, phone, pieces, tmp_path):
     assert row(svc, post_id).cover_second == pytest.approx(2.54, abs=0.05)
 
 
+def test_an_edit_from_the_batch_to_its_cuts(art, phone, tmp_path, monkeypatch):
+    """All of it with the keyboard, on a 320 px phone."""
+    base, svc = art
+    quick_edits(monkeypatch)
+    phone.set_viewport_size({"width": 320, "height": 780})
+    post_id = new_edit(svc, tmp_path)
+    batch = row(svc, post_id).batch_id
+    posts.delete_post(svc, post_id)
+    phone.goto(f"{base}/art/batches/{batch}")
+    button = phone.get_by_role("button", name="Hacer un reel editado")
+    boxes = phone.locator("#art-free input[type=checkbox]")
+    boxes.nth(2).check()  # the photo
+    assert not button.is_visible()
+    boxes.nth(0).check()
+    boxes.nth(1).check()
+    button.focus()
+    phone.keyboard.press("Enter")
+    phone.wait_for_url("**/art/posts/*")
+    post_id = phone.url.rsplit("/", 1)[1]
+    phone.locator("#art-state").get_by_text("Pon la canción para armar el edit").wait_for()
+    assert not phone.locator("#art-cuts").is_visible()
+
+    sound = phone.locator("#art-sound")
+    assert sound.locator("option").count() == 3  # not the sound of the video
+    sound.locator("select").select_option("none")
+    phone.get_by_role("button", name="Armar edit").press("Enter")
+    rows = phone.locator("#art-cuts [data-cut]")
+    rows.first.wait_for()  # the list comes by itself when the video is ready
+    wait_ready(phone)
+    first = cuts(svc, post_id)
+    assert rows.count() == len(first) >= 4
+    total = phone.locator("#art-cuts [data-total]")
+    before = float(total.inner_text().split()[0])
+
+    def seconds(n: int) -> float:
+        return float(rows.nth(n).locator("output").inner_text().split()[0])
+
+    def press(name: str) -> None:
+        phone.get_by_role("button", name=name, exact=True).press("Enter")
+
+    apply = phone.get_by_role("button", name="Aplicar cambios")
+    assert apply.is_disabled()
+    was = seconds(1)
+    press("Alargar el tramo 2")
+    assert seconds(1) == was + 0.5 and float(total.inner_text().split()[0]) == before + 0.5
+    press("Acortar el tramo 2")
+    press("Acortar el tramo 2")
+    assert seconds(1) == was - 0.5
+    press("Bajar el tramo 1")
+    focused = phone.evaluate("() => document.activeElement.getAttribute('aria-label')")
+    assert focused == "Bajar el tramo 2"  # it goes with its cut, ready to go on
+    press("Quitar el tramo 3")
+    assert rows.count() == len(first) - 1
+    assert phone.evaluate("() => !!document.activeElement.closest('#art-cuts')")
+    phone.get_by_role("button", name="Aprobar").click()
+    phone.get_by_text("Falta guardar este cambio").first.wait_for()
+    assert row(svc, post_id).state is ArtState.ready
+
+    wide = phone.evaluate("() => document.documentElement.scrollWidth")
+    assert wide <= 320
+    apply.press("Enter")
+    phone.wait_for_function(
+        "n => document.querySelectorAll('#art-cuts [aria-current=true]').length === 1 && "
+        "document.querySelector('#art-cuts [aria-current=true]').textContent.trim() === n",
+        arg="2",
+    )
+    wait_ready(phone)
+    now = cuts(svc, post_id)
+    wanted = [first[1], first[0], *first[3:]]
+    assert [(c["asset_id"], c["start"]) for c in now] == [
+        (c["asset_id"], c["start"]) for c in wanted
+    ]
+    assert now[0]["seconds"] == first[1]["seconds"] - 0.5
+    assert phone.evaluate("() => document.activeElement !== document.body")
+    assert phone.evaluate("window.__csp") == []
+
+
+def test_cuts_out_of_limits_cannot_be_applied_and_say_why(art, phone, tmp_path, monkeypatch):
+    base, svc = art
+    quick_edits(monkeypatch)
+    post_id = new_edit(svc, tmp_path)
+    posts.set_sound(svc, post_id, posts.SoundSpec("none"))
+    posts.prepare_post(svc, post_id)
+    phone.goto(f"{base}/art/posts/{post_id}")
+    rows = phone.locator("#art-cuts [data-cut]")
+    while sum(c["seconds"] for c in cuts(svc, post_id)[-rows.count() :]) >= 8:
+        phone.get_by_role("button", name="Quitar el tramo 1", exact=True).click()
+    assert phone.get_by_role("button", name="Aplicar cambios").is_disabled()
+    assert phone.get_by_text("Un reel editado dura entre 8 y 60 segundos").is_visible()
+    phone.get_by_role("button", name="Deshacer").click()
+    assert rows.count() == len(cuts(svc, post_id))
+    assert not phone.get_by_text("Un reel editado dura entre 8 y 60 segundos").is_visible()
+
+
 @pytest.fixture
-def screens(art, pieces, tmp_path):
+def screens(art, pieces, tmp_path, monkeypatch):
     """Every kind of page of the section."""
     base, svc = art
+    quick_edits(monkeypatch)
     batch, ids = fill_batch(svc, pieces, tmp_path)
     second, more = fill_batch(svc, [*pieces, *pieces], tmp_path)
     reel, carousel = ready_post(svc, batch, [ids[2]]), ready_post(svc, second, more[:5])
@@ -272,6 +379,12 @@ def screens(art, pieces, tmp_path):
             s.commit()
     paths = ["/", "/art/marca_uno", f"/art/batches/{batch}", f"/art/batches/{second}"]
     paths += [f"/art/posts/{p}" for p in (reel, carousel, approved, failed, sent)]
+    waiting, edited = (new_edit(svc, tmp_path) for _ in range(2))
+    posts.set_sound(svc, edited, posts.SoundSpec("none"))
+    posts.prepare_post(svc, edited)
+    posts.change_cuts(svc, edited, 1, [(n, c["seconds"]) for n, c in enumerate(cuts(svc, edited))])
+    posts.prepare_post(svc, edited)
+    paths += [f"/art/posts/{p}" for p in (waiting, edited)]
     return base, paths
 
 
