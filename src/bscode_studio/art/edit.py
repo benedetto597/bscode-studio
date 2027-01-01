@@ -13,6 +13,7 @@ from bscode_studio.art.beats import Pulse, song_pulse, steady
 from bscode_studio.art.cuts import (
     MAX_EDIT,
     MIN_EDIT,
+    MIN_MATERIAL,
     Cut,
     EditPlan,
     Placed,
@@ -33,8 +34,6 @@ from bscode_studio.pipeline.services import Services
 from bscode_studio.terminal_art.audio import AudioCut, check_audio
 
 KEEP_VERSIONS = 5
-_MIN_MATERIAL = 9.0
-_MIN_ROOM = 9.0
 _EPS = 1e-6
 
 
@@ -115,14 +114,14 @@ def _default_cover(cuts: Sequence[Cut]) -> float:
 
 def check_material(pieces: Sequence[tuple[ArtPostItem, ArtAsset] | ArtAsset]) -> None:
     """Ensure the selected pieces sum to at least 9 seconds of usable material."""
-    if round(material(_sources(pieces)), 1) < _MIN_MATERIAL:
+    if round(material(_sources(pieces)), 1) < MIN_MATERIAL:
         raise ArtError("Estos clips son muy cortos para un edit: deben sumar al menos 9 segundos")
 
 
 def song_room(duration: float, start: float) -> float:
     """Usable seconds of song from ``start`` (at most 60 s), requiring at least 9 s."""
     room = min(MAX_EDIT, float(duration) - float(start))
-    if room < _MIN_ROOM:
+    if room < MIN_MATERIAL:
         raise ArtError("Desde ahí quedan menos de 9 segundos de canción: elige otro comienzo")
     return room
 

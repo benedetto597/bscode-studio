@@ -10,14 +10,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from bscode_studio.art.cuts import Source, material
+from bscode_studio.art.cuts import MIN_MATERIAL, Source, material
 from bscode_studio.art.look import Look
 from bscode_studio.art.texts import clean_hashtags, invented, without_invented
 from bscode_studio.authoring.base import load_template, render_prompt
 from bscode_studio.db.models import SocialPost
 
 Kind = Literal["photo", "carousel", "reel", "edit"]
-MIN_MATERIAL, LONG_CLIP, MAX_HASHTAGS, MAX_TEXT = 9.0, 20.0, 5, 2200
+LONG_CLIP, MAX_HASHTAGS, MAX_TEXT = 20.0, 5, 2200
 ONE_EACH = "Una por pieza"
 
 _MIN_RESULTS = 10
