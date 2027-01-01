@@ -1,5 +1,12 @@
 # Checkpoint — bscode-studio MVP
 
+## A restart of the panel waits for its jobs (merged to `main`, 2027-01-01)
+
+- `GET /busy` says what the panel is working on; `restart-panel.ps1` and `update-stable.ps1 -Restart` wait
+  up to 15 minutes for it before they stop anything or change the code. `-Force` does not wait.
+- **Next, in `feat/arte-lote`**: a shorter batch page, delete a batch, suggested texts for every way of
+  making a post, and styles that a phone never keeps old.
+
 ## Art: proposals per batch and edited reels (merged to `main`, 2027-01-01)
 
 - Spec and plan: private docs repo, `2027-01-01-arte-propuestas-y-edit(-design).md` (11 tasks).
