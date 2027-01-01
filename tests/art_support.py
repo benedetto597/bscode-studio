@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import struct
+import wave
 from pathlib import Path
 
 import numpy as np
@@ -122,3 +123,53 @@ def frame(path: Path, second: float, out: Path) -> Image.Image:
 
 def close(a: tuple[int, ...], b: tuple[int, ...], margin: int = 14) -> bool:
     return max(abs(x - y) for x, y in zip(a, b, strict=True)) <= margin
+
+
+def solid(path: Path, color: tuple[int, int, int], seconds: float = 3, size=(160, 120)) -> Path:
+    """A clip of one color, to know from which clip a frame comes."""
+    shade = f"color=c=0x{color[0]:02x}{color[1]:02x}{color[2]:02x}:size={size[0]}x{size[1]}:rate=30"
+    encode = ["-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"]
+    run_ffmpeg(["-y", "-f", "lavfi", "-t", str(seconds), "-i", shade, *encode, str(path)])
+    return path
+
+
+SONG_RATE = 22_050
+
+
+def song(bpm: float, seconds: float, *, soft: bool = False, seed: int = 0):
+    """Samples of a made-up song and the second of each of its beats. ``soft`` has no drums."""
+    rng = np.random.default_rng(seed)
+    out = rng.normal(0, 0.004, round(seconds * SONG_RATE))
+    beat = 60 / bpm
+    beats = np.arange(rng.uniform(0.1, 0.6), seconds - 0.3, beat)
+    hit = np.arange(SONG_RATE // 4) / SONG_RATE
+    kick = np.sin(2 * np.pi * (50 + 80 * np.exp(-hit * 30)) * hit) * np.exp(-hit * 12)
+    noise = rng.normal(0, 1, len(hit))
+
+    def add(second: float, sound: np.ndarray) -> None:
+        at = round(second * SONG_RATE)
+        room = out[at : at + len(sound)]
+        room += sound[: len(room)]
+
+    for n, second in enumerate(beats):
+        if not soft:
+            add(second, kick * (0.3 if n % 2 else 0.9))
+            if n % 2:
+                add(second, 0.4 * noise * np.exp(-hit * 22))
+            for part in (0, 0.5):
+                add(second + part * beat, 0.12 * noise * np.exp(-hit * 70))
+        if soft or n % 4 == 0:
+            tone = 220 * 2 ** (rng.choice([0, 3, 5, 7, -2]) / 12)
+            t = np.arange(round(beat * (1.5 if soft else 4) * SONG_RATE)) / SONG_RATE
+            chord = sum(np.sin(2 * np.pi * tone * k * t) for k in (1, 1.26, 1.5, 2))
+            add(second, 0.09 * chord * np.exp(-t * 1.8) * np.minimum(1, t * 60))
+    return out.astype(np.float32), beats
+
+
+def save_song(path: Path, samples: np.ndarray) -> Path:
+    with wave.open(str(path), "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(SONG_RATE)
+        out.writeframes((np.clip(samples, -1, 1) * 32767).astype("<i2").tobytes())
+    return path
