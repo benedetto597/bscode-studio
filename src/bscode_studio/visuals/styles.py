@@ -74,19 +74,21 @@ STYLES: Mapping[Engine, tuple[Style, ...]] = {
             "camara",
             "Cámara",
             "La cámara se acerca y el objeto queda quieto",
-            "only the camera moves; best for a place or a thing with detail",
+            "only the camera moves and it never goes wrong; best for a place, a thing with "
+            "detail, and any flat or paper look",
         ),
         Style(
             "accion",
             "Acción",
             "El objeto hace un solo cambio",
-            "the object does one simple change; best when the verb is the idea: opens, falls",
+            "one big solid part of the object does one simple change: it opens, closes, falls or "
+            "turns; only with objeto_3d, never with an isometric, flat or paper look",
         ),
         Style(
             "ambiente",
             "Ambiente",
             "Un vaivén suave que se repite",
-            "a soft sway that repeats; best for something that waits, works or stays on",
+            "one thing sways softly and repeats; best for something that waits, works or stays on",
         ),
     ),
 }

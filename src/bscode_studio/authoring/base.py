@@ -229,6 +229,13 @@ def direction_prompt(
     )
 
 
+_CLIP_REVIEW_RULE = (
+    'Compare the moments with the first one. It is "bad" when at any moment something appears, '
+    "disappears or multiplies, when there are see-through copies or a blurred double, or when "
+    "the object turns into another one."
+)
+
+
 def picture_review_prompt(
     subject: str,
     motion: str,
@@ -238,11 +245,16 @@ def picture_review_prompt(
     move: str = "accion",
 ) -> str:
     what = (
-        "The image has three moments of one short clip, from left to right: start, middle, end."
+        "The image has five moments of one short clip, from left to right, from its start to its "
+        "end."
         if clip
         else "The image is one picture."
     )
-    expect = f"{PICTURES[look].expect} {CLIPS[move].expect}" if clip else PICTURES[look].expect
+    expect = (
+        " ".join(filter(None, (PICTURES[look].expect, CLIPS[move].expect)))
+        if clip
+        else PICTURES[look].expect
+    )
     return render_prompt(
         load_template("picture_review.md"),
         what=what,
@@ -250,6 +262,7 @@ def picture_review_prompt(
         motion_line=f"And this should happen: {json.dumps(motion)}" if clip else "",
         narration=json.dumps(narration, ensure_ascii=False),
         expect=f"The style is right when: {expect}",
+        clip_rule=_CLIP_REVIEW_RULE if clip else "",
     )
 
 

@@ -80,6 +80,16 @@
   }
 }
 
+/* The scale keeps the corners of the picture out of sight. */
+@keyframes bdSway {
+  from {
+    transform: translateY(-0.6%) rotate(-1.5deg) scale(1.08);
+  }
+  to {
+    transform: translateY(0.6%) rotate(1.5deg) scale(1.08);
+  }
+}
+
 /* The picture as one more piece: framed above the text, or in place of a drawing. Pictures are
  * vertical with the subject around 22 % of their height, so that is what the crop centres. */
 .pic-frame,

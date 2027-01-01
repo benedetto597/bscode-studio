@@ -152,14 +152,15 @@ def ingest_clip(
     beat_id: str,
     bg: str,
     prepare: Callable[[Image.Image], Image.Image] = lambda img: img,
+    size: tuple[int, int] = CLIP_SIZE,
 ) -> int:
     """Turn ``src`` into numbered frames, so the render can jump to any of them.
-    ``prepare`` gets each one, in order, at its final size.
+    ``prepare`` gets each one, in order, at ``size``; what it returns is stored as it is.
 
     Returns how many were written. The previous frames stay if ``src`` cannot be read."""
     out = frames_dir(mdir, beat_id)
     out.parent.mkdir(parents=True, exist_ok=True)
-    width, height = CLIP_SIZE
+    width, height = size
     fit = (
         f"fps={CLIP_FPS},scale={width}:{height}:force_original_aspect_ratio=increase:flags=lanczos,"
         f"crop={width}:{height}"

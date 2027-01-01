@@ -21,9 +21,9 @@ class PictureRecipe:
 
 @dataclass(frozen=True)
 class ClipRecipe:
-    prompt: str  # {motion}
     think: str
-    expect: str
+    prompt: str = ""  # {motion}; empty when the studio moves the picture by code
+    expect: str = ""
 
 
 _BLANK = (
@@ -131,40 +131,37 @@ PICTURES: Mapping[str, PictureRecipe] = {
 }
 
 CLIPS: Mapping[str, ClipRecipe] = {
+    # The studio moves the camera by code: no clip is asked for.
     "camara": ClipRecipe(
-        prompt=(
-            "The camera moves slowly and steadily toward the subject in one continuous shot. "
-            "Everything in the picture is completely still, like a photograph: nothing moves, "
-            "changes or appears, and the subject keeps its shape, materials and colors. The dark "
-            "background stays empty. Soft light, no text, no cuts."
-        ),
         think="Nothing moves but the camera: say in `motion` which part it goes toward.",
         expect="Only the camera moves, toward the subject; the subject itself must stay still.",
     ),
     "accion": ClipRecipe(
         prompt=(
-            "Static camera, one continuous shot. {motion}. The movement is slow, smooth and "
-            "clearly visible, the object keeps its shape, materials and colors, the dark "
-            "background stays still and empty. Miniature 3D plastic model, soft studio light, no "
-            "text, no cuts."
+            "Static camera, locked off, one continuous shot. {motion}. The movement is slow, "
+            "smooth and clearly visible. It is always the same single object: it keeps its shape, "
+            "materials, colors and place, and nothing else appears. The dark background stays "
+            "still and empty. Soft studio light, no text, no cuts."
         ),
         think=(
             "The one change that happens to that same object, from how it starts to how it ends: "
             "one rigid part that opens, falls, turns or slides. Nothing that melts, multiplies or "
-            "turns into something else."
+            "turns into something else. The part is big and solid: never paper, cloth, liquid, "
+            "many small pieces or something that comes in from outside."
         ),
         expect="The object does one change and keeps its shape.",
     ),
     "ambiente": ClipRecipe(
         prompt=(
-            "Static camera, one continuous shot, a calm loop. {motion}. The movement is very small "
-            "and soft, like breathing, and ends exactly where it started. Everything else is "
-            "still, the subject keeps its shape, materials and colors, the dark background stays "
-            "empty. Soft light, no text, no cuts."
+            "Static camera, locked off, one continuous shot, a calm loop. {motion}. The movement "
+            "is very small and soft, like breathing, and ends exactly where it started. Everything "
+            "else is still, the subject keeps its shape, materials and colors, the dark background "
+            "stays empty. Soft light, no text, no cuts."
         ),
         think=(
             "A very small movement that repeats and comes back to where it started: it sways, "
-            "floats, swings, or one part turns slowly."
+            "floats, swings, or one part turns slowly. Only one thing moves; never pages, cloth, "
+            "liquid or many pieces."
         ),
         expect="A small soft movement that comes back; barely moving is right.",
     ),

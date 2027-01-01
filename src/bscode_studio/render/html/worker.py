@@ -48,6 +48,7 @@ def run(job_path: Path) -> Path:
             int(b["frames"]),
             int(b["fps"]),
             travel=bool(b.get("travel", False)),
+            sway=bool(b.get("sway", False)),
         )
         for beat_id, b in (job.get("backdrops") or {}).items()
     }

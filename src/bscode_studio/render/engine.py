@@ -219,6 +219,7 @@ def _backdrops(sb: Storyboard, mdir: Path) -> dict[str, dict[str, Any]]:
             "frames": v.frames,
             "fps": CLIP_FPS,
             "travel": v.move == "camara" and not v.frames,
+            "sway": v.move == "ambiente" and not v.frames,
         }
         for beat_id, v in load_visuals(mdir).items()
         if kinds.get(beat_id) in BACKDROP_KINDS and v.engine != Engine.claude

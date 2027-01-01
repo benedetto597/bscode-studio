@@ -34,6 +34,7 @@ from bscode_studio.world.timeline import plan_world
 
 EXIT_SECONDS = 0.30
 BACKDROP_FADE = 0.40
+SWAY_SECONDS = 2.4
 CUSTOM_TEMPLATE = "kinds/custom.html.j2"
 
 
@@ -130,11 +131,12 @@ def _backdrop_view(
     scene, or as a piece of it. The opening scene shows it from the first frame."""
     if backdrop is None or beat.kind not in BACKDROP_KINDS:
         return None
-    move = (
-        f"bdTravel {duration:.4f}s ease-in-out {start:.4f}s both"
-        if backdrop.travel
-        else f"bdPush {duration:.4f}s linear {start:.4f}s both"
-    )
+    if backdrop.travel:
+        move = f"bdTravel {duration:.4f}s ease-in-out {start:.4f}s both"
+    elif backdrop.sway:
+        move = f"bdSway {SWAY_SECONDS:.4f}s ease-in-out {start:.4f}s infinite alternate both"
+    else:
+        move = f"bdPush {duration:.4f}s linear {start:.4f}s both"
     return {
         "full": beat.kind in FULL_BACKDROP_KINDS,
         "url": staged_backdrop(beat.id, backdrop),

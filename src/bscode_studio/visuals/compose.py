@@ -20,6 +20,7 @@ FULL_FRAME = 0.85  # taller than this there is no single subject: it is a textur
 MAX_WARM = 0.35  # the second brand colour is for details
 FEATHER = 0.08
 PIECE_ROOM = 0.84  # of a small piece: the camera moves up to 12 % closer
+SQUARE_ROOM = 1.4  # square sent to the video engine, in longest sides of the subject
 MAX_ZOOM = 1.6
 _NOISE = 0.10
 MAX_BACKGROUND = 0.7  # lighter than this it is not the dark background that was asked for
@@ -127,6 +128,34 @@ def piece_zoom(img: Image.Image) -> float:
     middle = sum(WINDOW) / 2
     reach = 2 * max(0.5 - left, right - 0.5, (middle - top) * 16 / 9, (bottom - middle) * 16 / 9)
     return float(min(MAX_ZOOM, max(1.0, PIECE_ROOM / reach)))
+
+
+def subject_square(img: Image.Image) -> tuple[int, int, int] | None:
+    """``(x, y, side)`` in pixels of a square around the subject, or None when there is no single
+    subject. Includes room for movement and for the 90x160 rounding of :func:`_subject`."""
+    _, box = _subject(img)
+    if box is None:
+        return None
+    left, top, right, bottom = box
+    if bottom - top > FULL_FRAME:
+        return None
+    width, height = img.size
+    longest = max((right - left) * width, (bottom - top) * height)
+    # _subject works on 90x160, so its box can be up to one reduced pixel off on each side.
+    pad = 2 * max(width / 90, height / 160)
+    side = min(width, height, max(1, round(SQUARE_ROOM * longest), round(longest + pad)))
+    x = round((left + right) / 2 * width - side / 2)
+    y = round((top + bottom) / 2 * height - side / 2)
+    return max(0, min(width - side, x)), max(0, min(height - side, y)), side
+
+
+def put_back(made: Image.Image, still: Image.Image, square: tuple[int, int, int]) -> Image.Image:
+    """Copy ``still`` with ``made`` resized into ``square`` and blended in with soft edges."""
+    x, y, side = square
+    out = still.convert("RGB").copy()
+    patch = made.convert("RGB").resize((side, side), Image.Resampling.LANCZOS)
+    out.paste(patch, (x, y), _soft_edges((side, side)))
+    return out
 
 
 def raise_subject(img: Image.Image) -> Image.Image:

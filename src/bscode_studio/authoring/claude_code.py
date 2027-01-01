@@ -217,7 +217,7 @@ class ClaudeCodeAuthor:
         look: str = "objeto_3d",
         move: str = "accion",
     ) -> PictureReview:
-        """``image``: a picture, or three moments of a clip side by side."""
+        """``image``: a picture, or five moments of a clip side by side."""
         prompt = picture_review_prompt(subject, motion, narration, clip, look, move)
         payload = self._call(prompt, picture_review_schema(), image=image)
         return PictureReview.model_validate(payload)

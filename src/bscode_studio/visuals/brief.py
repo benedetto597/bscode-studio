@@ -46,7 +46,7 @@ class VisualPlan(BaseModel):
 
 
 class PictureReview(BaseModel):
-    """What Claude says after looking at a finished picture or at three moments of a clip."""
+    """What Claude says after looking at a finished picture or at five moments of a clip."""
 
     verdict: Literal["good", "weak", "bad"]
     problem: str = ""  # Spanish
