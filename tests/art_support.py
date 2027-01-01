@@ -194,3 +194,18 @@ def quick_edits(monkeypatch) -> list[list]:
     monkeypatch.setattr(prepare, "join_takes", small)
     monkeypatch.setattr(edit, "edit_look", look)
     return made
+
+
+def saved_plan(svc, batch_id: str, options: list[dict]) -> str:
+    """A proposal that is ready, without asking anyone."""
+    from bscode_studio.db.models import ArtPlan, new_id
+    from bscode_studio.domain.enums import PlanState
+
+    plan = ArtPlan(id=new_id(), batch_id=batch_id, state=PlanState.ready, source="claude")
+    plan.options = options
+    plan.created_at = plan.updated_at = svc.clock()
+    plan_id = plan.id
+    with svc.session_factory() as session:
+        session.add(plan)
+        session.commit()
+    return plan_id

@@ -15,8 +15,9 @@ from test_panel_behavior import browser  # noqa: F401 - fixture
 from test_panel_csp_browser import WATCH
 from test_panel_mobile_a11y import _FOCUS_PROBLEMS, _SMALL_TARGETS, MIN_TARGET
 
-from bscode_studio.art import posts
+from bscode_studio.art import plans, posts
 from bscode_studio.art.intake import add_asset, create_batch
+from bscode_studio.authoring.chain import ChainAuthor
 from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.doctor import Check
 from bscode_studio.domain.enums import ArtState, PubStatus
@@ -24,7 +25,7 @@ from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.voice.clean import run_ffmpeg
 from bscode_studio.web import app as web_app
 from bscode_studio.web import pin as pin_mod
-from tests.art_support import clip, media, quick_edits, texture
+from tests.art_support import clip, media, quick_edits, saved_plan, texture
 
 pytestmark = [pytest.mark.browser, pytest.mark.render]
 AXE = Path(__file__).resolve().parents[1] / "assets" / "axe-core" / "axe.min.js"
@@ -353,6 +354,110 @@ def test_cuts_out_of_limits_cannot_be_applied_and_say_why(art, phone, tmp_path, 
     assert not phone.get_by_text("Un reel editado dura entre 8 y 60 segundos").is_visible()
 
 
+def proposed(kind: str, pieces: list[int], **more) -> dict:
+    """One post of a saved proposal."""
+    base = {"kind": kind, "pieces": pieces, "why": "abre con la obra terminada", "basis": "general"}
+    texts = {"caption": "Una obra " * 12, "hashtags": ["#arte", "#retrato"], "alt": {}}
+    return base | texts | {"removed": []} | more
+
+
+def proposals() -> list[dict]:
+    """Two ways to share out six pieces: two photos and a video, twice."""
+    first = [
+        proposed("edit", [3, 6, 1], basis="data", removed=["acuarela", "30x40"]),
+        proposed("carousel", [2, 4]),
+    ]
+    each = [proposed("reel" if n in (3, 6) else "photo", [n]) for n in range(1, 7)]
+    return [
+        {
+            "title": "Un reel editado y un carrusel con lo mejor",
+            "recommended": True,
+            "posts": first,
+            "unused": {"5": "se parece mucho a la pieza 2"},
+            "results": 12,
+        },
+        {"title": "Una por pieza", "recommended": False, "posts": each, "unused": {}, "results": 0},
+    ]
+
+
+def test_upload_proposes_and_uses_at_320_px_with_the_keyboard(art, phone, pieces):
+    """From the files of the phone to the posts, without touching the screen."""
+    base, svc = art
+    phone.set_viewport_size({"width": 320, "height": 780})
+    answer = {
+        "pieces": [
+            {"piece": n, "caption": f"Pieza {n}", "hashtags": [], "alt": ""} for n in (1, 2, 3)
+        ],
+        "options": [
+            {
+                "title": "Juntas",
+                "posts": [
+                    {"kind": "carousel", "pieces": [2, 1], "why": "van juntas", "basis": "general"}
+                    | {"caption": "Las dos", "hashtags": []},
+                    {"kind": "reel", "pieces": [3], "why": "se explica solo", "basis": "general"}
+                    | {"caption": "El proceso", "hashtags": []},
+                ],
+                "unused": [],
+            }
+        ],
+    }
+
+    class Claude:
+        name = "claude"
+
+        def answer(self, prompt, schema, images=()):
+            return answer
+
+    svc.author = ChainAuthor([Claude()])
+    phone.goto(f"{base}/art/marca_uno")
+    phone.locator("#art-upload input[type=file]").set_input_files(pieces)
+    phone.get_by_role("button", name="Subir lote").press("Enter")
+    phone.wait_for_url("**/art/batches/*")
+    radios = phone.locator("#art-proposals input[type=radio]")
+    radios.first.wait_for()  # nobody had to ask for it
+    assert radios.count() == 2 and radios.nth(0).is_checked()
+    together = phone.locator("#art-proposals").get_by_text("Las dos")
+    apart = phone.locator("#art-proposals").get_by_text("Pieza 1", exact=True)
+    assert together.is_visible() and not apart.first.is_visible()  # one at a time
+    radios.nth(0).focus()
+    phone.keyboard.press("ArrowDown")
+    assert radios.nth(1).is_checked() and not together.is_visible()
+    phone.keyboard.press("ArrowUp")
+    wide = phone.evaluate("() => document.documentElement.scrollWidth")
+    assert wide <= 320
+    use = phone.get_by_role("button", name="Usar esta propuesta")
+    use.press("Enter")
+    posts_list = phone.locator("#art-posts")
+    posts_list.get_by_text("Carrusel de 2").wait_for()
+    assert posts_list.get_by_text("Reel", exact=True).count() == 1
+
+    def made() -> list[str]:
+        with svc.session_factory() as s:
+            return sorted(p.id for p in s.scalars(select(ArtPost)))
+
+    before = made()
+    posts.set_text(svc, _carousel(svc), "Mi texto", [], {})
+    phone.locator("#art-proposals summary").first.press("Enter")
+    radios.nth(1).check()
+    use.press("Enter")
+    dialog = phone.locator("#confirm-dialog")
+    dialog.get_by_text("Carrusel de 2: el texto").wait_for()
+    dialog.locator("[data-confirm-cancel]").press("Enter")
+    dialog.wait_for(state="hidden")
+    assert made() == before
+    use.press("Enter")  # it asks again: the no of before is not a yes
+    dialog.get_by_text("Carrusel de 2: el texto").wait_for()
+    dialog.locator("[data-confirm-ok]").press("Enter")
+    posts_list.get_by_text("Foto", exact=True).first.wait_for()
+    assert len(made()) == 3 and not set(made()) & set(before)
+    assert phone.evaluate("window.__csp") == []
+
+
+def _carousel(svc) -> str:
+    with svc.session_factory() as s:
+        return s.scalar(select(ArtPost.id).where(ArtPost.caption == "Las dos"))
+
+
 @pytest.fixture
 def screens(art, pieces, tmp_path, monkeypatch):
     """Every kind of page of the section."""
@@ -388,6 +493,15 @@ def screens(art, pieces, tmp_path, monkeypatch):
     posts.change_cuts(svc, edited, 1, [(n, c["seconds"]) for n, c in enumerate(cuts(svc, edited))])
     posts.prepare_post(svc, edited)
     paths += [f"/art/posts/{p}" for p in (waiting, edited)]
+    for state in ("ready", "used", "thinking", "nothing"):
+        lot, _ = fill_batch(svc, [*pieces, *pieces], tmp_path)
+        if state in ("ready", "used"):
+            plan = saved_plan(svc, lot, proposals())
+        if state == "used":
+            plans.apply_option(svc, plan, 0)
+        if state == "thinking":
+            plans.start_plan(svc, lot)
+        paths.append(f"/art/batches/{lot}")
     return base, paths
 
 
