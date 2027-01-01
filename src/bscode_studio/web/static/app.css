@@ -2203,6 +2203,8 @@ details > summary {
 .tabbar:has(a:nth-child(5)) { grid-template-columns: 1fr 1fr 1fr minmax(max-content, 1.35fr) 1fr; }
 .thumb-sq { width: 72px; aspect-ratio: 1; }
 .art-row { min-height: 0; }
+.notice-slim.group { margin-bottom: 28px; }
+.art-card .btn + .hint { margin-top: 10px; }
 .art-detail { overflow-wrap: anywhere; }
 .art-note { overflow-wrap: anywhere; }
 .art-card { margin: 0 0 16px; }

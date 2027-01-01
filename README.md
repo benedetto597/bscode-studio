@@ -62,6 +62,7 @@ Design decisions are documented in [docs/adr/](docs/adr/) ([0001 hybrid authorin
 | Instagram Reels | Meta Graph API `v23.0` (`rupload`) | Publisher loop, resumable (`igc:`/`igp:`) | `ENABLE_INSTAGRAM` |
 | Facebook Reels | Meta Graph API `v23.0` (`rupload`) | Publisher loop, resumable (`fbv:`/`fbf:`) | `ENABLE_FACEBOOK` |
 | TikTok | Login Kit v2 (PKCE) + Content Posting API v2 | Publisher loop, inbox/draft upload (`ttp:`) | `ENABLE_TIKTOK` |
+- **Art accounts:** A separate section for accounts that post artwork. A batch of photos and videos is uploaded from the phone, its pieces become photos, carousels or reels with a drag-free editor (order, text, alt text, crop or paper-colored margins, and for reels a cut, a cover and a song), and every approved post takes the next free day of that account and goes out by itself on Instagram and Facebook, with no manual fallback. See [docs/arte.md](docs/arte.md).
 - **Companion code examples:** Validates code snippets in isolation, scans for secrets (built-in regex + optional `gitleaks`), and commits them to a public GitHub examples repository (`EXAMPLES_REPO`) on first platform approval.
 - **Environment diagnostics:** `bscode-studio doctor` verifies `ffmpeg`/`ffprobe`, bundled fonts, writable data/secrets directories, Playwright Chromium, `gh` auth, `claude` CLI, YouTube/Meta OAuth tokens, Tailscale, and free disk space.
 
