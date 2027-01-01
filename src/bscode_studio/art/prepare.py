@@ -5,7 +5,10 @@ from __future__ import annotations
 import io
 import math
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from PIL import Image, ImageOps
 
@@ -32,13 +35,36 @@ _MAX_RATIO = 1.91
 _MIN_PHOTO_WIDTH = 1080
 _MAX_PHOTO_WIDTH = 1440
 _ENCODE_TIMEOUT = 1200
-_VIDEO_ENCODE = (
-    "-c:v libx264 -preset veryfast -crf 19 -maxrate 10M -bufsize 20M -pix_fmt yuv420p "
+_FPS = 30
+_EDIT_ERROR = "No pude armar el edit"
+_VIDEO_FORMAT = (
+    "-pix_fmt yuv420p "
     "-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv "
-    "-fps_mode cfr -r 30 -g 60 -keyint_min 60 -sc_threshold 0 -flags +cgop"
+    f"-fps_mode cfr -r {_FPS}"
 ).split()
+_VIDEO_ENCODE = [
+    *"-c:v libx264 -preset veryfast -crf 19 -maxrate 10M -bufsize 20M".split(),
+    *_VIDEO_FORMAT,
+    *"-g 60 -keyint_min 60 -sc_threshold 0 -flags +cgop".split(),
+]
+_TAKE_ENCODE = [
+    *"-c:v libx264 -preset veryfast -crf 12 -bf 0".split(),
+    *_VIDEO_FORMAT,
+    *"-video_track_timescale 30000 -an -f mp4".split(),
+]
 _AUDIO_ENCODE = "-c:a aac -ar 48000 -ac 2 -b:a 192k".split()
 _MP4_CLEAN = "-movflags +faststart -map_metadata -1 -map_chapters -1 -dn -sn -f mp4".split()
+
+
+@dataclass(frozen=True)
+class Take:
+    """One clip or photo slice to cut and join into an edited reel."""
+
+    src: Path
+    kind: Literal["photo", "video"]
+    start: float  # seconds into the clip; ignored for a photo
+    frames: int  # at 30 per second
+    crop: bool = False
 
 
 def _part_path(out: Path) -> Path:
@@ -132,6 +158,21 @@ def _video_filter(size: tuple[int, int], *, crop: bool, hdr: bool) -> str:
     return ",".join(steps)
 
 
+def _run_to_out(args: list[str], out: Path, error: str) -> None:
+    """Run ffmpeg into a temporary ``.part`` beside ``out``, then move it into place."""
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = _part_path(out)
+    try:
+        run_ffmpeg([*args, str(part)], timeout=_ENCODE_TIMEOUT)
+        put_in_place(part, out)
+    except FFmpegError as exc:
+        part.unlink(missing_ok=True)
+        raise ArtError(error) from exc
+    except Exception:
+        part.unlink(missing_ok=True)
+        raise
+
+
 def fit_video(
     src: Path,
     out: Path,
@@ -163,20 +204,118 @@ def fit_video(
         args += ["-f", "lavfi", "-t", f"{span:.6f}", "-i", "anullsrc=r=48000:cl=stereo"]
         args += ["-filter_complex", f"[0:v]{vf}[v]", "-map", "[v]", "-map", "1:a"]
 
-    out = Path(out)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    part = _part_path(out)
-    args += ["-t", f"{span:.6f}", *_VIDEO_ENCODE, *_AUDIO_ENCODE, *_MP4_CLEAN, str(part)]
-    try:
-        run_ffmpeg(args, timeout=_ENCODE_TIMEOUT)
-        put_in_place(part, out)
-    except FFmpegError as exc:
-        part.unlink(missing_ok=True)
-        raise ArtError("No pude convertir el video") from exc
-    except Exception:
-        part.unlink(missing_ok=True)
-        raise
+    args += ["-t", f"{span:.6f}", *_VIDEO_ENCODE, *_AUDIO_ENCODE, *_MP4_CLEAN]
+    _run_to_out(args, Path(out), "No pude convertir el video")
     return span
+
+
+def _render_take(input_args: list[str], vf: str, frames: int, dst: Path) -> None:
+    """Encode one intermediate take of ``frames`` frames into ``dst``."""
+    args = [
+        "-y",
+        "-abort_on",
+        "empty_output",
+        *input_args,
+        "-vf",
+        vf,
+        "-frames:v",
+        str(frames),
+        *_TAKE_ENCODE,
+        str(dst),
+    ]
+    run_ffmpeg(args, timeout=_ENCODE_TIMEOUT)
+
+
+def _cut_photo_take(take: Take, index: int, size: tuple[int, int], work: Path) -> Path:
+    """Open a photo upright in sRGB, save it as PNG, and loop it for ``take.frames`` frames."""
+    still = work / f"take-{index:04d}.png"
+    dst = work / f"take-{index:04d}.mp4"
+    image = open_photo(take.src)
+    image.info.clear()
+    image.save(still, format="PNG")
+    vf = _video_filter(size, crop=take.crop, hdr=False)
+    _render_take(["-loop", "1", "-framerate", str(_FPS), "-i", str(still)], vf, take.frames, dst)
+    return dst
+
+
+def _cut_video_take(take: Take, index: int, size: tuple[int, int], work: Path) -> Path:
+    """Cut ``take.frames`` frames from a clip, cloning its last frame past the end."""
+    src = Path(take.src)
+    info = probe_video(src)
+    duration = info["duration"]
+    start = max(0.0, float(take.start))
+    vf = _video_filter(size, crop=take.crop, hdr=info["hdr"])
+    pad = take.frames / _FPS + 1.0
+    vf_pad = f"{vf},tpad=stop_mode=clone:stop_duration={pad:.3f}"
+    dst = work / f"take-{index:04d}.mp4"
+
+    if duration <= 0 or start < duration:
+        seek = ["-ss", f"{start:.6f}"] if start > 0 else []
+        try:
+            _render_take([*seek, "-i", str(src)], vf_pad, take.frames, dst)
+            return dst
+        except FFmpegError:
+            dst.unlink(missing_ok=True)
+            if start <= 0:
+                raise
+
+    tails = [min(t, duration) if duration > 0 else t for t in (0.1, 1.0)]
+    last_err: FFmpegError | None = None
+    for tail in dict.fromkeys(tails):
+        try:
+            _render_take(["-sseof", f"-{tail:.3f}", "-i", str(src)], vf_pad, take.frames, dst)
+            return dst
+        except FFmpegError as exc:
+            dst.unlink(missing_ok=True)
+            last_err = exc
+    raise last_err if last_err is not None else FFmpegError("empty take")
+
+
+def _write_concat_list(parts: Sequence[Path], list_file: Path) -> None:
+    """Write an ffmpeg concat demuxer file list with forward slashes and escaped quotes."""
+    lines = []
+    for part in parts:
+        escaped = part.resolve().as_posix().replace("'", "'\\''")
+        lines.append(f"file '{escaped}'")
+    list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def join_takes(takes: Sequence[Take], out: Path, size: tuple[int, int], work: Path) -> float:
+    """Cut and join ``takes`` into a silent H.264 video at ``out``; returns its seconds."""
+    if not takes or any(take.frames <= 0 for take in takes):
+        raise ArtError(_EDIT_ERROR)
+    work = Path(work)
+    work.mkdir(parents=True, exist_ok=True)
+    parts: list[Path] = []
+    for index, take in enumerate(takes):
+        try:
+            if take.kind == "photo":
+                parts.append(_cut_photo_take(take, index, size, work))
+            elif take.kind == "video":
+                parts.append(_cut_video_take(take, index, size, work))
+            else:
+                raise ArtError(_EDIT_ERROR)
+        except FFmpegError as exc:
+            raise ArtError(_EDIT_ERROR) from exc
+
+    list_file = work / "takes.txt"
+    _write_concat_list(parts, list_file)
+    args = [
+        "-y",
+        "-abort_on",
+        "empty_output",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        str(list_file),
+        "-an",
+        *_VIDEO_ENCODE,
+        *_MP4_CLEAN,
+    ]
+    _run_to_out(args, Path(out), _EDIT_ERROR)
+    return sum(take.frames for take in takes) / _FPS
 
 
 def video_frame(src: Path, out: Path, second: float) -> Path:
