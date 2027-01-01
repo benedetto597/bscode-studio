@@ -60,9 +60,10 @@ def test_the_looks_are_really_different():
 
 
 def test_the_clips_move_as_their_style_says():
-    said = {m: motion_prompt(replace(BRIEF, move=m)) for m in MOVES}
-    assert "camera moves slowly" in said["camara"] and "Static camera" not in said["camara"]
-    assert "drawers open" in said["accion"] and "drawers open" in said["ambiente"]
+    said = {m: motion_prompt(replace(BRIEF, move=m)) for m in ("accion", "ambiente")}
+    assert all("Static camera" in s and "drawers open" in s for s in said.values())
+    assert all("plastic" not in s and "3D" not in s for s in said.values())  # also for flat looks
+    assert not CLIPS["camara"].prompt  # the studio moves the camera: no clip is asked for
     assert "ends exactly where it started" in said["ambiente"]
 
 
@@ -128,8 +129,10 @@ def test_the_prompt_explains_the_fixed_look_or_the_ones_to_choose_from():
 def test_who_looks_at_it_knows_the_style():
     said = picture_review_prompt("a drawer", "it closes", "texto", False, "plana", "camara")
     assert PICTURES["plana"].expect in said and CLIPS["camara"].expect not in said
-    clip = picture_review_prompt("a drawer", "it closes", "texto", True, "plana", "camara")
-    assert CLIPS["camara"].expect in clip
+    assert "see-through" not in said
+    clip = picture_review_prompt("a drawer", "it closes", "texto", True, "plana", "accion")
+    assert CLIPS["accion"].expect in clip and "five moments" in clip
+    assert "see-through copies" in clip and "multiplies" in clip
 
 
 def _styled(engines, mdir, move="accion", style="papel", **options):
@@ -152,24 +155,33 @@ def test_a_picture_keeps_its_style_and_a_clip_its_movement(tmp_path):
     assert "ends exactly where it started" in spaces.clips[0][1]
 
 
-@pytest.mark.parametrize("trouble", ["deformed", "no quota"])
-def test_the_studio_moves_the_camera_when_the_clip_is_not_good(tmp_path, trouble):
-    import test_visuals_make as base
-
-    if trouble == "deformed":
-        options = {"critic": Eye("good", "bad")}
-    else:
-        options = {"spaces": base.Engines(base.DIM, clip_error=QuotaExhausted("Sin cuota."))}
-    visual, _, _ = _styled(HF, tmp_path, move="camara", **options)
+def test_the_studio_always_moves_the_camera_itself(tmp_path):
+    visual, _, spaces = _styled(HF, tmp_path, move="camara", critic=Eye("good"))
     assert (visual.move, visual.frames) == ("camara", 0)
     assert visual.note == "La cámara la mueve el estudio."
+    assert not spaces.clips  # nor a clip of the free quota
 
 
-@pytest.mark.parametrize("move", ["accion", "ambiente"])
-def test_the_other_movements_leave_a_still_picture(tmp_path, move):
-    visual, _, _ = _styled(HF, tmp_path, move=move, critic=Eye("good", "bad"))
+@pytest.mark.parametrize("trouble", ["weak", "bad", "no quota"])
+def test_the_studio_sways_the_picture_when_the_clip_is_not_good(tmp_path, trouble):
+    import test_visuals_make as base
+
+    if trouble == "no quota":
+        options = {"spaces": base.Engines(base.DIM, clip_error=QuotaExhausted("Sin cuota."))}
+    else:
+        options = {"critic": Eye("good", trouble)}
+    visual, _, _ = _styled(HF, tmp_path, move="ambiente", **options)
+    assert (visual.move, visual.frames) == ("ambiente", 0)
+    assert visual.note == "El vaivén lo hace el estudio."
+    assert not (tmp_path / "visuals" / "b1").exists()
+
+
+def test_an_action_that_goes_wrong_leaves_a_still_picture(tmp_path):
+    visual, _, _ = _styled(HF, tmp_path / "bad", critic=Eye("good", "bad"))
     assert (visual.move, visual.frames) == ("", 0)
     assert visual.note.startswith("Sin movimiento: ")
+    visual, _, _ = _styled(HF, tmp_path / "weak", critic=Eye("good", "weak"))
+    assert visual.move == "accion" and visual.frames > 0
 
 
 def test_a_travelling_picture_goes_closer_than_the_usual_push():
@@ -180,14 +192,28 @@ def test_a_travelling_picture_goes_closer_than_the_usual_push():
     assert "@keyframes bdTravel" in html
 
 
-def test_the_render_knows_which_picture_travels(tmp_path):
-    for beat_id in ("b1", "b3"):
+def test_a_swaying_picture_comes_and_goes_for_the_whole_scene():
+    html = _build(b2=Backdrop(Path("b2.jpg"), sway=True))
+    layer = _section(html, 1)
+    found = re.findall(r"bdSway 2\.4000s ease-in-out ([\d.]+)s infinite alternate both", layer)
+    assert found == ["3.0000"]
+    assert "bdPush" not in layer and "bdTravel" not in layer
+    assert "@keyframes bdSway" in html
+
+
+def test_the_render_knows_which_picture_moves(tmp_path):
+    for beat_id in ("b1", "b3", "b4"):
         src = tmp_path / "raw.png"
         Image.new("RGB", (90, 160), "blue").save(src)
         ingest_image(src, tmp_path, beat_id, "#0d1117")
     save_visuals(
         tmp_path,
-        {"b1": Visual("b1", "gemini"), "b3": Visual("b3", "huggingface", move="camara")},
+        {
+            "b1": Visual("b1", "gemini"),
+            "b3": Visual("b3", "huggingface", move="camara"),
+            "b4": Visual("b4", "huggingface", move="ambiente"),
+        },
     )
     jobs = _backdrops(SB, tmp_path)
-    assert {k: v["travel"] for k, v in jobs.items()} == {"b1": False, "b3": True}
+    assert {k: v["travel"] for k, v in jobs.items()} == {"b1": False, "b3": True, "b4": False}
+    assert {k: v["sway"] for k, v in jobs.items()} == {"b1": False, "b3": False, "b4": True}

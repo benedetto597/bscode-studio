@@ -155,7 +155,7 @@ def test_a_good_picture_and_its_clip_are_looked_at_once_each(tmp_path):
     eye = Eye("good", "good")
     visual, _, spaces = _make(BOTH, mdir=tmp_path, critic=eye)
     assert (visual.engine, visual.note) == ("gemini+huggingface", "")
-    assert eye.seen == [(BRIEF.subject, False, (360, 640)), (BRIEF.subject, True, (1080, 640))]
+    assert eye.seen == [(BRIEF.subject, False, (360, 640)), (BRIEF.subject, True, (1800, 640))]
     assert len(spaces.clips) == 1
 
 
