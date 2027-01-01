@@ -84,6 +84,11 @@
       var isDanger = holder.hasAttribute("data-confirm-danger") || holder.classList.contains("btn-danger");
       openDialog(holder.dataset.confirm, isDanger, elt, e.detail.issueRequest);
     });
+
+    document.addEventListener("panel:confirm", function (e) {
+      var d = e.detail || {};
+      openDialog(d.message || "", !!d.danger, d.trigger || document.activeElement, d.onConfirm);
+    });
   }
 
   // --- platform tabs: roving tabindex + Arrow/Home/End + hash persistence ---------------

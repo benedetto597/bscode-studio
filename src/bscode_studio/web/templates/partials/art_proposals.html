@@ -1,0 +1,120 @@
+{% from "partials/art_macros.html" import head, chip, thumb %}
+{% macro ready_body() %}
+  {% if proposals.fallback_note %}
+  <p class="note art-prop-note"><span aria-hidden="true">⚠</span> {{ proposals.fallback_note }}</p>
+  {% endif %}
+  {% if proposals.missing_note_info %}
+  <p class="hint art-prop-note">Tu nota no dice la técnica ni las medidas: los textos no las mencionan</p>
+  {% endif %}
+  <form class="art-prop-form stack" hx-post="/art/plans/{{ proposals.plan_id }}/use" hx-swap="none" hx-sync="this:drop">
+    <fieldset class="ai-fieldset">
+      <legend class="sr-only">Elige una propuesta</legend>
+      <div class="ai-choices">
+        {% for opt in proposals.options %}
+        <label class="ai-choice{{ ' is-disabled' if opt.state == 'taken' }}">
+          <input class="ai-radio" type="radio" name="option" value="{{ opt.index }}"{% if opt.checked %} checked{% endif %}{% if opt.state == 'taken' %} disabled{% endif %}>
+          <span class="ai-choice-body">
+            <span class="art-prop-opt-head">
+              <span class="ai-choice-title">{{ opt.title }}</span>
+              {% if opt.recommended %}<span class="chip chip-accent"><span class="chip-glyph" aria-hidden="true">★</span><span>Recomendada</span></span>{% endif %}
+              {% if opt.state == 'used' %}<span class="chip chip-ok"><span class="chip-glyph" aria-hidden="true">✓</span><span>En uso</span></span>{% endif %}
+            </span>
+            <span class="ai-choice-meta">{{ opt.summary }}</span>
+            {% if opt.state == 'taken' %}<span class="note">Ya usaste alguna de estas piezas</span>{% endif %}
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+    </fieldset>
+
+    {% for opt in proposals.options %}
+    <div class="art-prop-panel" data-opt="{{ opt.index }}">
+      <ol class="art-prop-posts">
+        {% for p in opt.posts %}
+        <li class="art-prop-post">
+          <div class="art-prop-post-head">
+            <span class="art-prop-kind">{{ p.kind_label }}</span>
+            {% if p.needs_song %}{{ chip(p.needs_song) }}{% endif %}
+            {% if p.when %}<span class="meta art-prop-when">{{ p.when }}</span>{% endif %}
+          </div>
+          <ul class="art-prop-thumbs">
+            {% for asset_id in p.thumbs %}
+            <li>{{ thumb(asset_id, 'art-prop-thumb') }}</li>
+            {% endfor %}
+          </ul>
+          {% if p.caption %}<p class="art-caption art-prop-caption">{{ p.caption }}</p>{% endif %}
+          {% if p.hashtags %}<p class="hint art-prop-tags">{{ p.hashtags }}</p>{% endif %}
+          {% if p.why %}<p class="hint art-prop-why">Por qué: {{ p.why }}</p>{% endif %}
+          <p class="hint art-prop-basis">{{ p.basis_line }}</p>
+          {% if p.removed %}<p class="note art-prop-removed"><span aria-hidden="true">⚠</span> {{ p.removed }}</p>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% if opt.unused %}
+      <div class="art-prop-unused">
+        <p class="art-prop-sub">Sin usar</p>
+        <ul class="art-prop-unused-list">
+          {% for u in opt.unused %}
+          <li class="art-prop-unused-item">
+            {{ thumb(u.asset_id, 'art-prop-thumb') }}
+            <span class="art-prop-unused-text">
+              <span class="art-prop-unused-label">{{ u.label }}</span>
+              <span class="hint">{{ u.why }}</span>
+            </span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <p class="hint art-prop-dates-note">Las fechas se fijan cuando apruebas cada publicación.</p>
+    {% if proposals.can_use %}
+    <button class="btn {{ 'btn-primary' if not proposals.in_use }}" type="submit">Usar esta propuesta</button>
+    {% endif %}
+  </form>
+
+  {% if proposals.has_open %}
+  <form class="stack art-prop-again" hx-post="/art/batches/{{ proposals.batch_id }}/proposals" hx-target="#art-proposals" hx-swap="outerHTML" hx-sync="this:drop">
+    <label>Qué cambiarías <small>opcional</small>
+      <input name="hint" maxlength="200" autocomplete="off">
+    </label>
+    <button class="btn" type="submit">Otra propuesta</button>
+  </form>
+  {% endif %}
+{% endmacro %}
+
+{% if proposals %}
+<section id="art-proposals" class="group"
+         {% if proposals.mode == 'thinking' %}hx-get="/art/batches/{{ proposals.batch_id }}/proposals" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML transition:false" hx-sync="this:drop"{% elif proposals.mode == 'ready' and request.headers.get('hx-request') %}data-announce="Propuestas listas"{% endif %}>
+  {% if proposals.mode == 'ask' %}
+  {{ head('Propuestas', none, 'layers', 'blue', true) }}
+  <form class="card stack" hx-post="/art/batches/{{ proposals.batch_id }}/proposals" hx-target="#art-proposals" hx-swap="outerHTML" hx-sync="this:drop">
+    <p class="hint">Miro tus piezas y te propongo cómo repartirlas, con sus textos</p>
+    <label>Algo que deba tener en cuenta <small>opcional</small>
+      <input name="hint" maxlength="200" autocomplete="off">
+    </label>
+    <button class="btn btn-primary" type="submit">Proponer publicaciones</button>
+  </form>
+  {% elif proposals.mode == 'thinking' %}
+  {{ head('Propuestas', none, 'layers', 'blue', true) }}
+  <div class="card">
+    <p class="hint">Estoy mirando tus piezas. Puedes salir; aquí quedará la propuesta</p>
+    <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+  </div>
+  {% elif proposals.in_use %}
+  <details class="card art-prop-fold">
+    <summary>Cambiar de propuesta</summary>
+    <div class="art-prop-fold-body">
+      {{ ready_body() }}
+    </div>
+  </details>
+  {% else %}
+  {{ head('Propuestas', none, 'layers', 'blue', true) }}
+  <div class="card">
+    {{ ready_body() }}
+  </div>
+  {% endif %}
+</section>
+{% endif %}

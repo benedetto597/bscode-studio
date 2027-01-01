@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from bscode_studio.art import posts
+from bscode_studio.art import plans, posts
 from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
 from bscode_studio.art.build import (
     cover_at,
@@ -288,6 +288,76 @@ def account_ctx(svc: Services, key: str) -> dict[str, Any]:
         }
 
 
+@dataclass(frozen=True)
+class ApproveReady:
+    label: str
+    confirm: str
+
+
+@dataclass(frozen=True)
+class ApproveResult:
+    headline: str
+    reasons: list[str]
+
+
+def _approve_ready_info(
+    svc: Services, session: Session, batch: ArtBatch, made: Sequence[ArtPost]
+) -> ApproveReady | None:
+    ready: list[tuple[ArtPost, str]] = []
+    for post in made:
+        if post.state is not ArtState.ready or is_edit(post) or not (post.caption or "").strip():
+            continue
+        pieces = load_pieces(session, post.id)
+        if not pieces or format_of(post, pieces) not in ("photo", "carousel"):
+            continue
+        ready.append((post, post_label(post, pieces)))
+    if len(ready) < 2:
+        return None
+    tz = tz_of(svc)
+    need_auto = sum(1 for post, _ in ready if post.scheduled_at is None)
+    auto = iter(plans.suggested_dates(svc, batch.account_key, need_auto))
+    entries = [
+        f"{label}, {fmt_local(post.scheduled_at or next(auto), tz)}" for post, label in ready
+    ]
+    count = len(ready)
+    return ApproveReady(
+        label=f"Aprobar las listas ({count})",
+        confirm=f"¿Aprobar {count} publicaciones? Saldrán: {'; '.join(entries)}",
+    )
+
+
+def batch_posts_ctx(
+    svc: Services,
+    batch: ArtBatch,
+    *,
+    approved: int | None = None,
+    reasons: Sequence[str] = (),
+) -> dict[str, Any]:
+    with svc.session_factory() as session:
+        made = list(
+            session.scalars(
+                select(ArtPost).where(ArtPost.batch_id == batch.id).order_by(ArtPost.created_at)
+            )
+        )
+        cards = [_post_card(svc, session, p) for p in made]
+        approve_ready = _approve_ready_info(svc, session, batch, made)
+    result = None
+    if approved is not None:
+        if approved == 0:
+            headline = "No aprobé ninguna"
+        elif approved == 1:
+            headline = "Aprobé 1 publicación"
+        else:
+            headline = f"Aprobé {approved} publicaciones"
+        result = ApproveResult(headline=headline, reasons=list(reasons))
+    return {
+        "batch_id": batch.id,
+        "posts": cards,
+        "approve_ready": approve_ready,
+        "approve_result": result,
+    }
+
+
 def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
     with svc.session_factory() as session:
         assets = batch_assets(session, batch.id)
@@ -311,12 +381,20 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
             for a in assets
             if a.id not in used
         ]
+        from bscode_studio.web.art_proposals_view import build_proposals
+
+        proposals = build_proposals(svc, session, batch)
+        approve_ready = _approve_ready_info(svc, session, batch, made)
         return {
             "batch": batch,
+            "batch_id": batch.id,
             "title": batch_title(svc, batch),
             "free": free,
             "has_free_video": any(p.is_video for p in free),
             "posts": [_post_card(svc, session, p) for p in made],
+            "approve_ready": approve_ready,
+            "approve_result": None,
+            "proposals": proposals,
             "room": MAX_PIECES - len(assets),
         }
 

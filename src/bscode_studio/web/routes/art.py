@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 import shutil
@@ -17,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
-from bscode_studio.art import posts, runner
+from bscode_studio.art import plans, posts, runner
 from bscode_studio.art.build import expected_copies, load_pieces, needs_song, post_dir
 from bscode_studio.art.calendar import Rhythm, save_rhythm
 from bscode_studio.art.intake import (
@@ -28,11 +29,18 @@ from bscode_studio.art.intake import (
     create_batch,
     thumbnail,
 )
-from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
+from bscode_studio.db.models import (
+    ArtAsset,
+    ArtBatch,
+    ArtPlan,
+    ArtPost,
+    ArtPostItem,
+    ArtPublication,
+)
 from bscode_studio.domain.enums import ArtState
 from bscode_studio.lyrics.fragment import parse_clock
 from bscode_studio.terminal_art.spec import TerminalArtError
-from bscode_studio.web import art_view
+from bscode_studio.web import art_proposals_view, art_view
 from bscode_studio.web.common import flash, parse_local, queue_of, render, svc_of, tz_of
 from bscode_studio.web.routes.terminal import SOUND_EXTS, form_text, save_upload
 
@@ -80,10 +88,20 @@ def _asset(request: Request, asset_id: str) -> ArtAsset:
     return asset
 
 
+def _plan(request: Request, plan_id: str) -> ArtPlan:
+    with svc_of(request).session_factory() as session:
+        plan = session.get(ArtPlan, plan_id)
+    if plan is None:
+        raise HTTPException(404)
+    _batch(request, plan.batch_id)
+    return plan
+
+
 Account = Annotated[str, Depends(_account)]
 Batch = Annotated[ArtBatch, Depends(_batch)]
 Post = Annotated[ArtPost, Depends(_post)]
 Asset = Annotated[ArtAsset, Depends(_asset)]
+Plan = Annotated[ArtPlan, Depends(_plan)]
 
 
 # --- forms -------------------------------------------------------------------------------
@@ -235,6 +253,67 @@ async def upload_asset(request: Request, batch: Batch):
 def batch_page(request: Request, batch: Batch):
     return render(
         request, "art_batch.html", nav="art", **art_view.batch_ctx(svc_of(request), batch)
+    )
+
+
+@router.get("/batches/{batch_id}/proposals")
+def batch_proposals(request: Request, batch: Batch):
+    return render(
+        request,
+        "partials/art_proposals.html",
+        **art_proposals_view.proposals_ctx(svc_of(request), batch),
+    )
+
+
+@router.post("/batches/{batch_id}/proposals")
+async def ask_proposals(request: Request, batch: Batch):
+    svc = svc_of(request)
+
+    def start(form: FormData, _folder: Path) -> None:
+        plan_id, created = plans.start_plan(svc, batch.id, form_text(form, "hint", 500))
+        if created:
+            queue_of(request).submit("art", None, partial(plans.think, svc, plan_id))
+
+    await _with_form(request, start)
+    return render(
+        request, "partials/art_proposals.html", **art_proposals_view.proposals_ctx(svc, batch)
+    )
+
+
+@router.post("/plans/{plan_id}/use")
+async def use_plan(request: Request, plan: Plan):
+    svc = svc_of(request)
+
+    def apply(form: FormData, _folder: Path) -> list[str] | None:
+        raw_opt = form_text(form, "option", 20)
+        try:
+            index = int(raw_opt)
+        except ValueError as exc:
+            raise ArtError("Esa propuesta ya no existe") from exc
+        confirm = form_text(form, "confirm", 5) == "1"
+        try:
+            plans.apply_option(svc, plan.id, index, confirm=confirm)
+        except plans.NeedsConfirm as exc:
+            return exc.lost
+        _prepare_drafts(request, plan.batch_id)
+        return None
+
+    lost = await _with_form(request, apply)
+    if lost is not None:
+        message = f"Se perderían cambios tuyos. {'. '.join(lost)}. ¿Cambiar de propuesta?"
+        trigger = json.dumps({"art-confirm": message}, ensure_ascii=True)
+        return Response(status_code=409, headers={"HX-Trigger": trigger})
+    return _refresh()
+
+
+@router.post("/batches/{batch_id}/approve-ready")
+def approve_ready(request: Request, batch: Batch):
+    svc = svc_of(request)
+    count, reasons = plans.approve_ready(svc, batch.id)
+    return render(
+        request,
+        "partials/art_posts.html",
+        **art_view.batch_posts_ctx(svc, batch, approved=count, reasons=reasons),
     )
 
 

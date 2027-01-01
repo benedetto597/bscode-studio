@@ -82,6 +82,7 @@
     var list = form.querySelector("[data-up-list]");
     var note = form.elements.note ? form.elements.note.value : "";
     var batch = form.dataset.batch || "";
+    var shouldPropose = !batch || form.hasAttribute("data-propose");
     var rows = Array.from(form.elements.files.files).map(function (file) {
       return makeRow(file, list, work);
     });
@@ -109,6 +110,7 @@
       uploading = false;
       var bad = rows.filter(function (r) { return r.state === "bad"; }).length;
       if (!bad) {
+        if (shouldPropose) await post(batch + "/proposals", { hint: "" });
         window.location.href = batch;
         return;
       }
@@ -370,13 +372,50 @@
   });
 
   var refocusCuts = false;
+  var refocusProposals = false;
   document.addEventListener("htmx:beforeSwap", function (e) {
+    var swapTarget = e.detail && e.detail.target;
+    if (swapTarget && swapTarget.id === "art-proposals" && !e.detail.isError) {
+      refocusProposals = !!(document.activeElement && swapTarget.contains(document.activeElement));
+    }
     var elt = e.detail && e.detail.elt;
     if (!elt || !elt.closest || e.detail.isError) return;
     var cuts = elt.closest("#art-cuts");
     if (!cuts) return;
     var dirty = cuts.querySelector("[data-saves][data-dirty]");
     if (dirty) delete dirty.dataset.dirty;
+  });
+
+  document.addEventListener("htmx:afterSwap", function () {
+    if (!refocusProposals) return;
+    refocusProposals = false;
+    var section = document.getElementById("art-proposals");
+    if (!section || section.contains(document.activeElement)) return;
+    var target = section.querySelector("h2[tabindex='-1'], summary");
+    if (target) target.focus();
+  });
+
+  document.addEventListener("art-confirm", function (e) {
+    var form = e.target && e.target.closest ? e.target.closest("form") : null;
+    var message = typeof e.detail === "string" ? e.detail : (e.detail && e.detail.value);
+    if (!form || !message) return;
+    var trigger = form.querySelector('button[type="submit"]') || form;
+    document.dispatchEvent(new CustomEvent("panel:confirm", {
+      detail: {
+        message: message,
+        danger: true,
+        trigger: trigger,
+        onConfirm: function () {
+          var values = {};
+          new FormData(form).forEach(function (val, key) { values[key] = val; });
+          values.confirm = "1";
+          window.htmx.ajax("POST", form.getAttribute("hx-post"), {
+            swap: "none",
+            values: values,
+          });
+        },
+      },
+    }));
   });
 
   document.addEventListener("htmx:oobBeforeSwap", function (e) {
