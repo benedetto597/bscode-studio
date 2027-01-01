@@ -3,17 +3,23 @@
    queue, so that «Aprobar» right after typing finds the text already saved. #}
 <div id="art-editor" hx-sync="this:queue all" hx-target="#art-state" hx-swap="outerHTML transition:false">
   {% include "partials/art_state.html" %}
+  {% if is_edit %}{% include "partials/art_cuts.html" %}{% endif %}
 
   {% if is_reel %}
   <form id="art-sound" class="card art-card stack" data-saves hx-post="{{ url }}/sound" hx-encoding="multipart/form-data">
     {{ head('Música', 'el sonido del reel', 'sound') }}
     {% with opts=sound_opts %}{% include "partials/terminal_sound.html" %}{% endwith %}
     <p class="hint">Meta puede silenciar o limitar un video con una canción comercial. Si detecta derechos, aquí verás el aviso.</p>
-    <button class="btn" type="submit">Poner este sonido</button>
+    <button class="btn" type="submit">{{ sound_button }}</button>
     <p class="hint art-saved" data-saved></p>
   </form>
 
   <form id="art-video" class="card art-card stack" data-saves hx-post="{{ url }}/video">
+    {% if is_edit %}
+    {{ head('Portada', none, 'image') }}
+    <label>Portada (segundo) <input name="cover" maxlength="8" placeholder="{{ cover_placeholder }}" autocomplete="off" value="{{ cover }}"></label>
+    <button class="btn" type="submit">Guardar portada</button>
+    {% else %}
     {{ head('Recorte y portada', 'el original dura ' ~ length, 'cut') }}
     <div class="art-pair">
       <label>Desde <input name="start" maxlength="8" placeholder="0:00" autocomplete="off" value="{{ trim_start }}"></label>
@@ -21,6 +27,7 @@
     </div>
     <label>Portada (segundo) <input name="cover" maxlength="8" placeholder="1" autocomplete="off" value="{{ cover }}"></label>
     <button class="btn" type="submit">Guardar recorte y portada</button>
+    {% endif %}
     <p class="hint art-saved" data-saved></p>
   </form>
   {% endif %}
@@ -44,8 +51,9 @@
           </div>
         </div>
         {% if pieces|length > 1 %}
+        {% set moves = (('remove', '×', 'Quitar'),) if is_edit else (('up', '↑', 'Subir'), ('down', '↓', 'Bajar'), ('remove', '×', 'Quitar')) %}
         <div class="scene-actions art-moves">
-          {% for do, glyph, word in (('up', '↑', 'Subir'), ('down', '↓', 'Bajar'), ('remove', '×', 'Quitar')) %}
+          {% for do, glyph, word in moves %}
           {% if not (do == 'up' and p.number == 1) and not (do == 'down' and p.number == pieces|length) %}
           <button type="button" class="btn btn-quiet" hx-post="{{ url }}/items" hx-vals='{"do": "{{ do }}", "asset": "{{ p.id }}"}' aria-label="{{ word }} la pieza {{ p.number }}"><span aria-hidden="true">{{ glyph }}</span> {{ word }}</button>
           {% endif %}

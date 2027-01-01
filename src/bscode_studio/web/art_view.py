@@ -13,14 +13,17 @@ from sqlalchemy.orm import Session
 from bscode_studio.art import posts
 from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
 from bscode_studio.art.build import (
+    cover_at,
     expected_copies,
     format_of,
+    is_edit,
     load_pieces,
     needs_song,
     post_dir,
     post_label,
 )
 from bscode_studio.art.calendar import load_rhythm, next_free
+from bscode_studio.art.cuts import MAX_CUT, MAX_STILL, MIN_CUT
 from bscode_studio.art.intake import MAX_PIECES, batch_assets
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
@@ -39,6 +42,7 @@ SOUND_OPTIONS = (
     ("file", "Subir un audio"),
     ("none", "Sin sonido"),
 )
+EDIT_SOUND_OPTIONS = SOUND_OPTIONS[1:]
 
 
 @dataclass(frozen=True)
@@ -48,6 +52,7 @@ class Chip:
     glyph: str
 
 
+_NEEDS_SONG = Chip("Falta la canción", "accent", "♪")
 _PREPARING = Chip("Preparando…", "accent", "◌")
 _FAILED = Chip("Con error", "warn", "⚠")
 POST_CHIPS = {
@@ -108,10 +113,36 @@ class NetworkState:
     error: str | None
 
 
+@dataclass(frozen=True)
+class CutRow:
+    index: int
+    number: int
+    asset_id: str
+    kind: str
+    title: str
+    detail: str
+    seconds: str
+    seconds_label: str
+    max_seconds: str
+    can_shorter: bool
+    can_longer: bool
+
+
+@dataclass(frozen=True)
+class EditCuts:
+    version: int
+    versions: list[int]
+    version_line: str
+    why: str
+    total: str
+    step: str
+    rows: list[CutRow]
+
+
 def _post_chip(post: ArtPost, pubs: Sequence[ArtPublication]) -> Chip:
     """The state of the post; once approved, that of the network that most needs attention."""
     if post.state is not ArtState.approved:
-        return POST_CHIPS[post.state]
+        return _NEEDS_SONG if needs_song(post) else POST_CHIPS[post.state]
     found = {p.status for p in pubs}
     return next(chip for status, chip in PUB_CHIPS.items() if status in found)
 
@@ -275,6 +306,7 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
                 hint=f"Muy parecida a la pieza {number[a.similar_to]}"
                 if a.similar_to in number
                 else "",
+                is_video=a.kind == "video",
             )
             for a in assets
             if a.id not in used
@@ -283,6 +315,7 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
             "batch": batch,
             "title": batch_title(svc, batch),
             "free": free,
+            "has_free_video": any(p.is_video for p in free),
             "posts": [_post_card(svc, session, p) for p in made],
             "room": MAX_PIECES - len(assets),
         }
@@ -326,18 +359,110 @@ def _network_state(svc: Services, pub: ArtPublication, pieces: Pieces) -> Networ
     )
 
 
+def _clean_number(value: float, places: int = 3) -> str:
+    """Format a number without float noise or trailing zeros."""
+    return f"{round(float(value), places):.{places}f}".rstrip("0").rstrip(".")
+
+
+def _fmt_sec(seconds: float) -> str:
+    """Seconds for display: ``12 s`` or ``12.5 s`` (dot, at most one decimal)."""
+    rounded = round(float(seconds), 1)
+    if rounded == int(rounded):
+        return f"{int(rounded)} s"
+    return f"{rounded:.1f} s"
+
+
+def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
+    if not is_edit(post):
+        return None
+    edit = post.edit or {}
+    current = edit.get("current")
+    versions = edit.get("versions") or ()
+    raw_cuts = edit.get("cuts") or ()
+    ver = next((v for v in versions if v.get("n") == current), None)
+    if current is None or ver is None or not raw_cuts:
+        return None
+
+    pulse = edit.get("pulse")
+    bpm = pulse.get("bpm") if isinstance(pulse, dict) and pulse.get("clear") else None
+    step = 60.0 / float(bpm) if bpm and float(bpm) > 0 else 0.5
+    by_id = {asset.id: (num, asset) for num, (_, asset) in enumerate(pieces, 1)}
+
+    rows: list[CutRow] = []
+    total = 0.0
+    for idx, cut in enumerate(raw_cuts):
+        match = by_id.get(cut.get("asset_id"))
+        if match is None:
+            continue
+        piece_num, asset = match
+        sec = float(cut["seconds"])
+        total += sec
+        max_sec = (
+            MAX_STILL if asset.kind == "photo" else min(MAX_CUT, float(asset.duration or MAX_CUT))
+        )
+        shows = (cut.get("shows") or "").strip()
+        title = shows or _piece_label(piece_num, asset)
+        detail = (
+            f"Pieza {piece_num}, foto"
+            if asset.kind == "photo"
+            else f"Pieza {piece_num}, desde {_moment(float(cut.get('start', 0.0)))}"
+        )
+        rows.append(
+            CutRow(
+                index=idx,
+                number=len(rows) + 1,
+                asset_id=asset.id,
+                kind=asset.kind,
+                title=title,
+                detail=detail,
+                seconds=_clean_number(sec),
+                seconds_label=_fmt_sec(sec),
+                max_seconds=_clean_number(max_sec),
+                can_shorter=sec - step >= MIN_CUT - 1e-4,
+                can_longer=sec + step <= max_sec + 1e-4,
+            )
+        )
+    if not rows:
+        return None
+
+    by, hint = ver.get("by", ""), (ver.get("hint") or "").strip()
+    if by == "hand":
+        version_line = f"Versión {current}, con tus cambios"
+    elif by == "rules":
+        version_line = f"Versión {current}, con reglas fijas"
+    elif hint:
+        version_line = f"Versión {current}, la pediste así: {hint}"
+    else:
+        version_line = f"Versión {current}, de Claude"
+
+    return EditCuts(
+        version=int(current),
+        versions=[int(v["n"]) for v in versions],
+        version_line=version_line,
+        why=(ver.get("why") or "").strip(),
+        total=_fmt_sec(total),
+        step=_clean_number(step, 4),
+        rows=rows,
+    )
+
+
 def state_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
-    """What ``#art-state`` needs."""
+    """What ``#art-state`` needs (plus the current cuts of an edit)."""
     with svc.session_factory() as session:
         pieces, pubs = load_pieces(session, post.id), _pubs(session, post.id)
     done = post.state in (ArtState.ready, ArtState.approved)
+    edit_post = is_edit(post)
+    wait_song = needs_song(post)
     return {
         "post": post,
         "url": f"/art/posts/{post.id}",
         "state_chip": _post_chip(post, pubs),
-        "waiting": post.state in (ArtState.draft, ArtState.preparing) and not needs_song(post),
+        "waiting": post.state in (ArtState.draft, ArtState.preparing) and not wait_song,
+        "needs_song": wait_song,
         "editable": post.state is not ArtState.approved,
         "is_reel": format_of(post, pieces) == "reel",
+        "is_edit": edit_post,
+        "cuts": _edit_cuts(post, pieces) if edit_post else None,
         "files": _final_files(svc, post, pieces) if done else [],
         "notices": posts.notices(svc, post.id),
         "cleaned": done and not post_dir(svc, post).is_dir(),
@@ -348,10 +473,11 @@ def _moment(seconds: float | None) -> str:
     """Seconds as he writes them: ``0:02``, or ``0:02.5`` when they are not whole."""
     if seconds is None:
         return ""
-    if seconds == int(seconds):
-        return clock(seconds)
-    minutes, rest = divmod(seconds, 60)
-    return f"{int(minutes)}:{rest:05.2f}".rstrip("0")
+    rounded = round(float(seconds), 2)
+    if rounded == int(rounded):
+        return clock(rounded)
+    minutes, rest = divmod(rounded, 60)
+    return f"{int(minutes)}:{rest:05.2f}".rstrip("0").rstrip(".")
 
 
 def _automatic(svc: Services, post: ArtPost) -> datetime:
@@ -377,8 +503,10 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
         )
         batch = session.get(ArtBatch, post.batch_id)
     sound = post.sound or {}
+    edit_post = is_edit(post)
+    state = state_ctx(svc, post)
     return {
-        **state_ctx(svc, post),
+        **state,
         "title": post_label(post, pieces),
         "batch": batch,
         "pieces": [
@@ -405,16 +533,22 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
         ],
         "text_length": len(posts.full_text(post)),
         "hashtags": " ".join(post.hashtags or ()),
-        "sound_options": SOUND_OPTIONS,
+        "sound_options": EDIT_SOUND_OPTIONS if edit_post else SOUND_OPTIONS,
         "sound_opts": {
-            "sound": sound.get("kind", "video"),
+            "sound": sound.get("kind", "link" if edit_post else "video"),
             "sound_link": sound.get("link", ""),
             "sound_start": sound.get("start", ""),
         },
+        "sound_button": (
+            ("Cambiar la canción" if state["cuts"] else "Armar edit")
+            if edit_post
+            else "Poner este sonido"
+        ),
         "length": clock(pieces[0][1].duration or 0),
         "trim_start": _moment(post.trim_start),
         "trim_end": _moment(post.trim_end),
-        "cover": "" if post.cover_second is None else f"{post.cover_second:g}",
+        "cover": "" if post.cover_second is None else _clean_number(post.cover_second, 2),
+        "cover_placeholder": _clean_number(cover_at(post), 1) if edit_post else "1",
         "networks": [(n.value, PLATFORM_LABELS[n], n.value in post.networks) for n in NETWORKS],
         "when": input_local(post.scheduled_at, tz) if post.scheduled_at else "",
         "automatic": fmt_local(_automatic(svc, post), tz),

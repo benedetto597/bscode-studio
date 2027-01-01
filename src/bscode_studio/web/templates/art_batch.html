@@ -17,7 +17,7 @@
     <li>
       <label class="art-pick">
         {{ thumb(p.id, 'art-pick-img') }}
-        <span class="art-pick-row"><input type="checkbox" name="asset" value="{{ p.id }}"><span>{{ p.label }}</span></span>
+        <span class="art-pick-row"><input type="checkbox" name="asset" value="{{ p.id }}"{% if p.is_video %} data-video{% endif %}><span>{{ p.label }}</span></span>
         {% if p.hint %}<span class="note">{{ p.hint }}</span>{% endif %}
       </label>
     </li>
@@ -26,6 +26,9 @@
   <div class="art-actions">
     <button class="btn btn-primary" type="submit" name="mode" value="one">Juntar en una publicación</button>
     <button class="btn" type="submit" name="mode" value="each">Una por pieza</button>
+    {% if has_free_video %}
+    <button class="btn art-edit-btn" type="submit" name="mode" value="edit">Hacer un reel editado</button>
+    {% endif %}
   </div>
   <p class="hint">«Una por pieza» usa las marcadas; si no marcas ninguna, todas.</p>
 </form>

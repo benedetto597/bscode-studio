@@ -1,0 +1,60 @@
+{% from "partials/art_macros.html" import head, thumb %}
+<section id="art-cuts" class="card art-card"{% if oob %} hx-swap-oob="true"{% endif %}{% if not cuts %} hidden{% endif %}>
+{% if cuts %}
+  {{ head('Tramos', none, 'cut', 'blue', true, cuts.total) }}
+  {% if cuts.why %}<p class="hint">Por qué: {{ cuts.why }}</p>{% endif %}
+  {% if locked %}<fieldset disabled class="ai-fieldset">{% endif %}
+  <form class="stack" data-saves data-edit-form data-step="{{ cuts.step }}" hx-post="{{ url }}/cuts">
+    <input type="hidden" name="version" value="{{ cuts.version }}">
+    <ol class="scene-list" data-edit-list>
+      {% for c in cuts.rows %}
+      <li class="scene-row" data-cut data-kind="{{ c.kind }}" data-max="{{ c.max_seconds }}">
+        <input type="hidden" name="cut" value="{{ c.index }}">
+        <input type="hidden" name="seconds" value="{{ c.seconds }}">
+        <div class="scene-top">
+          {{ thumb(c.asset_id) }}
+          <div class="scene-info">
+            <p class="scene-title">{{ c.title }}</p>
+            <p class="hint art-cut-meta"><span>{{ c.detail }}</span> · <output class="art-cut-sec" aria-live="off">{{ c.seconds_label }}</output></p>
+          </div>
+        </div>
+        <div class="scene-actions art-cut-actions">
+          <button type="button" class="btn art-cut-btn" data-act="shorter" aria-label="Acortar el tramo {{ c.number }}"{{ ' disabled' if not c.can_shorter }}><span aria-hidden="true">−</span></button>
+          <button type="button" class="btn art-cut-btn" data-act="longer" aria-label="Alargar el tramo {{ c.number }}"{{ ' disabled' if not c.can_longer }}><span aria-hidden="true">+</span></button>
+          {% if not loop.first %}
+          <button type="button" class="btn art-cut-btn" data-act="up" aria-label="Subir el tramo {{ c.number }}"><span aria-hidden="true">↑</span></button>
+          {% endif %}
+          {% if not loop.last %}
+          <button type="button" class="btn art-cut-btn" data-act="down" aria-label="Bajar el tramo {{ c.number }}"><span aria-hidden="true">↓</span></button>
+          {% endif %}
+          <button type="button" class="btn art-cut-btn" data-act="remove" aria-label="Quitar el tramo {{ c.number }}"><span aria-hidden="true">×</span></button>
+        </div>
+      </li>
+      {% endfor %}
+    </ol>
+    <p class="note art-cuts-error" data-edit-error hidden></p>
+    <div class="art-actions">
+      <button class="btn" type="submit" disabled>Aplicar cambios</button>
+      <button class="btn btn-quiet" type="button" data-undo hidden>Deshacer</button>
+    </div>
+    <p class="hint art-saved" data-saved></p>
+  </form>
+
+  <form class="stack art-cuts-again" hx-post="{{ url }}/cuts/again">
+    <label>Qué cambiarías <small>opcional</small>
+      <input name="hint" maxlength="200" autocomplete="off">
+    </label>
+    <button class="btn" type="submit">Otra versión</button>
+  </form>
+
+  <div class="art-versions">
+    <div class="row" role="group" aria-label="Versiones">
+      {% for n in cuts.versions %}
+      <button type="button" class="btn btn-chip" hx-post="{{ url }}/cuts/version" hx-vals='{"n": "{{ n }}"}' aria-label="Versión {{ n }}"{% if n == cuts.version %} aria-current="true"{% endif %}>{{ n }}</button>
+      {% endfor %}
+    </div>
+    <p class="hint art-version-line">{{ cuts.version_line }}</p>
+  </div>
+  {% if locked %}</fieldset>{% endif %}
+{% endif %}
+</section>

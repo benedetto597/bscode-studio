@@ -4,8 +4,10 @@
   {{ head('Así salió' if state_chip.label == 'Publicada' else 'Así va a salir', none, 'image', 'red' if post.error else 'blue') }}
   <p>{{ chip(state_chip) }}</p>
   {% if waiting %}
-  <p class="hint">Estoy preparando los archivos finales. Puedes seguir escribiendo.</p>
+  <p class="hint">{{ 'Estoy armando el edit. Puedes seguir escribiendo.' if is_edit else 'Estoy preparando los archivos finales. Puedes seguir escribiendo.' }}</p>
   <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+  {% elif needs_song %}
+  <p class="hint">Pon la canción para armar el edit</p>
   {% endif %}
   {% if post.error and editable %}
   <p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ post.error }}</span></p>
@@ -37,3 +39,6 @@
   {% endfor %}
   {% endif %}
 </section>
+{% if oob_cuts %}
+{% with cuts=oob_cuts, oob=true, locked=lock_cuts %}{% include "partials/art_cuts.html" %}{% endwith %}
+{% endif %}

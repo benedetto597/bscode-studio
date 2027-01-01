@@ -160,7 +160,7 @@
     e.preventDefault();
     say(button.form, "Falta guardar este cambio antes de aprobar");
     announce("Falta guardar este cambio antes de aprobar");
-    button.focus();
+    (button.disabled ? button.form.querySelector("[data-undo]") || button : button).focus();
   });
 
   document.addEventListener("click", function (e) {
@@ -168,5 +168,228 @@
     var form = document.getElementById("art-video");
     form.elements.cover.value = document.querySelector("#art-state video").currentTime.toFixed(2);
     form.requestSubmit();
+  });
+
+  // --- edited reel cuts -----------------------------------------------------------------
+  var MIN_CUT = 0.6;
+  var MIN_EDIT = 8;
+  var MAX_EDIT = 60;
+  var EPS = 1e-4;
+
+  function cleanNum(n) {
+    return String(Math.round(n * 1000) / 1000);
+  }
+
+  function fmtSec(n) {
+    var r = Math.round(n * 10) / 10;
+    return (r === Math.trunc(r) ? String(r) : r.toFixed(1)) + " s";
+  }
+
+  function cutsSnapshot(list) {
+    return Array.from(list.querySelectorAll("[data-cut]")).map(function (row) {
+      return row.querySelector('input[name="cut"]').value + ":" +
+        row.querySelector('input[name="seconds"]').value;
+    }).join(",");
+  }
+
+  function makeCutButton(act, glyph, label) {
+    var btn = el("button", "btn art-cut-btn");
+    btn.type = "button";
+    btn.dataset.act = act;
+    btn.setAttribute("aria-label", label);
+    var span = el("span", "", glyph);
+    span.setAttribute("aria-hidden", "true");
+    btn.append(span);
+    return btn;
+  }
+
+  function syncRow(row, index, count, step) {
+    var num = index + 1;
+    var sec = parseFloat(row.querySelector('input[name="seconds"]').value);
+    var maxSec = parseFloat(row.dataset.max || "8");
+    var actions = row.querySelector(".art-cut-actions");
+    var shorter = actions.querySelector('[data-act="shorter"]');
+    var longer = actions.querySelector('[data-act="longer"]');
+    var remove = actions.querySelector('[data-act="remove"]');
+    var up = actions.querySelector('[data-act="up"]');
+    var down = actions.querySelector('[data-act="down"]');
+
+    shorter.setAttribute("aria-label", "Acortar el tramo " + num);
+    shorter.disabled = sec - step < MIN_CUT - EPS;
+    longer.setAttribute("aria-label", "Alargar el tramo " + num);
+    longer.disabled = sec + step > maxSec + EPS;
+    remove.setAttribute("aria-label", "Quitar el tramo " + num);
+
+    if (index === 0) {
+      if (up) up.remove();
+    } else {
+      if (!up) {
+        up = makeCutButton("up", "↑", "Subir el tramo " + num);
+        actions.insertBefore(up, down || remove);
+      } else {
+        up.setAttribute("aria-label", "Subir el tramo " + num);
+      }
+    }
+    if (index === count - 1) {
+      if (down) down.remove();
+    } else {
+      if (!down) {
+        down = makeCutButton("down", "↓", "Bajar el tramo " + num);
+        actions.insertBefore(down, remove);
+      } else {
+        down.setAttribute("aria-label", "Bajar el tramo " + num);
+      }
+    }
+  }
+
+  function syncCutsForm(form, forceDirty) {
+    var section = form.closest("#art-cuts");
+    var list = form.querySelector("[data-edit-list]");
+    var step = parseFloat(form.dataset.step || "0.5");
+    var rows = Array.from(list.querySelectorAll("[data-cut]"));
+    var sum = 0;
+    var hasVideo = false;
+    rows.forEach(function (row, idx) {
+      sum += parseFloat(row.querySelector('input[name="seconds"]').value);
+      if (row.dataset.kind === "video") hasVideo = true;
+      syncRow(row, idx, rows.length, step);
+    });
+    var totalEl = section && section.querySelector("[data-total]");
+    if (totalEl) totalEl.textContent = fmtSec(sum);
+
+    var rounded = Math.round(sum * 100) / 100;
+    var error = "";
+    if (rounded < MIN_EDIT || rounded > MAX_EDIT) {
+      error = "Un reel editado dura entre 8 y 60 segundos";
+    } else if (!hasVideo) {
+      error = "Un reel editado necesita al menos un video";
+    }
+    var errEl = form.querySelector("[data-edit-error]");
+    if (errEl) {
+      errEl.textContent = error;
+      errEl.hidden = !error;
+    }
+
+    var dirty = forceDirty !== undefined
+      ? forceDirty
+      : (form._initialSnap !== undefined && cutsSnapshot(list) !== form._initialSnap);
+    if (dirty) {
+      form.dataset.dirty = "";
+      say(form, "Sin guardar");
+    } else {
+      delete form.dataset.dirty;
+      say(form, "");
+    }
+    var undo = form.querySelector("[data-undo]");
+    if (undo) undo.hidden = !dirty;
+    var apply = form.querySelector('button[type="submit"]');
+    if (apply) apply.disabled = !dirty || !!error;
+    return sum;
+  }
+
+  function focusRow(row, act) {
+    var fallback = { up: "down", down: "up", shorter: "longer", longer: "shorter" }[act];
+    var target = row.querySelector('[data-act="' + act + '"]:not([disabled])') ||
+      (fallback && row.querySelector('[data-act="' + fallback + '"]:not([disabled])')) ||
+      row.querySelector("button:not([disabled])");
+    if (target) target.focus();
+  }
+
+  document.addEventListener("click", function (e) {
+    var undo = e.target.closest("[data-undo]");
+    if (undo) {
+      var undoForm = undo.closest("[data-edit-form]");
+      var undoList = undoForm && undoForm.querySelector("[data-edit-list]");
+      if (!undoList || undoForm._initialHtml === undefined) return;
+      undoList.innerHTML = undoForm._initialHtml;
+      syncCutsForm(undoForm, false);
+      var firstBtn = undoList.querySelector("button:not([disabled])");
+      var head = undoForm.closest("#art-cuts").querySelector("h2[tabindex='-1']");
+      (firstBtn || head).focus();
+      announce("Cambios deshechos");
+      return;
+    }
+
+    var btn = e.target.closest("[data-act]");
+    if (!btn) return;
+    var row = btn.closest("[data-cut]");
+    var form = btn.closest("[data-edit-form]");
+    var list = form && form.querySelector("[data-edit-list]");
+    if (!row || !list) return;
+    if (form._initialHtml === undefined) {
+      form._initialHtml = list.innerHTML;
+      form._initialSnap = cutsSnapshot(list);
+    }
+
+    var act = btn.dataset.act;
+    var step = parseFloat(form.dataset.step || "0.5");
+    if (act === "shorter" || act === "longer") {
+      var secInput = row.querySelector('input[name="seconds"]');
+      var sec = parseFloat(secInput.value);
+      var maxSec = parseFloat(row.dataset.max || "8");
+      var next = sec + (act === "longer" ? step : -step);
+      if (next < MIN_CUT - EPS || next > maxSec + EPS) return;
+      next = Math.max(MIN_CUT, Math.min(maxSec, next));
+      secInput.value = cleanNum(next);
+      row.querySelector("output").textContent = fmtSec(next);
+      var total = syncCutsForm(form);
+      var pos = Array.from(list.querySelectorAll("[data-cut]")).indexOf(row) + 1;
+      focusRow(row, act);
+      announce("Tramo " + pos + ", " + fmtSec(next) + ", " + fmtSec(total) + " en total");
+    } else if (act === "up" && row.previousElementSibling) {
+      list.insertBefore(row, row.previousElementSibling);
+      syncCutsForm(form);
+      var upPos = Array.from(list.querySelectorAll("[data-cut]")).indexOf(row) + 1;
+      focusRow(row, "up");
+      announce("Tramo " + upPos + " de " + list.querySelectorAll("[data-cut]").length);
+    } else if (act === "down" && row.nextElementSibling) {
+      list.insertBefore(row.nextElementSibling, row);
+      syncCutsForm(form);
+      var downPos = Array.from(list.querySelectorAll("[data-cut]")).indexOf(row) + 1;
+      focusRow(row, "down");
+      announce("Tramo " + downPos + " de " + list.querySelectorAll("[data-cut]").length);
+    } else if (act === "remove") {
+      var neighbor = row.nextElementSibling || row.previousElementSibling;
+      row.remove();
+      var leftTotal = syncCutsForm(form);
+      if (neighbor) {
+        focusRow(neighbor, "remove");
+      } else {
+        var fallbackTarget = form.querySelector("[data-undo]:not([hidden])") ||
+          form.closest("#art-cuts").querySelector("h2[tabindex='-1']");
+        if (fallbackTarget) fallbackTarget.focus();
+      }
+      announce("Tramo quitado, " + fmtSec(leftTotal) + " en total");
+    }
+  });
+
+  var refocusCuts = false;
+  document.addEventListener("htmx:beforeSwap", function (e) {
+    var elt = e.detail && e.detail.elt;
+    if (!elt || !elt.closest || e.detail.isError) return;
+    var cuts = elt.closest("#art-cuts");
+    if (!cuts) return;
+    var dirty = cuts.querySelector("[data-saves][data-dirty]");
+    if (dirty) delete dirty.dataset.dirty;
+  });
+
+  document.addEventListener("htmx:oobBeforeSwap", function (e) {
+    var target = e.detail && e.detail.target;
+    if (!target || target.id !== "art-cuts") return;
+    if (target.querySelector("[data-saves][data-dirty]")) {
+      e.preventDefault();
+      e.detail.shouldSwap = false;
+      return;
+    }
+    refocusCuts = !!(document.activeElement && target.contains(document.activeElement));
+  });
+
+  document.addEventListener("htmx:oobAfterSwap", function (e) {
+    var target = e.detail && e.detail.target;
+    if (!target || target.id !== "art-cuts") return;
+    if (!refocusCuts) return;
+    refocusCuts = false;
+    var head = document.querySelector("#art-cuts h2[tabindex='-1']");
+    if (head) head.focus();
   });
 })();

@@ -89,13 +89,15 @@ Asset = Annotated[ArtAsset, Depends(_asset)]
 # --- forms -------------------------------------------------------------------------------
 
 
-async def _with_form[T](request: Request, work: Callable[[FormData, Path], T]) -> T:
+async def _with_form[T](
+    request: Request, work: Callable[[FormData, Path], T], *, max_fields: int = 60
+) -> T:
     """Run ``work(form, folder)`` in a thread; the folder is for uploads and goes away."""
     if int(request.headers.get("content-length") or 0) > MAX_BODY:
         raise ArtError(TOO_BIG)
     root = svc_of(request).settings.data_dir / "tmp"
     root.mkdir(parents=True, exist_ok=True)
-    async with request.form(max_files=1, max_fields=60) as form:
+    async with request.form(max_files=1, max_fields=max_fields) as form:
         with tempfile.TemporaryDirectory(prefix="art-", dir=root) as tmp:
             return await run_in_threadpool(work, form, Path(tmp))
 
@@ -124,7 +126,12 @@ def _prepare_drafts(request: Request, batch_id: str) -> None:
 
 
 async def _edit(
-    request: Request, post: ArtPost, change: Callable[[FormData, Path], None], *, copies: bool
+    request: Request,
+    post: ArtPost,
+    change: Callable[[FormData, Path], None],
+    *,
+    copies: bool,
+    max_fields: int = 60,
 ) -> None:
     """Apply a change of the editor; ``copies`` says whether the files have to be made again."""
     if post.state is ArtState.approved:  # an old tab must not take the approval away
@@ -135,12 +142,23 @@ async def _edit(
         if copies:
             _prepare_drafts(request, post.batch_id)
 
-    await _with_form(request, work)
+    await _with_form(request, work, max_fields=max_fields)
 
 
-def _state(request: Request, post_id: str) -> Response:
+def _state(request: Request, post_id: str, *, cuts_oob: str = "") -> Response:
     ctx = art_view.state_ctx(svc_of(request), _post(request, post_id))
-    return render(request, "partials/art_state.html", **ctx)
+    show_cuts = bool(
+        ctx["editable"]
+        and ctx["cuts"] is not None
+        and (cuts_oob == "locked" or (cuts_oob == "ready" and not ctx["waiting"]))
+    )
+    return render(
+        request,
+        "partials/art_state.html",
+        **ctx,
+        oob_cuts=ctx["cuts"] if show_cuts else None,
+        lock_cuts=cuts_oob == "locked",
+    )
 
 
 def _refresh() -> Response:
@@ -230,8 +248,11 @@ async def new_posts(request: Request, batch: Batch):
             used = set(session.scalars(select(ArtPostItem.asset_id)))
         chosen = {v for v in form.getlist("asset") if isinstance(v, str)}
         pieces = sorted(chosen, key=lambda i: order.get(i, len(order)))
-        if form_text(form, "mode") == "one":
+        mode = form_text(form, "mode")
+        if mode == "one":
             target = f"/art/posts/{posts.create_post(svc, batch.id, pieces)}"
+        elif mode == "edit":
+            target = f"/art/posts/{posts.create_edit(svc, batch.id, pieces)}"
         else:
             pieces = pieces or [i for i in order if i not in used]
             if not pieces:
@@ -255,7 +276,7 @@ def post_page(request: Request, post: Post):
 
 @router.get("/posts/{post_id}/state")
 def post_state(request: Request, post: Post):
-    return _state(request, post.id)
+    return _state(request, post.id, cuts_oob="ready")
 
 
 def _rearranged(ids: list[str], do: str, asset_id: str) -> list[str]:
@@ -311,7 +332,53 @@ async def change_sound(request: Request, post: Post):
         posts.set_sound(svc_of(request), post.id, spec, song)
 
     await _edit(request, post, change, copies=True)
-    return _state(request, post.id)
+    return _state(request, post.id, cuts_oob="locked")
+
+
+@router.post("/posts/{post_id}/cuts")
+async def change_cuts(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        try:
+            version = int(form_text(form, "version", 12))
+        except ValueError as exc:
+            raise ArtError("El edit cambió: recarga la página") from exc
+        raw_cuts, raw_secs = form.getlist("cut"), form.getlist("seconds")
+        if len(raw_cuts) != len(raw_secs):
+            raise ArtError("No pude leer los tramos: recarga la página")
+        rows: list[tuple[int, float]] = []
+        for raw_cut, raw_sec in zip(raw_cuts, raw_secs, strict=True):
+            if not isinstance(raw_cut, str) or not isinstance(raw_sec, str):
+                raise ArtError("No pude leer los tramos: recarga la página")
+            try:
+                rows.append((int(raw_cut), float(raw_sec)))
+            except ValueError as exc:
+                raise ArtError("No pude leer los tramos: recarga la página") from exc
+        posts.change_cuts(svc_of(request), post.id, version, rows)
+
+    await _edit(request, post, change, copies=True, max_fields=250)
+    return _state(request, post.id, cuts_oob="locked")
+
+
+@router.post("/posts/{post_id}/cuts/again")
+async def ask_again(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        posts.ask_again(svc_of(request), post.id, form_text(form, "hint", 500))
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id, cuts_oob="locked")
+
+
+@router.post("/posts/{post_id}/cuts/version")
+async def use_version(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        try:
+            n = int(form_text(form, "n", 12))
+        except ValueError as exc:
+            raise ArtError("Esa versión ya no existe") from exc
+        posts.use_version(svc_of(request), post.id, n)
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id, cuts_oob="locked")
 
 
 @router.post("/posts/{post_id}/video")
@@ -321,7 +388,7 @@ async def change_video(request: Request, post: Post):
         posts.set_video(svc_of(request), post.id, start=start, end=end, cover=cover)
 
     await _edit(request, post, change, copies=True)
-    return _state(request, post.id)
+    return _state(request, post.id, cuts_oob="locked")
 
 
 @router.post("/posts/{post_id}/piece")
@@ -336,7 +403,7 @@ async def change_piece(request: Request, post: Post):
         )
 
     await _edit(request, post, change, copies=True)
-    return _state(request, post.id)
+    return _state(request, post.id, cuts_oob="locked")
 
 
 @router.post("/posts/{post_id}/plan")
