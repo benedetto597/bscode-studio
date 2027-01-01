@@ -13,8 +13,10 @@ import numpy as np
 import pillow_heif
 from PIL import Image, ImageCms, ImageColor, ImageOps, UnidentifiedImageError
 from sqlalchemy import select, text
+from sqlalchemy.orm import Session
 
 from bscode_studio.db.models import ArtAsset, ArtBatch, new_id
+from bscode_studio.files import put_in_place
 from bscode_studio.pipeline.services import Services
 from bscode_studio.voice.clean import FFmpegError, run_ffmpeg
 
@@ -26,6 +28,7 @@ MAX_PIECES = 20
 MAX_VIDEO_BYTES = 300 * 1024 * 1024
 MAX_PIXELS = 60_000_000
 MIN_VIDEO_SECONDS = 3.0
+THUMB_SIDE = 480
 HDR_TRANSFERS = frozenset({"smpte2084", "arib-std-b67"})
 HDR_TONEMAP = (
     "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,"
@@ -58,6 +61,12 @@ def batch_dir(svc: Services, batch_id: str) -> Path:
 def original_path(svc: Services, asset: ArtAsset) -> Path:
     """Return the path to the untouched original file for an asset."""
     return batch_dir(svc, asset.batch_id) / "originals" / asset.original
+
+
+def batch_assets(session: Session, batch_id: str) -> list[ArtAsset]:
+    """The pieces of a batch in the order they were uploaded."""
+    query = select(ArtAsset).where(ArtAsset.batch_id == batch_id)
+    return list(session.scalars(query.order_by(ArtAsset.created_at, text("rowid"))))
 
 
 def create_batch(svc: Services, account_key: str, note: str = "") -> str:
@@ -326,13 +335,7 @@ def add_asset(svc: Services, batch_id: str, file: Path) -> str:
         batch = session.get(ArtBatch, batch_id)
         if batch is None:
             raise ArtError("Ese lote ya no existe")
-        existing = list(
-            session.scalars(
-                select(ArtAsset)
-                .where(ArtAsset.batch_id == batch.id)
-                .order_by(ArtAsset.created_at, text("rowid"))
-            )
-        )
+        existing = batch_assets(session, batch.id)
     if len(existing) >= MAX_PIECES:
         raise ArtError(f"Un lote admite hasta {MAX_PIECES} piezas")
     _check_free_disk(svc)
@@ -373,3 +376,30 @@ def add_asset(svc: Services, batch_id: str, file: Path) -> str:
         dest.unlink(missing_ok=True)
         raise
     return asset_id
+
+
+def thumbnail(svc: Services, asset: ArtAsset) -> Path:
+    """Small upright JPEG of a piece, made the first time somebody asks for it."""
+    thumb = batch_dir(svc, asset.batch_id) / "thumbs" / f"{asset.id}.jpg"
+    if thumb.is_file():
+        return thumb
+    source = original_path(svc, asset)
+    if not source.is_file():
+        raise ArtError("Falta el archivo original")
+    thumb.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".tmp-", dir=thumb.parent) as tmp:
+        part = Path(tmp) / thumb.name
+        if asset.kind == "video":
+            length = asset.duration or 0.0
+            hdr = probe_video(source)["hdr"]
+            extract_video_frame(
+                source, part, min(1.0, length / 2), length, hdr=hdr, max_side=THUMB_SIDE
+            )
+        else:
+            image = open_photo(source)
+            image.thumbnail((THUMB_SIDE, THUMB_SIDE))
+            image.info.clear()
+            image.save(part, "JPEG", quality=82)
+        if not thumb.is_file():  # another request may have been faster, and be sending it
+            put_in_place(part, thumb)
+    return thumb

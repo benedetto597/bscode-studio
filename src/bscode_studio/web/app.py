@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from bscode_studio.art.intake import ArtError
 from bscode_studio.brand_tokens import css_tokens, font_faces
 from bscode_studio.doctor import run_checks
 from bscode_studio.jobs.queue import JobQueue
@@ -29,6 +30,7 @@ from bscode_studio.web.common import WEB_DIR, flash
 from bscode_studio.web.routes import (
     access,
     ai_draft,
+    art,
     auth_meta,
     auth_metrics,
     auth_tiktok,
@@ -144,6 +146,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
         return result
 
     app.state.checks = checks
+    app.add_exception_handler(ArtError, lambda request, exc: flash(request, str(exc), 422))
 
     # Blocks DNS rebinding: only loopback, the tailnet and explicit extras may reach the panel.
     app.add_middleware(
@@ -209,6 +212,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
         draft_voice,
         draft_texts,
         terminal,
+        art,
         publications,
         learning,
         status,

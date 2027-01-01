@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "partials/art_macros.html" import head, chip %}
+{% block title %}{{ title }} · BSCode Studio{% endblock %}
+{% block head %}<script src="/static/terminal.js" defer></script>
+<script src="/static/art.js" defer></script>{% endblock %}
+{% block main %}
+<div class="draft-head">
+  {% with back_url='/art/batches/' ~ batch.id, back_text='Lote' %}{% include "partials/art_back.html" %}{% endwith %}
+  <h1>{{ title }}</h1>
+  <p class="lede art-note">{{ batch.account_key }}{% if batch.note %} · {{ batch.note }}{% endif %}</p>
+</div>
+
+{% if editable %}
+{% include "partials/art_editor.html" %}
+{% else %}
+<section class="card art-card">
+  {{ head('Publicación', none, 'send') }}
+  <p><strong>Programada: {{ scheduled }}</strong></p>
+  {% if post.moved_from %}<p class="note"><span aria-hidden="true">⚠</span> Se movió de fecha porque el PC estaba apagado</p>{% endif %}
+  <ul class="scene-list">
+    {% for n in sent %}
+    <li class="scene-row">
+      <div class="pub-head"><span class="pub-net">{{ n.name }}</span> {{ chip(n.chip) }}</div>
+      <p class="hint art-when">{{ n.when }}</p>
+      {% if n.error %}<p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ n.error }}</span></p>{% endif %}
+      {% if n.notice %}<p class="note"><span aria-hidden="true">⚠</span> {{ n.notice }}</p>{% endif %}
+      {% if n.url %}<a class="pub-link" href="{{ n.url }}" target="_blank" rel="noopener noreferrer">Ver en {{ n.name }}</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if not started %}
+  <div class="art-actions">
+    <button type="button" class="btn" hx-post="{{ url }}/unapprove" hx-swap="none">Cambiar</button>
+    <button type="button" class="btn btn-danger" hx-post="{{ url }}/delete" hx-swap="none"
+            data-confirm="¿Eliminar esta publicación? No saldrá, y las piezas quedan libres en el lote." data-confirm-danger>Eliminar publicación</button>
+  </div>
+  <p class="hint">«Cambiar» le quita la aprobación para poder cambiarla.</p>
+  {% endif %}
+</section>
+{% include "partials/art_state.html" %}
+<section class="card art-card">
+  {{ head('Texto', none, 'text') }}
+  <p class="art-caption">{{ post.caption }}</p>
+  {% if hashtags %}<p class="art-caption">{{ hashtags }}</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

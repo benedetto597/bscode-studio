@@ -94,6 +94,7 @@ JOB_LABELS = {
     "terminal": "Dibujando la referencia en la terminal",
     "ai_draft": "Escribiendo el guion y creando las imágenes",
     "visual": "Cambiando la imagen de la escena",
+    "art": "Preparando una publicación de arte",
 }
 _DAYS = ("lun", "mar", "mié", "jue", "vie", "sáb", "dom")
 _MONTHS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
@@ -126,6 +127,7 @@ def render(
         "panel_locked": getattr(request.state, "panel_locked", False),
         "pin_enabled": getattr(request.state, "pin_enabled", False),
         "unlock_next": _current_next(request),
+        "has_art": bool(svc_of(request).settings.art_accounts),
     }
     base_ctx.update(ctx)
     return templates.TemplateResponse(

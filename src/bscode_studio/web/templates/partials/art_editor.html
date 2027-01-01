@@ -1,0 +1,124 @@
+{% from "partials/art_macros.html" import head, thumb %}
+{# Saving never replaces a form, only #art-state. All the requests of the editor go through one
+   queue, so that «Aprobar» right after typing finds the text already saved. #}
+<div id="art-editor" hx-sync="this:queue all" hx-target="#art-state" hx-swap="outerHTML transition:false">
+  {% include "partials/art_state.html" %}
+
+  {% if is_reel %}
+  <form id="art-sound" class="card art-card stack" data-saves hx-post="{{ url }}/sound" hx-encoding="multipart/form-data">
+    {{ head('Música', 'el sonido del reel', 'sound') }}
+    {% with opts=sound_opts %}{% include "partials/terminal_sound.html" %}{% endwith %}
+    <p class="hint">Meta puede silenciar o limitar un video con una canción comercial. Si detecta derechos, aquí verás el aviso.</p>
+    <button class="btn" type="submit">Poner este sonido</button>
+    <p class="hint art-saved" data-saved></p>
+  </form>
+
+  <form id="art-video" class="card art-card stack" data-saves hx-post="{{ url }}/video">
+    {{ head('Recorte y portada', 'el original dura ' ~ length, 'cut') }}
+    <div class="art-pair">
+      <label>Desde <input name="start" maxlength="8" placeholder="0:00" autocomplete="off" value="{{ trim_start }}"></label>
+      <label>Hasta <input name="end" maxlength="8" placeholder="{{ length }}" autocomplete="off" value="{{ trim_end }}"></label>
+    </div>
+    <label>Portada (segundo) <input name="cover" maxlength="8" placeholder="1" autocomplete="off" value="{{ cover }}"></label>
+    <button class="btn" type="submit">Guardar recorte y portada</button>
+    <p class="hint art-saved" data-saved></p>
+  </form>
+  {% endif %}
+
+  <section id="art-pieces" class="card art-card">
+    {{ head('Piezas', 'sin marcar «Recortar», la obra sale completa con margen color papel', 'layers') }}
+    <ol class="scene-list">
+      {% for p in pieces %}
+      <li class="scene-row">
+        <div class="scene-top">
+          {{ thumb(p.id) }}
+          <div class="scene-info">
+            <p class="scene-title">{{ p.label }}</p>
+            <form class="stack" hx-post="{{ url }}/piece" hx-trigger="change">
+              <input type="hidden" name="asset" value="{{ p.id }}">
+              <label class="tt-check"><input type="checkbox" name="crop" {{ 'checked' if p.crop }}> <span>Recortar para llenar<span class="sr-only"> la pieza {{ p.number }}</span></span></label>
+              {% if p.is_video and not is_reel %}
+              <label class="tt-check"><input type="checkbox" name="facebook_reel" {{ 'checked' if p.facebook_reel }}> <span>También como reel en Facebook<span class="sr-only"> la pieza {{ p.number }}</span></span></label>
+              {% endif %}
+            </form>
+          </div>
+        </div>
+        {% if pieces|length > 1 %}
+        <div class="scene-actions">
+          {% for do, glyph, word in (('up', '↑', 'Subir'), ('down', '↓', 'Bajar'), ('remove', '×', 'Quitar')) %}
+          {% if not (do == 'up' and p.number == 1) and not (do == 'down' and p.number == pieces|length) %}
+          <button type="button" class="btn btn-quiet" hx-post="{{ url }}/items" hx-vals='{"do": "{{ do }}", "asset": "{{ p.id }}"}' aria-label="{{ word }} la pieza {{ p.number }}"><span aria-hidden="true">{{ glyph }}</span> {{ word }}</button>
+          {% endif %}
+          {% endfor %}
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+    {% if others %}
+    <details id="art-add">
+      <summary>Añadir piezas</summary>
+      <ul class="scene-list">
+        {% for p in others %}
+        <li class="scene-row">
+          <div class="scene-top">
+            {{ thumb(p.id) }}
+            <div class="scene-info">
+              <p class="scene-title">{{ p.label }}</p>
+              {% if p.hint %}<p class="hint">{{ p.hint }}</p>{% endif %}
+              <button type="button" class="btn" hx-post="{{ url }}/items" hx-vals='{"do": "add", "asset": "{{ p.id }}"}' aria-label="Añadir la pieza {{ p.number }} del lote">Añadir</button>
+            </div>
+          </div>
+        </li>
+        {% endfor %}
+      </ul>
+    </details>
+    {% endif %}
+  </section>
+
+  <form id="art-text" class="card art-card" data-saves hx-post="{{ url }}/text" hx-trigger="input delay:1s, change, submit" hx-swap="none">
+    {{ head('Texto', 'se guarda solo', 'text') }}
+    <div class="art-field">
+      <label for="art-caption">Texto</label>
+      <textarea id="art-caption" name="caption" rows="6">
+{{ post.caption }}</textarea>
+    </div>
+    <label>Hashtags <small>hasta 5, separados por espacios</small>
+      <input name="hashtags" autocomplete="off" autocapitalize="none" placeholder="#acuarela #retrato" value="{{ hashtags }}">
+    </label>
+    <p class="caption-total">Texto y hashtags <output class="counter" data-count="caption hashtags" data-limit="2200"></output></p>
+    {% if pieces|rejectattr('is_video')|list %}
+    <details id="art-alt">
+      <summary>Descripción para lectores de pantalla</summary>
+      {% for p in pieces if not p.is_video %}
+      <label>Qué se ve en la pieza {{ p.number }} <small>opcional</small>
+        <input name="alt_{{ p.id }}" maxlength="1000" autocomplete="off" value="{{ p.alt }}">
+      </label>
+      {% endfor %}
+    </details>
+    {% endif %}
+    <p class="hint art-saved" data-saved></p>
+  </form>
+
+  <form id="art-plan" class="card art-card" data-saves hx-post="{{ url }}/plan" hx-trigger="change, submit">
+    {{ head('Cuándo y dónde', 'se guarda solo', 'clock') }}
+    <fieldset class="ai-fieldset">
+      <legend>Redes</legend>
+      <div class="tt-toggles">
+        {% for value, label, on in networks %}
+        <label class="tt-check"><input type="checkbox" name="networks" value="{{ value }}" {{ 'checked' if on }}> <span>{{ label }}</span></label>
+        {% endfor %}
+      </div>
+    </fieldset>
+    <label>Fecha y hora <small>vacía, toma el siguiente día libre: {{ automatic }}</small>
+      <input name="when" type="datetime-local" value="{{ when }}">
+    </label>
+    <p class="hint art-saved" data-saved></p>
+  </form>
+
+  <div class="art-actions">
+    <button type="button" class="btn btn-primary" data-approve hx-post="{{ url }}/approve" hx-swap="none">Aprobar</button>
+    <button type="button" class="btn btn-danger" hx-post="{{ url }}/delete" hx-swap="none"
+            data-confirm="¿Eliminar esta publicación? Las piezas quedan libres en el lote." data-confirm-danger>Eliminar publicación</button>
+  </div>
+</div>

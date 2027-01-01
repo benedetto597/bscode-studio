@@ -1,0 +1,36 @@
+{% from "partials/art_macros.html" import head, chip %}
+<section id="art-state" class="card art-card"
+         {% if waiting %}hx-get="{{ url }}/state" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML transition:false" hx-sync="this:drop"{% elif request.headers.get('hx-request') %}data-announce="{{ state_chip.label }}"{% endif %}>
+  {{ head('Así va a salir', none, 'image', 'red' if post.error else 'blue') }}
+  <p>{{ chip(state_chip) }}</p>
+  {% if waiting %}
+  <p class="hint">Estoy preparando los archivos finales. Puedes seguir escribiendo.</p>
+  <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+  {% endif %}
+  {% if post.error and editable %}
+  <p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ post.error }}</span></p>
+  <button type="button" class="btn" hx-post="{{ url }}/prepare">Volver a intentar</button>
+  {% endif %}
+  {% if files %}
+  <ul class="art-files{{ ' is-single' if files|length == 1 }}">
+    {% for f in files %}
+    <li>
+      {% if f.is_video %}
+      <video src="{{ f.url }}" {% if f.poster %}poster="{{ f.poster }}"{% endif %} controls playsinline preload="metadata" aria-label="{{ f.label }}"></video>
+      {% else %}
+      <img src="{{ f.url }}" alt="{{ f.label }}" loading="lazy">
+      {% endif %}
+      {% if f.note %}<p class="hint">{{ f.note }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if is_reel and editable %}
+  <button type="button" class="btn" data-cover>Usar este cuadro como portada</button>
+  {% endif %}
+  {% endif %}
+  {% if editable %}
+  {% for notice in notices %}
+  <p class="note"><span aria-hidden="true">⚠</span> {{ notice }}</p>
+  {% endfor %}
+  {% endif %}
+</section>

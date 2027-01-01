@@ -87,7 +87,8 @@ def _clean_hashtags(tags: Sequence[str]) -> list[str]:
     return out
 
 
-def _pub_started(pub: ArtPublication) -> bool:
+def pub_started(pub: ArtPublication) -> bool:
+    """Whether something of it may already be public, so the post can no longer change."""
     if pub.status not in _OPEN_STATUSES:
         return True
     cp = pub.checkpoint or {}
@@ -98,7 +99,7 @@ def _pub_started(pub: ArtPublication) -> bool:
 def _revoke_approval(session: Session, post: ArtPost) -> None:
     """Refuse if any publication started; otherwise delete all open publications atomically."""
     pubs = list(session.scalars(select(ArtPublication).where(ArtPublication.post_id == post.id)))
-    if any(_pub_started(p) for p in pubs):
+    if any(pub_started(p) for p in pubs):
         raise ArtError(_STARTED_MSG)
     if pubs:
         # Repeat the status condition in WHERE so a runner claiming a row concurrently wins.
@@ -524,6 +525,12 @@ def approve_post(svc: Services, post_id: str) -> datetime:
 def unapprove_post(svc: Services, post_id: str) -> None:
     """Remove pending approval and return the post to ``ready``, keeping its copies."""
     with _edit_post(svc, post_id, keep_copies=True):
+        pass
+
+
+def prepare_again(svc: Services, post_id: str) -> None:
+    """Back to ``draft``, so that its copies are made from scratch."""
+    with _edit_post(svc, post_id):
         pass
 
 

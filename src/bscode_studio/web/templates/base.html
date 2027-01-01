@@ -35,6 +35,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
           <span>Crear</span>
         </a>
+        {% if has_art %}
+        <a href="/art" class="{{ 'on' if nav == 'art' }}" {{ 'aria-current="page"'|safe if nav == 'art' }}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.1 11.9l8-8a2.1 2.1 0 0 1 3 3l-8 8"/><path d="M7 14.9c-1.7 0-3 1.4-3 3 0 1.3-2.5 1.5-2 2 1.1 1.1 2.5 2 4 2 2.2 0 4-1.8 4-4a3 3 0 0 0-3-3z"/></svg>
+          <span>Arte</span>
+        </a>
+        {% endif %}
         <a href="/publications" class="{{ 'on' if nav == 'publications' }}" {{ 'aria-current="page"'|safe if nav == 'publications' }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM9 9h6M9 13h6"/></svg>
           <span>Publicaciones</span>

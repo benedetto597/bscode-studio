@@ -1,0 +1,390 @@
+"""Art section: upload a batch, build posts with its pieces, review them and approve them."""
+
+from __future__ import annotations
+
+import math
+import re
+import shutil
+import tempfile
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from sqlalchemy import select
+from starlette.datastructures import FormData, UploadFile
+
+from bscode_studio.art import posts
+from bscode_studio.art.build import expected_copies, load_pieces, post_dir
+from bscode_studio.art.intake import (
+    MAX_VIDEO_BYTES,
+    ArtError,
+    add_asset,
+    batch_assets,
+    create_batch,
+    thumbnail,
+)
+from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem
+from bscode_studio.domain.enums import ArtState
+from bscode_studio.lyrics.fragment import parse_clock
+from bscode_studio.terminal_art.spec import TerminalArtError
+from bscode_studio.web import art_view
+from bscode_studio.web.common import parse_local, queue_of, render, svc_of, tz_of
+from bscode_studio.web.routes.terminal import SOUND_EXTS, form_text, save_upload
+
+router = APIRouter(prefix="/art")
+
+MAX_BODY = MAX_VIDEO_BYTES + 1024 * 1024
+TOO_BIG = "El archivo pesa más de 300 MB"
+APPROVED = "Ya está aprobada: toca «Cambiar» para editarla"
+THUMB_CACHE = "private, max-age=31536000, immutable"
+
+
+# --- what the address names --------------------------------------------------------------
+
+
+def _account(request: Request, key: str) -> str:
+    if key not in svc_of(request).settings.art_accounts:
+        raise HTTPException(404)
+    return key
+
+
+def _batch(request: Request, batch_id: str) -> ArtBatch:
+    with svc_of(request).session_factory() as session:
+        batch = session.get(ArtBatch, batch_id)
+    if batch is None:
+        raise HTTPException(404)
+    _account(request, batch.account_key)
+    return batch
+
+
+def _post(request: Request, post_id: str) -> ArtPost:
+    with svc_of(request).session_factory() as session:
+        post = session.get(ArtPost, post_id)
+    if post is None:
+        raise HTTPException(404)
+    _account(request, post.account_key)
+    return post
+
+
+def _asset(request: Request, asset_id: str) -> ArtAsset:
+    with svc_of(request).session_factory() as session:
+        asset = session.get(ArtAsset, asset_id)
+    if asset is None:
+        raise HTTPException(404)
+    _batch(request, asset.batch_id)
+    return asset
+
+
+Account = Annotated[str, Depends(_account)]
+Batch = Annotated[ArtBatch, Depends(_batch)]
+Post = Annotated[ArtPost, Depends(_post)]
+Asset = Annotated[ArtAsset, Depends(_asset)]
+
+
+# --- forms -------------------------------------------------------------------------------
+
+
+async def _with_form[T](request: Request, work: Callable[[FormData, Path], T]) -> T:
+    """Run ``work(form, folder)`` in a thread; the folder is for uploads and goes away."""
+    if int(request.headers.get("content-length") or 0) > MAX_BODY:
+        raise ArtError(TOO_BIG)
+    root = svc_of(request).settings.data_dir / "tmp"
+    root.mkdir(parents=True, exist_ok=True)
+    async with request.form(max_files=1, max_fields=60) as form:
+        with tempfile.TemporaryDirectory(prefix="art-", dir=root) as tmp:
+            return await run_in_threadpool(work, form, Path(tmp))
+
+
+def _seconds(form: FormData, name: str) -> float | None:
+    """``0:42``, ``1:05.5`` or ``7``; None when empty."""
+    try:
+        value = parse_clock(form_text(form, name, 12))
+    except ValueError as exc:
+        raise ArtError("Escribe el momento como 0:42") from exc
+    if value is not None and not 0 <= value < math.inf:
+        raise ArtError("Escribe el momento como 0:42")
+    return value
+
+
+def _prepare_drafts(request: Request, batch_id: str) -> None:
+    """Queue the posts of the batch that lost their copies: this one and any that gave a piece."""
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        waiting = list(
+            session.scalars(
+                select(ArtPost.id).where(
+                    ArtPost.batch_id == batch_id, ArtPost.state == ArtState.draft
+                )
+            )
+        )
+    for post_id in waiting:
+        queue_of(request).submit("art", None, partial(posts.prepare_post, svc, post_id))
+
+
+async def _edit(
+    request: Request, post: ArtPost, change: Callable[[FormData, Path], None], *, copies: bool
+) -> None:
+    """Apply a change of the editor; ``copies`` says whether the files have to be made again."""
+    if post.state is ArtState.approved:  # an old tab must not take the approval away
+        raise ArtError(APPROVED)
+
+    def work(form: FormData, folder: Path) -> None:
+        change(form, folder)
+        if copies:
+            _prepare_drafts(request, post.batch_id)
+
+    await _with_form(request, work)
+
+
+def _state(request: Request, post_id: str) -> Response:
+    ctx = art_view.state_ctx(svc_of(request), _post(request, post_id))
+    return render(request, "partials/art_state.html", **ctx)
+
+
+def _refresh() -> Response:
+    return Response(headers={"HX-Refresh": "true"})
+
+
+def _go(url: str) -> Response:
+    return Response(headers={"HX-Redirect": url})
+
+
+# --- account and batch -------------------------------------------------------------------
+
+
+@router.get("")
+def first_account(request: Request):
+    keys = list(svc_of(request).settings.art_accounts)
+    if not keys:
+        raise HTTPException(404)
+    return RedirectResponse(f"/art/{keys[0]}", status_code=303)
+
+
+@router.get("/{key}")
+def account_page(request: Request, key: Account):
+    return render(
+        request, "art_account.html", nav="art", **art_view.account_ctx(svc_of(request), key)
+    )
+
+
+@router.post("/{key}/batches")
+async def new_batch(request: Request, key: Account):
+    def create(form: FormData, _folder: Path) -> str:
+        return create_batch(svc_of(request), key, form_text(form, "note", 200))
+
+    batch_id = await _with_form(request, create)
+    return JSONResponse({"id": batch_id, "url": f"/art/batches/{batch_id}"}, 201)
+
+
+@router.post("/batches/{batch_id}/assets")
+async def upload_asset(request: Request, batch: Batch):
+    """One file per request, so that a bad connection only repeats that one."""
+
+    def store(form: FormData, folder: Path) -> str:
+        upload = form.get("file")
+        if not isinstance(upload, UploadFile) or not upload.filename:
+            raise ArtError("Elige una foto o un video")
+        path = folder / "piece"
+        with path.open("wb") as out:
+            shutil.copyfileobj(upload.file, out, 1024 * 1024)
+        return add_asset(svc_of(request), batch.id, path)
+
+    try:
+        return JSONResponse({"id": await _with_form(request, store)}, 201)
+    except ArtError as exc:
+        return JSONResponse({"error": str(exc)}, 422)
+
+
+@router.get("/batches/{batch_id}")
+def batch_page(request: Request, batch: Batch):
+    return render(
+        request, "art_batch.html", nav="art", **art_view.batch_ctx(svc_of(request), batch)
+    )
+
+
+@router.post("/batches/{batch_id}/posts")
+async def new_posts(request: Request, batch: Batch):
+    svc, url = svc_of(request), f"/art/batches/{batch.id}"
+
+    def create(form: FormData, _folder: Path) -> str:
+        with svc.session_factory() as session:
+            order = {a.id: n for n, a in enumerate(batch_assets(session, batch.id))}
+            used = set(session.scalars(select(ArtPostItem.asset_id)))
+        chosen = {v for v in form.getlist("asset") if isinstance(v, str)}
+        pieces = sorted(chosen, key=lambda i: order.get(i, len(order)))
+        if form_text(form, "mode") == "one":
+            target = f"/art/posts/{posts.create_post(svc, batch.id, pieces)}"
+        else:
+            pieces = pieces or [i for i in order if i not in used]
+            if not pieces:
+                raise ArtError("No quedan piezas sin usar")
+            for piece in pieces:
+                posts.create_post(svc, batch.id, [piece])
+            target = url
+        _prepare_drafts(request, batch.id)
+        return target
+
+    return _go(await _with_form(request, create))
+
+
+# --- one post ----------------------------------------------------------------------------
+
+
+@router.get("/posts/{post_id}")
+def post_page(request: Request, post: Post):
+    return render(request, "art_post.html", nav="art", **art_view.post_ctx(svc_of(request), post))
+
+
+@router.get("/posts/{post_id}/state")
+def post_state(request: Request, post: Post):
+    return _state(request, post.id)
+
+
+def _rearranged(ids: list[str], do: str, asset_id: str) -> list[str]:
+    if do == "add":
+        return ids if asset_id in ids else [*ids, asset_id]
+    if asset_id not in ids:
+        raise ArtError("Esa pieza no está en la publicación")
+    at, rest = ids.index(asset_id), [i for i in ids if i != asset_id]
+    if do == "remove":
+        return rest
+    if do not in ("up", "down"):
+        raise ArtError("No conozco ese cambio")
+    rest.insert(max(0, at - 1) if do == "up" else at + 1, asset_id)
+    return rest
+
+
+@router.post("/posts/{post_id}/items")
+async def change_items(request: Request, post: Post):
+    svc = svc_of(request)
+
+    def change(form: FormData, _folder: Path) -> None:
+        asset = _asset(request, form_text(form, "asset"))
+        with svc.session_factory() as session:
+            ids = [a.id for _, a in load_pieces(session, post.id)]
+        wanted = _rearranged(ids, form_text(form, "do"), asset.id)
+        if wanted != ids:
+            posts.set_items(svc, post.id, wanted)
+
+    await _edit(request, post, change, copies=True)
+    return _refresh()
+
+
+@router.post("/posts/{post_id}/text")
+async def change_text(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        tags = [t for t in re.split(r"[\s,#]+", form_text(form, "hashtags", 1000)) if t]
+        alt = {k[4:]: str(v)[:1000] for k, v in form.items() if k.startswith("alt_")}
+        posts.set_text(svc_of(request), post.id, form_text(form, "caption", 10_000), tags, alt)
+
+    await _edit(request, post, change, copies=False)
+    return _state(request, post.id)
+
+
+@router.post("/posts/{post_id}/sound")
+async def change_sound(request: Request, post: Post):
+    def change(form: FormData, folder: Path) -> None:
+        kind = form_text(form, "sound")
+        try:
+            song = save_upload(form, "sound_file", SOUND_EXTS, folder) if kind == "file" else None
+        except TerminalArtError as exc:
+            raise ArtError(str(exc)) from exc
+        spec = posts.SoundSpec(kind, form_text(form, "sound_link"), form_text(form, "sound_start"))
+        posts.set_sound(svc_of(request), post.id, spec, song)
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id)
+
+
+@router.post("/posts/{post_id}/video")
+async def change_video(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        start, end, cover = (_seconds(form, name) for name in ("start", "end", "cover"))
+        posts.set_video(svc_of(request), post.id, start=start, end=end, cover=cover)
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id)
+
+
+@router.post("/posts/{post_id}/piece")
+async def change_piece(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        posts.set_piece(
+            svc_of(request),
+            post.id,
+            form_text(form, "asset"),
+            crop="crop" in form,
+            facebook_reel="facebook_reel" in form,
+        )
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id)
+
+
+@router.post("/posts/{post_id}/plan")
+async def change_plan(request: Request, post: Post):
+    svc = svc_of(request)
+
+    def change(form: FormData, _folder: Path) -> None:
+        when = form_text(form, "when", 30)
+        try:
+            date = parse_local(when, tz_of(svc)) if when else None
+        except ValueError as exc:
+            raise ArtError("No entendí la fecha: elígela en el calendario") from exc
+        posts.set_plan(svc, post.id, date, form.getlist("networks"))
+
+    await _edit(request, post, change, copies=False)
+    return _state(request, post.id)
+
+
+@router.post("/posts/{post_id}/prepare")
+async def prepare(request: Request, post: Post):
+    await _edit(
+        request, post, lambda *_: posts.prepare_again(svc_of(request), post.id), copies=True
+    )
+    return _refresh()
+
+
+@router.post("/posts/{post_id}/approve")
+def approve(request: Request, post: Post):
+    posts.approve_post(svc_of(request), post.id)
+    return _refresh()
+
+
+@router.post("/posts/{post_id}/unapprove")
+def unapprove(request: Request, post: Post):
+    posts.unapprove_post(svc_of(request), post.id)
+    return _refresh()
+
+
+@router.post("/posts/{post_id}/delete")
+def delete(request: Request, post: Post):
+    posts.delete_post(svc_of(request), post.id)
+    return _go(f"/art/batches/{post.batch_id}")
+
+
+# --- files -------------------------------------------------------------------------------
+
+
+@router.get("/assets/{asset_id}/thumb")
+def asset_thumb(request: Request, asset: Asset):
+    try:
+        path = thumbnail(svc_of(request), asset)
+    except ArtError as exc:
+        raise HTTPException(404) from exc
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": THUMB_CACHE})
+
+
+@router.get("/posts/{post_id}/files/{name}")
+def post_file(request: Request, post: Post, name: str):
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        names = expected_copies(load_pieces(session, post.id))
+    path = post_dir(svc, post) / name
+    if name not in names or not path.is_file():
+        raise HTTPException(404)
+    return FileResponse(path, headers={"Cache-Control": "private, no-cache"})

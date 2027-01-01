@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "partials/art_macros.html" import head, cards, thumb %}
+{% block title %}{{ title }} · BSCode Studio{% endblock %}
+{% block head %}<script src="/static/art.js" defer></script>{% endblock %}
+{% block main %}
+<div class="draft-head">
+  {% with back_url='/art/' ~ batch.account_key, back_text=batch.account_key %}{% include "partials/art_back.html" %}{% endwith %}
+  <h1>{{ title }}</h1>
+  {% if batch.note %}<p class="lede art-note">{{ batch.note }}</p>{% endif %}
+</div>
+
+{% if free %}
+<form id="art-free" class="group" hx-post="/art/batches/{{ batch.id }}/posts" hx-swap="none" hx-sync="this:drop">
+  {{ head('Sin usar', 'marca las que van juntas', 'image') }}
+  <ul class="art-grid">
+    {% for p in free %}
+    <li>
+      <label class="art-pick">
+        {{ thumb(p.id, 'art-pick-img') }}
+        <span class="art-pick-row"><input type="checkbox" name="asset" value="{{ p.id }}"><span>{{ p.label }}</span></span>
+        {% if p.hint %}<span class="note">{{ p.hint }}</span>{% endif %}
+      </label>
+    </li>
+    {% endfor %}
+  </ul>
+  <div class="art-actions">
+    <button class="btn btn-primary" type="submit" name="mode" value="one">Juntar en una publicación</button>
+    <button class="btn" type="submit" name="mode" value="each">Una por pieza</button>
+  </div>
+  <p class="hint">«Una por pieza» usa las marcadas; si no marcas ninguna, todas.</p>
+</form>
+{% endif %}
+
+{% if posts %}
+<section class="group">
+  {{ head('Publicaciones', 'revisa y aprueba cada una', 'send') }}
+  {{ cards(posts) }}
+</section>
+{% endif %}
+
+{% if room > 0 %}
+<section class="group">
+  {{ head('Añadir piezas', 'caben ' ~ room ~ ' más', 'upload') }}
+  {% include "partials/art_upload.html" %}
+</section>
+{% endif %}
+{% endblock %}

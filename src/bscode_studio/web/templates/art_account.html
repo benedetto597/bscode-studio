@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% from "partials/art_macros.html" import head, cards %}
+{% block title %}Arte · BSCode Studio{% endblock %}
+{% block head %}<script src="/static/art.js" defer></script>{% endblock %}
+{% block main %}
+<div class="page-head">
+  <p class="pill pill-plain"><span>{{ key }}</span></p>
+  <h1>Arte</h1>
+  <p class="lede">Sube un lote, arma las publicaciones y apruébalas: salen solas</p>
+</div>
+
+{% if accounts|length > 1 %}
+<nav class="filters" aria-label="Cuenta">
+  {% for name in accounts %}
+  <a class="filter-link{{ ' on' if name == key }}" href="/art/{{ name }}" {{ 'aria-current="page"'|safe if name == key }}><span>{{ name }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
+
+{% if not can_publish %}
+<div class="notice warn notice-slim">
+  <span class="notice-glyph" aria-hidden="true">⚠</span>
+  <p class="notice-slim-text">Falta autorizar la publicación: lo que apruebes sale en cuanto la autorices.</p>
+  <a class="btn notice-slim-btn" href="/status#art-accounts">Autorizar</a>
+</div>
+{% endif %}
+
+{% if review %}
+<section id="art-review" class="group">
+  {{ head('Por revisar', 'publicaciones que esperan tu visto bueno', 'image') }}
+  {{ cards(review) }}
+</section>
+{% endif %}
+
+<section class="group">
+  {{ head('Lote nuevo', 'puedes mezclar fotos y videos', 'upload') }}
+  {% include "partials/art_upload.html" %}
+</section>
+
+{% if batches %}
+<section id="art-batches" class="group">
+  {{ head('Lotes', 'lo que has subido', 'layers') }}
+  {{ cards(batches) }}
+</section>
+{% else %}
+<p class="empty">Empieza con las fotos y los videos de una obra. Después eliges cuáles van juntos y cuáles aparte.</p>
+{% endif %}
+{% endblock %}

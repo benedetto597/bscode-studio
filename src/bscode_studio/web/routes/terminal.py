@@ -28,12 +28,12 @@ SOUND_EXTS = frozenset(".mp3 .m4a .aac .wav .ogg .opus .flac .mp4 .mov .webm".sp
 BUSY = "El borrador está ocupado o su video ya se programó o publicó."
 
 
-def _text(form: FormData, name: str, limit: int = 500) -> str:
+def form_text(form: FormData, name: str, limit: int = 500) -> str:
     value = form.get(name)
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
-def _save(form: FormData, name: str, allowed: frozenset[str], folder: Path) -> Path | None:
+def save_upload(form: FormData, name: str, allowed: frozenset[str], folder: Path) -> Path | None:
     """The uploaded file on disk, or None when the field was left empty."""
     upload = form.get(name)
     if not isinstance(upload, UploadFile) or not upload.filename:
@@ -69,12 +69,12 @@ async def _with_form[T](request: Request, work: Callable[[FormData, Path], T]) -
 
 
 def _sound(form: FormData, folder: Path) -> terminal.SoundChoice:
-    sound = _text(form, "sound") or "reference"
+    sound = form_text(form, "sound") or "reference"
     return terminal.SoundChoice(
         sound=sound,
-        link=_text(form, "sound_link") if sound == "link" else "",
-        start=_text(form, "sound_start", 12) if sound != "none" else "",
-        file=_save(form, "sound_file", SOUND_EXTS, folder) if sound == "file" else None,
+        link=form_text(form, "sound_link") if sound == "link" else "",
+        start=form_text(form, "sound_start", 12) if sound != "none" else "",
+        file=save_upload(form, "sound_file", SOUND_EXTS, folder) if sound == "file" else None,
     )
 
 
@@ -86,10 +86,10 @@ async def add_terminal(request: Request):
     def create(form: FormData, folder: Path) -> str:
         return terminal.create_terminal_draft(
             svc,
-            subject=_text(form, "subject", 80),
-            link=_text(form, "link"),
-            file=_save(form, "file", VISUAL_EXTS, folder),
-            start=_text(form, "start", 12),
+            subject=form_text(form, "subject", 80),
+            link=form_text(form, "link"),
+            file=save_upload(form, "file", VISUAL_EXTS, folder),
+            start=form_text(form, "start", 12),
             sound=_sound(form, folder),
         )
 
@@ -120,7 +120,7 @@ async def redo_terminal(request: Request, draft_id: str):
 
     def change(form: FormData, folder: Path) -> None:
         terminal.change_options(
-            svc, draft_id, start=_text(form, "start", 12), sound=_sound(form, folder)
+            svc, draft_id, start=form_text(form, "start", 12), sound=_sound(form, folder)
         )
 
     try:
