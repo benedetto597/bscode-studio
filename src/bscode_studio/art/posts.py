@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import shutil
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -38,6 +38,7 @@ from bscode_studio.art.prepare import CAROUSEL_VIDEO_MAX, REEL_MAX, REEL_MIN
 from bscode_studio.art.prepare import fit_photo as fit_photo
 from bscode_studio.art.prepare import fit_video as fit_video
 from bscode_studio.art.prepare import video_frame as video_frame
+from bscode_studio.art.texts import clean_hashtags
 from bscode_studio.db.models import (
     ArtAsset,
     ArtBatch,
@@ -58,7 +59,6 @@ _ART_NETWORKS = (Platform.instagram, Platform.facebook)
 _DEFAULT_NETWORKS = [Platform.instagram.value, Platform.facebook.value]
 _SOUND_KINDS = frozenset({"video", "link", "file", "none"})
 _OPEN_STATUSES = (PubStatus.pending, PubStatus.failed)
-_TAG_STRIP_RE = re.compile(r"[^\w]+")
 _EXT_RE = re.compile(r"^\.[a-z0-9]{1,8}$")
 _MAX_TEXT_UTF16 = 2200
 _MAX_HASHTAGS = 5
@@ -79,17 +79,6 @@ def full_text(post: ArtPost) -> str:
     caption = post.caption or ""
     tags = " ".join(post.hashtags or ())
     return f"{caption}\n\n{tags}" if caption and tags else (caption or tags)
-
-
-def _clean_hashtags(tags: Sequence[str]) -> list[str]:
-    out: list[str] = []
-    seen: set[str] = set()
-    for raw in tags:
-        body = _TAG_STRIP_RE.sub("", str(raw))
-        if body and body.casefold() not in seen:
-            seen.add(body.casefold())
-            out.append("#" + body)
-    return out
 
 
 def pub_started(pub: ArtPublication) -> bool:
@@ -344,7 +333,7 @@ def set_text(
 ) -> None:
     """Update cleaned caption, hashtags, and per-piece alt text (keeps prepared copies)."""
     clean_caption = (caption or "").replace("\r\n", "\n").replace("\r", "\n").strip()
-    clean_tags = _clean_hashtags(hashtags)
+    clean_tags = clean_hashtags(hashtags)
     with _edit_post(svc, post_id, keep_copies=True) as (session, post, _cleanup):
         post.caption = clean_caption
         post.hashtags = clean_tags
