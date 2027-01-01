@@ -8,7 +8,8 @@ from bscode_studio.thumbnail.render import apply_browsers_path, render_thumbnail
 
 
 def test_sets_env_when_unset(tmp_path, monkeypatch):
-    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH", raising=False)
+    monkeypatch.setenv("PLAYWRIGHT_BROWSERS_PATH", "")  # so that it is put back at the end
+    monkeypatch.delenv("PLAYWRIGHT_BROWSERS_PATH")
     apply_browsers_path(tmp_path / "pw")
     assert os.environ["PLAYWRIGHT_BROWSERS_PATH"] == str(tmp_path / "pw")
 

@@ -251,8 +251,13 @@ async def upload_asset(request: Request, batch: Batch):
 
 @router.get("/batches/{batch_id}")
 def batch_page(request: Request, batch: Batch):
+    svc = svc_of(request)
     return render(
-        request, "art_batch.html", nav="art", **art_view.batch_ctx(svc_of(request), batch)
+        request,
+        "art_batch.html",
+        nav="art",
+        **art_view.batch_ctx(svc, batch),
+        **art_proposals_view.proposals_ctx(svc, batch),
     )
 
 

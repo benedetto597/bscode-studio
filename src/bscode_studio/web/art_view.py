@@ -333,6 +333,7 @@ def batch_posts_ctx(
     approved: int | None = None,
     reasons: Sequence[str] = (),
 ) -> dict[str, Any]:
+    """The posts of a batch and, after «Aprobar las listas», what came of it."""
     with svc.session_factory() as session:
         made = list(
             session.scalars(
@@ -381,22 +382,14 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
             for a in assets
             if a.id not in used
         ]
-        from bscode_studio.web.art_proposals_view import build_proposals
-
-        proposals = build_proposals(svc, session, batch)
-        approve_ready = _approve_ready_info(svc, session, batch, made)
-        return {
-            "batch": batch,
-            "batch_id": batch.id,
-            "title": batch_title(svc, batch),
-            "free": free,
-            "has_free_video": any(p.is_video for p in free),
-            "posts": [_post_card(svc, session, p) for p in made],
-            "approve_ready": approve_ready,
-            "approve_result": None,
-            "proposals": proposals,
-            "room": MAX_PIECES - len(assets),
-        }
+    return {
+        "batch": batch,
+        "title": batch_title(svc, batch),
+        "free": free,
+        "has_free_video": any(p.is_video for p in free),
+        "room": MAX_PIECES - len(assets),
+        **batch_posts_ctx(svc, batch),
+    }
 
 
 def _final_files(svc: Services, post: ArtPost, pieces: Pieces) -> list[FinalFile]:

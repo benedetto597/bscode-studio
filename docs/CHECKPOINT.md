@@ -1,16 +1,20 @@
 # Checkpoint — bscode-studio MVP
 
-## Art: proposals per batch and edited reels (branch `feat/arte-propuestas`)
+## Art: proposals per batch and edited reels (merged to `main`, 2027-01-01)
 
 - Spec and plan: private docs repo, `2027-01-01-arte-propuestas-y-edit(-design).md` (11 tasks).
 - **Done, reviewed and in the branch**: 1 table and `edit` format, 2 `art/beats.py`, 3 `join_takes`,
   4 `art/look.py` and `art/ask.py`, 5 `art/cuts.py`, 6 `art/edit.py` (versions and final file),
   7 edit screen (`partials/art_cuts.html`), 8 `art/propose.py` and `art/texts.py`, 9 `art/plans.py`.
-- **Now**: 10 batch screen (gemini T-0306; tests `tests/integration/test_art_proposals_panel.py` and
-  `test_art_panel_browser.py`, already in the branch). Review it with captures at 360 px and desktop.
-- **Next**: 11 rehearsal on a copy of the database with a pretend Meta and the real Claude (time and
-  tokens of a proposal and of an edit), `docs/arte.md`, the full suite in parallel parts, a search
-  for real names, and the owner watching and hearing at least two edits with his clips and songs.
+- 10 batch screen (`web/art_proposals_view.py`, `partials/art_proposals.html`, `art_posts.html`).
+- **Rehearsed** (2027-01-01) on a copy of `studio.db` with a pretend Meta and the real Claude: 5 videos
+  and 3 photos of two works painted by code. Migration `0006` to `0007`; the proposal kept each work
+  apart and left out the repeated photo; the edit told the process in order with every cut on a beat;
+  each post went out once per network and no Shorts table changed.
+- **Merged to `main` and put in the panel on 2027-01-01**, with the owner's yes, so that he can upload
+  his clips from the phone.
+- **Next**: he watches and hears his first two edits with his own songs. If the cuts do not feel right,
+  tune `CLEAR` in `art/beats.py` and the prompt `art_edit.md`. Then the photo with a camera move.
 - How: Claude writes the tests in the branch first, Gemini implements, Claude reviews and merges
   into this branch. `main`, push, `.env` and the panel need the owner's yes.
 

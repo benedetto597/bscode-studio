@@ -15,10 +15,31 @@ Sin cuentas en `ART_ACCOUNTS`, el estudio se comporta como si la sección no exi
 | Paso | Qué pasa |
 | --- | --- |
 | Subir | Hasta 20 piezas por lote. Fotos JPG, PNG, WebP o HEIC de hasta 60 megapíxeles; videos MP4 o MOV de 3 segundos a 300 MB. Cada archivo viaja aparte: si uno falla, se reintenta solo ese. |
-| Armar | «Juntar en una publicación» o «Una por pieza». Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
+| Propuestas | Al subir un lote, Claude mira las piezas y propone de una a tres formas de repartirlas, con textos y motivos. Se elige una con «Usar esta propuesta». |
+| Armar | O sin propuesta: «Juntar en una publicación», «Una por pieza» o «Hacer un reel editado». Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
 | Revisar | El estudio prepara los archivos finales y son esos los que se ven. La obra sale completa, con margen color papel, salvo que se marque «Recortar para llenar». |
 | Música | Solo en los reels: la del video, el link de una canción, un audio propio o ninguna. |
-| Aprobar | Toma el siguiente día libre según el ritmo de la cuenta (domingo, martes y jueves a las 19:00 si no se cambia), o la fecha que se elija. |
+| Aprobar | De una en una, o «Aprobar las listas» para las fotos y carruseles que ya tienen texto. Toma el siguiente día libre según el ritmo de la cuenta (domingo, martes y jueves a las 19:00 si no se cambia), o la fecha que se elija. |
+
+## Propuestas de un lote
+
+- Claude recibe una hoja con miniaturas y cuadros de los videos, la nota del lote y los resultados de las publicaciones anteriores de la cuenta. Nunca decide fechas ni publica.
+- «Basado en» dice si el motivo viene de los datos de la cuenta, y de cuántas publicaciones, o de un criterio general.
+- Los textos no pueden inventar técnica, medidas ni año: si la nota del lote no los dice, el estudio quita la frase y lo avisa. Para que aparezcan, van en la nota.
+- Las piezas casi iguales o que no aportan quedan en «Sin usar», con su motivo.
+- Cambiar de propuesta reemplaza las publicaciones que salieron de la anterior. Si alguna tiene cambios propios, primero pregunta. Cuando ya hay una aprobada en el lote, ninguna se reemplaza: solo se reparten las piezas libres.
+- Si Claude no responde, queda «Una por pieza», sin textos, y se puede volver a pedir.
+
+## Reel editado
+
+1. Se marcan los clips y las fotos de una obra y se pulsa «Hacer un reel editado», o se usa una propuesta que lo incluya.
+2. Se pone la canción. Hasta entonces dice «Falta la canción».
+3. Claude mira cuadros de los clips y elige los momentos y su orden. El estudio encuentra el pulso de la canción y pone cada corte en un golpe; lo normal es un reel de 15 a 30 segundos. Si la canción no tiene un pulso claro, corta por tiempo y lo avisa.
+4. En «Tramos» se alarga, acorta, mueve o quita cada uno. «Otra versión» le pide a Claude otra selección, con una indicación si se quiere; las versiones anteriores se pueden volver a usar.
+
+La obra no se altera: no hay filtros, ni velocidad cambiada, ni nada generado. Hacen falta al menos 9 segundos de material.
+
+**Cuánto tarda y gasta** (ensayo del 2027-01-01, 5 videos y 3 fotos): una propuesta, de 25 a 28 segundos y unos 13 500 tokens de Claude; elegir los momentos de un edit, 19 segundos y unos 18 700 tokens.
 
 ## Reglas que conviene saber
 
@@ -33,4 +54,4 @@ Sin cuentas en `ART_ACCOUNTS`, el estudio se comporta como si la sección no exi
 
 ## Dónde está cada cosa
 
-`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
+`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
