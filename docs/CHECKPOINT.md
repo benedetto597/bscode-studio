@@ -27,11 +27,11 @@ Spec `docs/superpowers/specs/2026-12-31-estilos-por-motor-design.md`. Claude wro
 - **Mixto**: opens and closes in 3D, at least one scene is not. Scenes whose canvas fails use the catalogue. "Cambiar" lets him pick 3D, 2D or catalogue for one scene.
 - **Changing the style of a draft** (`pipeline/restyle.py`): redraws only the scenes; script, texts and voice stay, and a failure leaves the video as it was.
 - **Cost**: the `ai_cost` event of every draft (time, Claude calls and tokens, pictures, clips), shown under its scenes.
-- **Clips**: a rejected `camara` clip becomes a camera move made by the studio; in the other two the picture stays still.
+- **Clips** (2027-01-01): the video engine gets only a square around the subject (`subject_square`) and its frames go back to their place (`put_back`). With the whole vertical frame it filled the empty part with invented things or moved the object down. `camara` never asks for a clip: the engine ignored that order four times out of four, so the studio moves the camera and no quota is spent. `ambiente` asks for one and, if it is not good, the studio sways the picture (`bdSway`). `accion` keeps a good or weak clip and otherwise stays still. Claude looks at five moments, close up.
 - **Checked with real drafts** on a copy of the databases (2026-12-31): the seven looks of Claude and Gemini, Automático of Claude and a change of style. 4 to 8.5 minutes each; 103 to 132 thousand tokens with Claude, 44 to 87 thousand plus one picture with Gemini. The pages of the saved drafts are the same as in `main`, except four long titles that used to be cut and now take two lines.
-- **Not proven yet**: an accepted Hugging Face clip. Claude rejected the two real ones (ghost copies) and the free quota of the day ran out; both drafts came out with the fallback.
+- **Checked with real clips** (2027-01-01, eight clips, until the free quota of the day ran out): a solid 3D box opened its lid well but slid down the frame (whole picture), and closed it cleanly and in place once the engine got only the square; that second clip had been asked for as `camara` and went through the new code as `accion`. In an isometric scene `accion` deformed a small flag and was rejected, so Automático is told to use it only with `objeto_3d`. `camara` failed every time and `ambiente` was never good (ghost copies, pages that came and went). A real Automático draft with Gemini and Hugging Face chose isometric and action, lost its three clips (one rejected, two without quota) and came out with still pictures.
 
-Next step: with new quota, one real clip per movement, and their thumbnails if they come out well.
+Next step: with new quota, one `accion` clip with `objeto_3d` asked for by the new code from start to end.
 
 ## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 
