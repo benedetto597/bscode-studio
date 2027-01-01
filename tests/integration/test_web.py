@@ -927,10 +927,8 @@ def test_tiktok_direct_approve_stores_choices_for_the_publisher(direct_env):
         },
     )
     assert r.status_code == 202
-    deadline = datetime.now() + timedelta(seconds=10)
+    io_queue.join()  # a file that exists may still be empty
     path = svc.media_dir(draft_id) / "tiktok_post.json"
-    while not path.exists() and datetime.now() < deadline:
-        threading.Event().wait(0.05)
     saved = json.loads(path.read_text(encoding="utf-8"))
     assert saved["privacy_level"] == "SELF_ONLY"
     assert saved["allow_comment"] is False and saved["allow_stitch"] is True
