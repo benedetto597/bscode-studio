@@ -4,7 +4,7 @@ Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Art section (branch `feat/arte`, built, not merged, 2026-12-31)
+## Art section (merged to `main`, in the panel, 2026-12-31)
 
 A section of the studio for art accounts: upload a batch of photos and videos, build posts, approve them, and they go out by themselves on Instagram and Facebook. Spec and plan live in the private docs repo (`2026-12-31-seccion-arte-*`). Work happens in the worktree `bscode-studio-arte`; `main` and the running panel are untouched.
 
@@ -12,8 +12,8 @@ A section of the studio for art accounts: upload a batch of photos and videos, b
 - **Screens, done**: account, batch and post pages (`web/routes/art.py`, `web/art_view.py`, `templates/art_*.html`, `static/art.js`), written by Claude because Gemini had no quota; checked with captures at 360 px.
 - **Calendar, done**: what is programmed, published and failed with "Reintentar", the rhythm of each account, the line in Hoy, `doctor`, and the copies that leave after 30 days. How it all works: `docs/arte.md`.
 - **Rehearsed** on a copy of `studio.db` with a pretend Meta (2026-12-31): 5 videos and 3 photos (HEIC and PNG included) became 4 posts, a reel with its own song among them; all 8 publications went out once, each on its day, and the tables of the Shorts did not change.
-- **Exact next step**: Edgar's yes for the merge to `main` and what follows.
-- **Only with Edgar's yes**: merge to `main`, push, `ART_ACCOUNTS` in `.env`, `update-stable.ps1`, and the first real post.
+- **Exact next step**: Edgar authorizes the account in Estado and approves a first real photo and a first real reel. After that, the automatic proposals.
+- **Only with Edgar's yes**: the first real post.
 - **Learned on the way**: Windows refuses to replace a folder while the phone plays its video, so copies are written file by file with `put_in_place`; an edit always rewrites the state, because a job can start preparing the post while the edit checks the song.
 
 ## A style per engine in "Borrador con IA" (merged to `main`, 2026-12-31)
