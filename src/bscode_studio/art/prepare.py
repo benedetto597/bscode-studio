@@ -232,6 +232,7 @@ def _cut_photo_take(take: Take, index: int, size: tuple[int, int], work: Path) -
     dst = work / f"take-{index:04d}.mp4"
     image = open_photo(take.src)
     image.info.clear()
+    image.thumbnail((2 * max(size),) * 2, Image.Resampling.LANCZOS)  # ffmpeg reads it every frame
     image.save(still, format="PNG")
     vf = _video_filter(size, crop=take.crop, hdr=False)
     _render_take(["-loop", "1", "-framerate", str(_FPS), "-i", str(still)], vf, take.frames, dst)
