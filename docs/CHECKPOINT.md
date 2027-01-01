@@ -11,7 +11,8 @@ A section of the studio for art accounts: upload a batch of photos and videos, b
 - **Done, with its tests passing**: accounts and permission (`art/accounts.py`), tables (migration `0006`) and rhythm (`calendar.py`), intake (`intake.py`), copies (`prepare.py`, `build.py`), posts, music for reels and approval (`posts.py`), Instagram and Facebook (`instagram.py`, `facebook.py`, `meta.py`), the runner and its thread in `serve` (`runner.py`).
 - **Screens, done**: account, batch and post pages (`web/routes/art.py`, `web/art_view.py`, `templates/art_*.html`, `static/art.js`), written by Claude because Gemini had no quota; checked with captures at 360 px.
 - **Calendar, done**: what is programmed, published and failed with "Reintentar", the rhythm of each account, the line in Hoy, `doctor`, and the copies that leave after 30 days. How it all works: `docs/arte.md`.
-- **Exact next step**: full suite in parallel parts after taking `main`, and a rehearsal on a copy of `studio.db` with a pretend Meta (5 videos and 3 photos).
+- **Rehearsed** on a copy of `studio.db` with a pretend Meta (2026-12-31): 5 videos and 3 photos (HEIC and PNG included) became 4 posts, a reel with its own song among them; all 8 publications went out once, each on its day, and the tables of the Shorts did not change.
+- **Exact next step**: Edgar's yes for the merge to `main` and what follows.
 - **Only with Edgar's yes**: merge to `main`, push, `ART_ACCOUNTS` in `.env`, `update-stable.ps1`, and the first real post.
 - **Learned on the way**: Windows refuses to replace a folder while the phone plays its video, so copies are written file by file with `put_in_place`; an edit always rewrites the state, because a job can start preparing the post while the edit checks the song.
 
