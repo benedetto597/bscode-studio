@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/art_macros.html" import head, thumb %}
 {% block title %}{{ title }} · BSCode Studio{% endblock %}
-{% block head %}<script src="/static/art.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('art.js') }}" defer></script>{% endblock %}
 
 {% macro free_form() %}
 {% if free %}

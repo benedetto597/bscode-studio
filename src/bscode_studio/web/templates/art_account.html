@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "partials/art_macros.html" import head, cards, calendar %}
 {% block title %}Arte · BSCode Studio{% endblock %}
-{% block head %}<script src="/static/art.js" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('art.js') }}" defer></script>{% endblock %}
 {% block main %}
 <div class="page-head">
   <p class="pill pill-plain"><span>{{ key }}</span></p>

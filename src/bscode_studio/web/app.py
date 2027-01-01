@@ -102,6 +102,16 @@ def _is_auth_start(request: Request) -> bool:
     return request.method == "GET" and path.startswith("/auth/") and path.endswith("/start")
 
 
+class _NoCacheStaticFiles(StaticFiles):
+    """StaticFiles that requires revalidation before the browser reuses a file."""
+
+    async def get_response(self, path: str, scope) -> Response:
+        response = await super().get_response(path, scope)
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def _apply_security_headers(response: Response) -> Response:
     if response.headers.get("content-type", "").startswith("text/html"):
         response.headers["Cache-Control"] = "no-store"
@@ -191,7 +201,11 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
 
     @app.get("/tokens.css")
     def tokens_css():
-        return Response(content=tokens_stylesheet, media_type="text/css")
+        return Response(
+            content=tokens_stylesheet,
+            media_type="text/css",
+            headers={"Cache-Control": "no-cache"},
+        )
 
     @app.get("/logo.png")
     def brand_logo():
@@ -201,7 +215,7 @@ def create_app(svc: Services, queue: JobQueue, *, io_queue: JobQueue | None = No
         return FileResponse(path, headers={"Cache-Control": "public, max-age=86400"})
 
     app.mount("/static/fonts", StaticFiles(directory=svc.brand_dir / "fonts"), name="fonts")
-    app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
+    app.mount("/static", _NoCacheStaticFiles(directory=WEB_DIR / "static"), name="static")
     for module in (
         access,
         pwa,

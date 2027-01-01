@@ -13,9 +13,9 @@
   <link rel="apple-touch-icon" href="/static/app/apple-touch-icon.png">
   <link rel="preload" href="/static/fonts/Inter/Inter-Regular.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/tokens.css">
-  <link rel="stylesheet" href="/static/app.css">
-  <script src="/static/htmx.min.js" defer></script>
-  <script src="/static/app.js" defer></script>
+  <link rel="stylesheet" href="{{ static_url('app.css') }}">
+  <script src="{{ static_url('htmx.min.js') }}" defer></script>
+  <script src="{{ static_url('app.js') }}" defer></script>
   {% block head %}{% endblock %}
 </head>
 <body class="page-{{ nav or 'none' }}{% block body_class %}{% endblock %}">

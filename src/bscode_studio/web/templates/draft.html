@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} · BSCode Studio{% endblock %}
-{% block head %}<script src="/static/{{ 'terminal.js' if is_terminal else 'recorder.js' }}" defer></script>{% endblock %}
+{% block head %}<script src="{{ static_url('terminal.js' if is_terminal else 'recorder.js') }}" defer></script>{% endblock %}
 {% block body_class %} has-actionbar{% endblock %}
 {% block main %}
 {% include "partials/draft_head.html" %}

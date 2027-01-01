@@ -997,7 +997,7 @@ def test_tokens_css_route_and_stylesheet_order(env):
 
     html = client.get("/").text
     tok_pos = html.index('href="/tokens.css"')
-    app_pos = html.index('href="/static/app.css"')
+    app_pos = html.index('href="/static/app.css?v=')
     assert tok_pos < app_pos
 
 

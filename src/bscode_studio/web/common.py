@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import stat
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, time, timedelta
@@ -32,8 +34,28 @@ from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.storyboard.schema import PlatformTextDraft, Storyboard
 
 WEB_DIR = Path(__file__).resolve().parent
+STATIC_DIR = WEB_DIR / "static"
 PAST_GRACE_SECONDS = 300  # a schedule this far in the past is still accepted
 templates = Jinja2Templates(directory=WEB_DIR / "templates")
+_STATIC_DIGESTS: dict[Path, tuple[int, int, str]] = {}
+
+
+def static_url(name: str) -> str:
+    """Return ``/static/{name}?v={digest}`` using a cached 10-hex SHA-256 prefix."""
+    path = STATIC_DIR / name
+    st = path.stat()
+    if not stat.S_ISREG(st.st_mode):
+        raise FileNotFoundError(path)
+    cached = _STATIC_DIGESTS.get(path)
+    if cached is not None and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+        digest = cached[2]
+    else:
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()[:10]
+        _STATIC_DIGESTS[path] = (st.st_mtime_ns, st.st_size, digest)
+    return f"/static/{name}?v={digest}"
+
+
+templates.env.globals["static_url"] = static_url
 
 PLATFORM_LABELS = {
     Platform.youtube: "YouTube",

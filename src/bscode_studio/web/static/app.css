@@ -2408,6 +2408,10 @@ details > summary {
 .art-caption { white-space: pre-wrap; overflow-wrap: anywhere; }
 .art-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 10px; }
 .art-actions .btn { flex: 1 1 200px; }
+.art-auth-action { display: flex; margin: 16px 0 12px; }
+@media (max-width: 480px) {
+  .art-auth-action .btn { width: 100%; }
+}
 .art-edit-btn { display: none; }
 #art-free:has(input[data-video]:checked) .art-edit-btn { display: inline-flex; }
 .art-moves .btn { flex: 1 1 0; padding: 0 8px; }
