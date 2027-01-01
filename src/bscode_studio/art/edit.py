@@ -1,0 +1,330 @@
+"""Edit state, versioning, beat placement, and Claude planning for edited reels."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import asdict
+from typing import Any
+
+from sqlalchemy import update
+
+from bscode_studio.art.ask import ask_claude
+from bscode_studio.art.beats import Pulse, song_pulse, steady
+from bscode_studio.art.cuts import (
+    MAX_EDIT,
+    MIN_EDIT,
+    Cut,
+    EditPlan,
+    Placed,
+    Source,
+    edit_prompt,
+    edit_schema,
+    material,
+    parse_plan,
+    place,
+    rule_cuts,
+)
+from bscode_studio.art.intake import ArtError
+from bscode_studio.art.look import edit_look
+from bscode_studio.authoring.base import AuthorError
+from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem
+from bscode_studio.domain.enums import ArtState
+from bscode_studio.pipeline.services import Services
+from bscode_studio.terminal_art.audio import AudioCut, check_audio
+
+KEEP_VERSIONS = 5
+_MIN_MATERIAL = 9.0
+_MIN_ROOM = 9.0
+_EPS = 1e-6
+
+
+def _sources(pieces: Sequence[tuple[ArtPostItem, ArtAsset] | ArtAsset]) -> list[Source]:
+    out: list[Source] = []
+    for pos, entry in enumerate(pieces):
+        asset = entry[1] if isinstance(entry, tuple) else entry
+        out.append(
+            Source(piece=pos + 1, asset_id=asset.id, kind=asset.kind, duration=asset.duration)
+        )
+    return out
+
+
+def _cut_from_dict(raw: dict[str, Any]) -> Cut:
+    return Cut(
+        asset_id=str(raw["asset_id"]),
+        start=float(raw["start"]),
+        seconds=float(raw["seconds"]),
+        shows=str(raw.get("shows", "")),
+        why=str(raw.get("why", "")),
+        finished=bool(raw.get("finished", False)),
+        cover=bool(raw.get("cover", False)),
+    )
+
+
+def _find_version(edit: dict[str, Any]) -> dict[str, Any] | None:
+    current = edit.get("current")
+    if current is None:
+        return None
+    for ver in edit.get("versions") or ():
+        if ver.get("n") == current:
+            return ver
+    return None
+
+
+def _song_key(song: AudioCut) -> str:
+    st = song.path.stat()
+    return f"{song.path.name}:{st.st_size}:{st.st_mtime_ns}:{song.start:.3f}"
+
+
+def _resolve_pulse(
+    edit: dict[str, Any], song: AudioCut | None
+) -> tuple[float, Pulse, dict[str, Any]]:
+    if song is None:
+        pulse = steady(MAX_EDIT)
+        return (
+            MAX_EDIT,
+            pulse,
+            {"song": "", "times": list(pulse.times), "bpm": pulse.bpm, "clear": pulse.clear},
+        )
+    room = song_room(check_audio(song), song.start)
+    key = _song_key(song)
+    cached = edit.get("pulse")
+    if isinstance(cached, dict) and cached.get("song") == key and cached.get("times") is not None:
+        pulse = Pulse(
+            times=tuple(float(t) for t in cached["times"]),
+            bpm=float(cached["bpm"]),
+            clear=bool(cached["clear"]),
+        )
+        return room, pulse, dict(cached)
+    pulse = song_pulse(song.path, song.start, room)
+    return (
+        room,
+        pulse,
+        {"song": key, "times": list(pulse.times), "bpm": pulse.bpm, "clear": pulse.clear},
+    )
+
+
+def _default_cover(cuts: Sequence[Cut]) -> float:
+    """Middle of the cut marked cover, else first finished cut, else first cut."""
+    pick = next(
+        (i for i, c in enumerate(cuts) if c.cover),
+        next((i for i, c in enumerate(cuts) if c.finished), 0),
+    )
+    offset = sum(c.seconds for c in cuts[:pick])
+    return float(offset + cuts[pick].seconds / 2)
+
+
+def check_material(pieces: Sequence[tuple[ArtPostItem, ArtAsset] | ArtAsset]) -> None:
+    """Ensure the selected pieces sum to at least 9 seconds of usable material."""
+    if round(material(_sources(pieces)), 1) < _MIN_MATERIAL:
+        raise ArtError("Estos clips son muy cortos para un edit: deben sumar al menos 9 segundos")
+
+
+def song_room(duration: float, start: float) -> float:
+    """Usable seconds of song from ``start`` (at most 60 s), requiring at least 9 s."""
+    room = min(MAX_EDIT, float(duration) - float(start))
+    if room < _MIN_ROOM:
+        raise ArtError("Desde ahí quedan menos de 9 segundos de canción: elige otro comienzo")
+    return room
+
+
+def add_version(
+    edit: dict[str, Any],
+    cuts: Sequence[Cut | dict[str, Any]],
+    *,
+    by: str,
+    hint: str = "",
+    why: str = "",
+) -> dict[str, Any]:
+    """Append a new version, make it current, keep the last ``KEEP_VERSIONS``, and clear ask."""
+    versions = list(edit.get("versions") or ())
+    next_n = max((int(v["n"]) for v in versions), default=0) + 1
+    serialized = [asdict(c) if isinstance(c, Cut) else dict(c) for c in cuts]
+    entry = {"n": next_n, "by": by, "hint": hint, "why": why, "cuts": serialized}
+    return {
+        **edit,
+        "versions": [*versions, entry][-KEEP_VERSIONS:],
+        "current": next_n,
+        "ask": None,
+        "unanswered": False,
+    }
+
+
+def drop_pieces(
+    post: ArtPost,
+    kept: set[str],
+    *,
+    videos: set[str] | None = None,
+) -> None:
+    """Remove cuts of dropped pieces; discard versions left under ``MIN_EDIT`` or without video."""
+    edit = post.edit or {}
+    if not edit:
+        return
+    shown = [dict(c) for c in edit.get("cuts") or () if c.get("asset_id") in kept]
+    kept_versions: list[dict[str, Any]] = []
+    for ver in edit.get("versions") or ():
+        v_cuts = [dict(c) for c in ver.get("cuts") or () if c.get("asset_id") in kept]
+        total = sum(float(c["seconds"]) for c in v_cuts)
+        has_video = videos is None or any(c.get("asset_id") in videos for c in v_cuts)
+        if v_cuts and total >= MIN_EDIT - _EPS and has_video:
+            kept_versions.append({**ver, "cuts": v_cuts})
+
+    current = edit.get("current")
+    if current is not None and not any(v.get("n") == current for v in kept_versions):
+        current = None
+        shown = []
+
+    new_edit: dict[str, Any] = {
+        **edit,
+        "versions": kept_versions,
+        "current": current,
+        "cuts": shown,
+    }
+    if current is None:
+        new_edit["shortened"] = False
+        new_edit.pop("cover", None)
+    post.edit = new_edit
+
+
+def _think_version(
+    svc: Services,
+    edit_state: dict[str, Any],
+    pieces: Sequence[tuple[ArtPostItem, ArtAsset]],
+    sources: Sequence[Source],
+    pulse: Pulse,
+    room: float,
+    note: str,
+    current_ver: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Ask Claude for a new edit version, falling back to rules or keeping the current one."""
+    ask = edit_state.get("ask")
+    hint = "" if ask is None else str(ask)
+    before = (
+        [_cut_from_dict(c) for c in edit_state.get("cuts") or ()] if current_ver is not None else []
+    )
+    look = edit_look(svc, [(pos + 1, asset) for pos, (_, asset) in enumerate(pieces)])
+    plan: EditPlan | None = None
+    if look.sheets:
+        try:
+            plan = ask_claude(
+                svc,
+                "art edit",
+                lambda error: edit_prompt(
+                    look,
+                    sources,
+                    pulse,
+                    room,
+                    note=note,
+                    hint=hint,
+                    error=error,
+                    before=before,
+                ),
+                edit_schema(sources),
+                look.sheets,
+                lambda raw: parse_plan(raw, sources, pulse, room),
+            )
+        except AuthorError:
+            plan = None
+
+    if plan is not None:
+        return add_version(edit_state, plan.cuts, by="claude", hint=hint, why=plan.why)
+    if current_ver is not None:
+        return {**edit_state, "ask": None, "unanswered": True}
+    return add_version(edit_state, rule_cuts(sources, look.shots, room), by="rules")
+
+
+def ensure_cuts(
+    svc: Services,
+    post_id: str,
+    pieces: Sequence[tuple[ArtPostItem, ArtAsset]],
+    song: AudioCut | None,
+) -> Placed | None:
+    """Plan (if needed), place on the song's beat, and persist an edit while ``preparing``."""
+    with svc.session_factory() as session:
+        post = session.get(ArtPost, post_id)
+        if post is None or post.state is not ArtState.preparing:
+            return None
+        batch = session.get(ArtBatch, post.batch_id)
+        edit_state = dict(post.edit or {})
+        batch_note = (batch.note or "") if batch is not None else ""
+        old_cover_second = post.cover_second
+
+    check_material(pieces)
+    sources = _sources(pieces)
+    room, pulse, pulse_dict = _resolve_pulse(edit_state, song)
+
+    old_cuts = list(edit_state.get("cuts") or ())
+    current_ver = _find_version(edit_state)
+    if current_ver is None or edit_state.get("ask") is not None:
+        edit_state = _think_version(
+            svc, edit_state, pieces, sources, pulse, room, batch_note, current_ver
+        )
+        current_ver = _find_version(edit_state)
+
+    asked = [_cut_from_dict(c) for c in (current_ver or {}).get("cuts") or ()]
+    try:
+        placed = place(asked, sources, pulse, room)
+    except ValueError as exc:
+        raise ArtError("No pude cuadrar este edit con la canción: pide otra versión") from exc
+
+    new_cuts = [asdict(c) for c in placed.cuts]
+    new_cover_second = None if (old_cuts and new_cuts != old_cuts) else old_cover_second
+    new_edit = {
+        **edit_state,
+        "cuts": new_cuts,
+        "shortened": placed.shortened,
+        "cover": _default_cover(placed.cuts),
+        "pulse": pulse_dict,
+    }
+
+    with svc.session_factory() as session:
+        res = session.execute(
+            update(ArtPost)
+            .where(ArtPost.id == post_id, ArtPost.state == ArtState.preparing)
+            .values(edit=new_edit, cover_second=new_cover_second, updated_at=svc.clock())
+        )
+        if res.rowcount != 1:
+            session.rollback()
+            return None
+        session.commit()
+    return placed
+
+
+def _format_unused(nums: Sequence[int]) -> str:
+    if len(nums) == 1:
+        return f"No usé la pieza {nums[0]}"
+    head = ", ".join(str(n) for n in nums[:-1])
+    return f"No usé las piezas {head} y {nums[-1]}"
+
+
+def edit_notices(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) -> list[str]:
+    """Return user-facing Spanish notices about an edited reel's beat, source, or unused pieces."""
+    edit = post.edit or {}
+    current_ver = _find_version(edit)
+    if current_ver is None:
+        return []
+
+    out: list[str] = []
+    pulse = edit.get("pulse")
+    if (
+        isinstance(pulse, dict)
+        and "clear" in pulse
+        and not pulse["clear"]
+        and (post.sound or {}).get("kind") != "none"
+    ):
+        out.append("No encontré un ritmo claro en esta canción: corté por tiempo")
+    if current_ver.get("by") == "rules":
+        out.append(
+            "Este edit salió sin Claude, con reglas fijas. Pide «Otra versión» para reintentar"
+        )
+    if edit.get("unanswered"):
+        out.append(
+            "Claude no respondió: dejé el edit como estaba. Pide «Otra versión» para reintentar"
+        )
+    if edit.get("shortened"):
+        out.append("La canción se acaba antes: acorté el edit")
+
+    used = {c.get("asset_id") for c in edit.get("cuts") or ()}
+    unused = [pos + 1 for pos, (_, asset) in enumerate(pieces) if asset.id not in used]
+    if unused:
+        out.append(_format_unused(unused))
+    return out

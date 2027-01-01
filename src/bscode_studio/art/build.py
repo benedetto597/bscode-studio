@@ -14,7 +14,7 @@ from typing import Literal
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from bscode_studio.art import prepare
+from bscode_studio.art import edit, prepare
 from bscode_studio.art.intake import ArtError, batch_dir, original_path
 from bscode_studio.art.prepare import (
     CAROUSEL_VIDEO_MAX,
@@ -172,6 +172,84 @@ def _resolve_reel_audio(sound: dict, songs: Path, fetch: Callable[..., Path]) ->
     return cut
 
 
+def _build_reel(
+    src: Path,
+    crop: bool,
+    sound: dict,
+    songs: Path,
+    trim_start: float | None,
+    trim_end: float | None,
+    cover: float,
+    tmp_dir: Path,
+    work_dir: Path,
+    *,
+    fetch: Callable[..., Path],
+    fit_video: Callable[..., float],
+    video_frame: Callable[..., Path],
+) -> None:
+    sound_kind = sound.get("kind", "video")
+    audio_cut = (
+        None if sound_kind in ("video", "none") else _resolve_reel_audio(sound, songs, fetch)
+    )
+    begin = 0.0 if trim_start is None else float(trim_start)
+    if sound_kind == "video":
+        span = fit_video(
+            src, tmp_dir / "final.mp4", REEL_SIZE, crop=crop, start=begin, end=trim_end
+        )
+    else:
+        raw_video = work_dir / "video.mp4"
+        span = fit_video(src, raw_video, REEL_SIZE, crop=crop, start=begin, end=trim_end)
+        fade = _REEL_FADE_OUT if audio_cut is not None else 0.0
+        mux(raw_video, tmp_dir / "final.mp4", span, audio_cut, fade_out=fade)
+    cover_sec = max(0.0, min(cover, span))
+    video_frame(tmp_dir / "final.mp4", tmp_dir / "cover.jpg", cover_sec)
+
+
+def _build_edit(
+    svc: Services,
+    post_id: str,
+    pieces: list[tuple[ArtPostItem, ArtAsset]],
+    sound: dict,
+    songs: Path,
+    tmp_dir: Path,
+    work_dir: Path,
+    *,
+    fetch: Callable[..., Path],
+    video_frame: Callable[..., Path],
+) -> bool:
+    audio_cut = _resolve_reel_audio(sound, songs, fetch)
+    placed = edit.ensure_cuts(svc, post_id, pieces, audio_cut)
+    if placed is None:
+        return False
+
+    by_asset = {
+        asset.id: (original_path(svc, asset), asset.kind, item.crop) for item, asset in pieces
+    }
+    takes = [
+        prepare.Take(
+            src=by_asset[cut.asset_id][0],
+            kind=by_asset[cut.asset_id][1],  # type: ignore[arg-type]
+            start=cut.start,
+            frames=frames,
+            crop=by_asset[cut.asset_id][2],
+        )
+        for cut, frames in zip(placed.cuts, placed.frames, strict=True)
+    ]
+    raw_video = work_dir / "video.mp4"
+    span = prepare.join_takes(takes, raw_video, REEL_SIZE, work_dir / "takes")
+    fade = _REEL_FADE_OUT if audio_cut is not None else 0.0
+    mux(raw_video, tmp_dir / "final.mp4", span, audio_cut, fade_out=fade)
+
+    with svc.session_factory() as session:
+        current = session.get(ArtPost, post_id)
+        if current is None or current.state is not ArtState.preparing:
+            return False
+        cover = cover_at(current)
+    cover_sec = max(0.0, min(cover, span))
+    video_frame(tmp_dir / "final.mp4", tmp_dir / "cover.jpg", cover_sec)
+    return True
+
+
 def build_post(
     svc: Services,
     post_id: str,
@@ -209,28 +287,35 @@ def build_post(
         posts_root.mkdir(parents=True, exist_ok=True)
         tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{db_post_id}-", dir=posts_root))
         work_dir = Path(tempfile.mkdtemp(prefix=f".work-{db_post_id}-", dir=posts_root))
-        if fmt == "reel":
-            if edit_post:
-                raise ArtError("Todavía no sé armar reels editados")
+        if edit_post:
+            if not _build_edit(
+                svc,
+                db_post_id,
+                pieces,
+                sound,
+                songs,
+                tmp_dir,
+                work_dir,
+                fetch=fetch,
+                video_frame=video_frame,
+            ):
+                return
+        elif fmt == "reel":
             _, src, _, _, _, crop, _ = specs[0]
-            sound_kind = sound.get("kind", "video")
-            audio_cut = (
-                None
-                if sound_kind in ("video", "none")
-                else _resolve_reel_audio(sound, songs, fetch)
+            _build_reel(
+                src,
+                crop,
+                sound,
+                songs,
+                trim_start,
+                trim_end,
+                cover,
+                tmp_dir,
+                work_dir,
+                fetch=fetch,
+                fit_video=fit_video,
+                video_frame=video_frame,
             )
-            begin = 0.0 if trim_start is None else float(trim_start)
-            if sound_kind == "video":
-                span = fit_video(
-                    src, tmp_dir / "final.mp4", REEL_SIZE, crop=crop, start=begin, end=trim_end
-                )
-            else:
-                raw_video = work_dir / "video.mp4"
-                span = fit_video(src, raw_video, REEL_SIZE, crop=crop, start=begin, end=trim_end)
-                fade = _REEL_FADE_OUT if audio_cut is not None else 0.0
-                mux(raw_video, tmp_dir / "final.mp4", span, audio_cut, fade_out=fade)
-            cover_sec = max(0.0, min(cover, span))
-            video_frame(tmp_dir / "final.mp4", tmp_dir / "cover.jpg", cover_sec)
         else:
             ratio = frame_ratio(specs[0][3], specs[0][4])
             vid_size = frame_size(ratio, 1080)

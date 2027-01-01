@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import shutil
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -17,6 +17,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from bscode_studio.art import edit as art_edit
 from bscode_studio.art.build import (
     build_post,
     expected_copies,
@@ -33,6 +34,7 @@ from bscode_studio.art.build import needs_song as needs_song
 from bscode_studio.art.build import post_dir as post_dir
 from bscode_studio.art.build import post_format as post_format
 from bscode_studio.art.calendar import load_rhythm, next_free
+from bscode_studio.art.cuts import MAX_EDIT, MIN_EDIT
 from bscode_studio.art.intake import MAX_PIECES, ArtError
 from bscode_studio.art.prepare import CAROUSEL_VIDEO_MAX, REEL_MAX, REEL_MIN
 from bscode_studio.art.prepare import fit_photo as fit_photo
@@ -62,6 +64,7 @@ _OPEN_STATUSES = (PubStatus.pending, PubStatus.failed)
 _EXT_RE = re.compile(r"^\.[a-z0-9]{1,8}$")
 _MAX_TEXT_UTF16 = 2200
 _MAX_HASHTAGS = 5
+_MAX_EDIT_HINT = 200
 _STARTED_MSG = "Esta publicación ya empezó a publicarse: ya no se puede cambiar"
 
 
@@ -172,10 +175,14 @@ def _reconcile_pieces(
     pieces: list[tuple[ArtPostItem, ArtAsset]],
     cleanup: list[Path],
 ) -> None:
-    """Demote an edit left without video and keep sound consistent with the format."""
-    if is_edit(post) and not any(a.kind == "video" for _, a in pieces):
-        post.format = None
-        post.edit = {}
+    """Demote an edit left without video, drop removed edit cuts, and keep sound consistent."""
+    if is_edit(post):
+        videos = {a.id for _, a in pieces if a.kind == "video"}
+        if not videos:
+            post.format = None
+            post.edit = {}
+        else:
+            art_edit.drop_pieces(post, {a.id for _, a in pieces}, videos=videos)
     prev_sound = post.sound or {}
     if format_of(post, pieces) != "reel":
         if prev_sound.get("kind") in ("link", "file"):
@@ -258,7 +265,9 @@ def _create_post(svc: Services, batch_id: str, asset_ids: list[str], *, edit: bo
         batch = session.get(ArtBatch, batch_id)
         if batch is None:
             raise ArtError("Ese lote ya no existe")
-        _validate_assets(session, batch.id, asset_ids, edit=edit)
+        assets = _validate_assets(session, batch.id, asset_ids, edit=edit)
+        if edit:
+            art_edit.check_material(assets)
         post = ArtPost(
             id=new_id(),
             batch_id=batch.id,
@@ -300,12 +309,10 @@ def set_items(svc: Services, post_id: str, asset_ids: list[str]) -> None:
     """Replace the ordered pieces of a post, moving pieces from other posts if needed."""
     with _edit_post(svc, post_id) as (session, post, cleanup):
         assets = _validate_assets(session, post.batch_id, asset_ids)
-        if (
-            is_edit(post)
-            and any(a.kind == "video" for a in assets)
-            and len(assets) > EDIT_MAX_PIECES
-        ):
-            raise ArtError(f"Un reel editado admite hasta {EDIT_MAX_PIECES} piezas")
+        if is_edit(post) and any(a.kind == "video" for a in assets):
+            if len(assets) > EDIT_MAX_PIECES:
+                raise ArtError(f"Un reel editado admite hasta {EDIT_MAX_PIECES} piezas")
+            art_edit.check_material(assets)
         old_items = list(session.scalars(select(ArtPostItem).where(ArtPostItem.post_id == post.id)))
         preserved = {i.asset_id: (i.alt_text, i.crop, i.facebook_reel) for i in old_items}
         _steal_pieces(svc, session, post.id, asset_ids, svc.clock(), cleanup)
@@ -369,7 +376,9 @@ def set_sound(svc: Services, post_id: str, spec: SoundSpec, file: Path | None = 
                 )
                 if source is None or not source.is_file():
                     raise ArtError("Falta el archivo de audio")
-                check_audio(AudioCut(source, start_sec))
+                duration = check_audio(AudioCut(source, start_sec))
+                if is_edit(post):
+                    art_edit.song_room(duration, start_sec)
         except TerminalArtError as exc:
             raise ArtError(str(exc)) from exc
 
@@ -430,6 +439,73 @@ def set_video(
         post.trim_start = None if start is None else float(start)
         post.trim_end = None if end is None else float(end)
         post.cover_second = None if cover is None else float(cover)
+
+
+def change_cuts(
+    svc: Services, post_id: str, version: int, rows: Sequence[tuple[int, float]]
+) -> None:
+    """Save a manual version with the reordered and resized cuts from the current edit."""
+    with _edit_post(svc, post_id) as (session, post, _cleanup):
+        current_edit = post.edit or {}
+        current_n = current_edit.get("current")
+        if (
+            not is_edit(post)
+            or isinstance(version, bool)
+            or current_n is None
+            or current_n != version
+        ):
+            raise ArtError("El edit cambió: recarga la página")
+
+        shown_cuts = list(current_edit.get("cuts") or ())
+        seen: set[int] = set()
+        new_cuts: list[dict] = []
+        for idx, sec in rows:
+            if (
+                isinstance(idx, bool)
+                or not isinstance(idx, int)
+                or not 0 <= idx < len(shown_cuts)
+                or idx in seen
+                or isinstance(sec, bool)
+                or not isinstance(sec, (int, float))
+                or not math.isfinite(sec)
+                or sec <= 0
+            ):
+                raise ArtError("No pude leer los tramos: recarga la página")
+            seen.add(idx)
+            new_cuts.append({**shown_cuts[idx], "seconds": float(sec)})
+
+        total = round(sum(c["seconds"] for c in new_cuts), 2)
+        if total < MIN_EDIT or total > MAX_EDIT:
+            raise ArtError("Un reel editado dura entre 8 y 60 segundos")
+
+        pieces = load_pieces(session, post.id)
+        videos = {a.id for _, a in pieces if a.kind == "video"}
+        if not any(c["asset_id"] in videos for c in new_cuts):
+            raise ArtError("Un reel editado necesita al menos un video")
+
+        post.edit = art_edit.add_version(current_edit, new_cuts, by="hand")
+
+
+def ask_again(svc: Services, post_id: str, hint: str) -> None:
+    """Request another Claude version of an edited reel with an optional short instruction."""
+    with _edit_post(svc, post_id) as (_session, post, _cleanup):
+        current_edit = post.edit or {}
+        if not is_edit(post) or current_edit.get("current") is None:
+            raise ArtError("Este edit todavía no tiene una versión")
+        clean_hint = (hint or "").strip()
+        if len(clean_hint) > _MAX_EDIT_HINT:
+            raise ArtError(f"La indicación admite hasta {_MAX_EDIT_HINT} caracteres")
+        post.edit = {**current_edit, "ask": clean_hint}
+
+
+def use_version(svc: Services, post_id: str, n: int) -> None:
+    """Switch an edited reel back to a kept version number."""
+    with _edit_post(svc, post_id) as (_session, post, _cleanup):
+        current_edit = post.edit or {}
+        versions = current_edit.get("versions") or ()
+        if not is_edit(post) or isinstance(n, bool) or not any(v.get("n") == n for v in versions):
+            raise ArtError("Esa versión ya no existe")
+        post.edit = {**current_edit, "current": int(n), "unanswered": False, "ask": None}
 
 
 def set_piece(
@@ -604,7 +680,9 @@ def notices(svc: Services, post_id: str) -> list[str]:
         return []
     out: list[str] = []
     fmt = format_of(post, pieces)
-    if fmt == "reel" and not is_edit(post):
+    if is_edit(post):
+        out.extend(art_edit.edit_notices(post, pieces))
+    elif fmt == "reel":
         duration = float(pieces[0][1].duration or 0.0)
         begin = post.trim_start or 0.0
         chosen = min(post.trim_end or duration, duration) - begin
