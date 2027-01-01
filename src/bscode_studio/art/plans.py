@@ -239,7 +239,11 @@ def _ask_options(svc: Services, ctx: _PlanContext, look: Look) -> list[Option]:
     return ask_claude(svc, "art proposal", ask, proposal_schema(ctx.sources), look.sheets, parse)
 
 
-def _save_plan(svc: Services, plan_id: str, options: Sequence[Option], source: str) -> None:
+def _save_plan(
+    svc: Services, ctx: _PlanContext, plan_id: str, options: Sequence[Option], source: str
+) -> None:
+    """Keep the options and how many posts of his the numbers came from."""
+    results = ctx.results.posts if ctx.results else 0
     with svc.session_factory() as session:
         session.execute(
             update(ArtPlan)
@@ -247,7 +251,7 @@ def _save_plan(svc: Services, plan_id: str, options: Sequence[Option], source: s
             .values(
                 state=PlanState.ready,
                 source=source,
-                options=to_json(options),
+                options=[raw | {"results": results} for raw in to_json(options)],
                 updated_at=svc.clock(),
             )
         )
@@ -272,9 +276,9 @@ def think(svc: Services, plan_id: str) -> None:
             except AuthorError:
                 pass
     except Exception:
-        _save_plan(svc, plan_id, fallback, "rules")
+        _save_plan(svc, ctx, plan_id, fallback, "rules")
         raise
-    _save_plan(svc, plan_id, options, source)
+    _save_plan(svc, ctx, plan_id, options, source)
 
 
 def option_state(session: Session, plan: ArtPlan, index: int) -> Literal["free", "used", "taken"]:

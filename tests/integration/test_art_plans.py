@@ -283,7 +283,8 @@ def test_his_texts_and_numbers_reach_claude(svc, mixed, quick, claude):
     (asked,) = claude.asked
     assert asked.count("Texto 3") == 1 and "De otra cuenta" not in asked  # once, not per network
     assert "10 publicaciones" in asked and "104" in asked  # median of 100 to 109, rounded
-    assert from_json(get(svc, ArtPlan, plan).options)[0].posts[0].basis == "data"
+    first = get(svc, ArtPlan, plan).options[0]
+    assert first["posts"][0]["basis"] == "data" and first["results"] == 10
 
 
 # --- using one ------
