@@ -17,9 +17,9 @@ from test_panel_mobile_a11y import _FOCUS_PROBLEMS, _SMALL_TARGETS, MIN_TARGET
 
 from bscode_studio.art import posts
 from bscode_studio.art.intake import add_asset, create_batch
-from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem
+from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.doctor import Check
-from bscode_studio.domain.enums import ArtState
+from bscode_studio.domain.enums import ArtState, PubStatus
 from bscode_studio.jobs.queue import JobQueue
 from bscode_studio.voice.clean import run_ffmpeg
 from bscode_studio.web import app as web_app
@@ -259,8 +259,19 @@ def screens(art, pieces, tmp_path):
         s.get(ArtPost, failed).state = ArtState.failed
         s.get(ArtPost, failed).error = "No pude leer la foto"
         s.commit()
-    paths = ["/art/marca_uno", f"/art/batches/{batch}", f"/art/batches/{second}"]
-    paths += [f"/art/posts/{p}" for p in (reel, carousel, approved, failed)]
+    third, last = fill_batch(svc, pieces[:2], tmp_path)
+    for asset_id, status in zip(last, (PubStatus.failed, PubStatus.published), strict=True):
+        sent = ready_post(svc, third, [asset_id])
+        posts.set_text(svc, sent, "Una obra", [], {})
+        posts.approve_post(svc, sent)
+        with svc.session_factory() as s:
+            for pub in s.scalars(select(ArtPublication).where(ArtPublication.post_id == sent)):
+                pub.status, pub.published_at = status, svc.clock()
+                pub.url = "https://example.com/p"
+                pub.last_error = pub.notice = "Meta dijo que no puede con este archivo " * 3
+            s.commit()
+    paths = ["/", "/art/marca_uno", f"/art/batches/{batch}", f"/art/batches/{second}"]
+    paths += [f"/art/posts/{p}" for p in (reel, carousel, approved, failed, sent)]
     return base, paths
 
 

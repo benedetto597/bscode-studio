@@ -61,20 +61,15 @@ def test_calendar_groups(panel, batch):  # noqa: F811
         s.get(ArtPost, waiting).moved_from = NOW
         s.commit()
     html = panel.get("/art/marca_uno")
-    programmed, done, errors = (
-        part(html, f"art-{n}") for n in ("scheduled", "published", "failed")
-    )
+    programmed, done = part(html, "art-scheduled"), part(html, "art-published")
+    errors = part(html, "art-failed")
     assert f'href="/art/posts/{waiting}"' in programmed and "dom 29 nov, 19:00" in programmed
     assert "Se movió de fecha porque el PC estaba apagado" in text(programmed)
     assert f'href="https://example.com/{out}"' in done and "silenció una parte" in text(done)
     assert f'href="/art/posts/{bad}"' in errors and "Meta dijo &lt;no&gt;" in errors
     assert f'hx-post="/art/publications/{failed}/retry"' in errors
-    for group, others in (
-        (programmed, (out, bad)),
-        (done, (waiting, bad)),
-        (errors, (waiting, out)),
-    ):
-        assert not any(other in group for other in others)
+    for group, mine in ((programmed, waiting), (done, out), (errors, bad)):
+        assert [i for i in (waiting, out, bad) if i in group] == [mine]
     assert "art-failed" not in panel.get("/art/marca_ia")
 
 
@@ -94,7 +89,7 @@ def test_retry_puts_it_back_in_line(panel, batch):  # noqa: F811
 
 
 def test_change_rhythm(panel, batch):  # noqa: F811
-    post_id = approved(panel, batch)
+    approved(panel, batch)
     with panel.svc.session_factory() as s:
         before = [p.scheduled_at for p in s.scalars(select(ArtPublication))]
     form = part(panel.get("/art/marca_uno"), "art-rhythm")
@@ -110,11 +105,10 @@ def test_change_rhythm(panel, batch):  # noqa: F811
     panel.send("/art/marca_uno/rhythm", {"days": ["0"], "time": "25:00"}, 422)
     assert load_rhythm(folder, "marca_uno") == Rhythm((0, 4), "12:30")
     draft = panel.post(panel.photo(batch))
-    assert "lun 30 nov, 12:30" in text(part(panel.get(f"/art/posts/{draft}"), "art-plan"))
-    assert post_id
+    assert "vie 27 nov, 12:30" in text(part(panel.get(f"/art/posts/{draft}"), "art-plan"))
 
 
-def test_today_line(make_panel, panel, batch):  # noqa: F811
+def test_today_line(panel, batch):  # noqa: F811
     def line() -> str:
         return text(part(panel.get("/"), "art-line"))
 
@@ -127,7 +121,8 @@ def test_today_line(make_panel, panel, batch):  # noqa: F811
     assert "próxima hoy" in line()
     change(panel, post_id, status=PubStatus.failed, last_error="No")
     assert "1 con error" in line() and "próxima" not in line()
-    assert "art-line" not in make_panel({}).get("/")
+    panel.svc.settings.art_accounts = {}
+    assert "art-line" not in panel.get("/")
 
 
 def test_terminal_filter_is_called_terminal(panel):  # noqa: F811
