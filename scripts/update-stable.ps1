@@ -7,7 +7,8 @@
 param(
     [string]$Ref = 'main',
     [string]$Stable,
-    [switch]$Restart  # restart the panel, to load the new code (or its new dependencies)
+    [switch]$Restart,  # restart the panel, to load the new code (or its new dependencies)
+    [switch]$Force     # stop the panel even while it is working (passed to restart-panel.ps1)
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,12 +41,14 @@ if (Test-Path $Stable) {
     if (git -C $Stable status --porcelain) { throw "$Stable has local changes. Nothing was updated." }
 }
 
-# Windows does not let pip replace bscode-studio.exe while the panel runs it.
-if ($install -and (Test-StableRunning)) {
-    if (-not $Restart) {
+if (Test-StableRunning) {
+    if ($Restart) {
+        # Stop before changing the code (not just before pip), so a working panel finishes first.
+        & $restartPanel -StopOnly -Force:$Force
+    } elseif ($install) {
+        # Windows does not let pip replace bscode-studio.exe while the panel runs it.
         throw 'The panel is running and this version needs an install: add -Restart. Nothing was updated.'
     }
-    & $restartPanel -StopOnly
 }
 try {
     if ($install -and (Test-StableRunning)) {
@@ -68,5 +71,5 @@ try {
     }
     Write-Host "Stable copy: $Stable at $(git -C $Stable log -1 --format='%h %s')"
 } finally {
-    if ($Restart) { & $restartPanel }  # also after a failure: a stopped panel must come back
+    if ($Restart) { & $restartPanel -Force:$Force }  # also after a failure: a stopped panel must come back
 }

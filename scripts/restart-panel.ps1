@@ -3,15 +3,18 @@
 # child keep serving the old code. This stops the whole tree, waits until the port is free, runs
 # the task again and waits until http://127.0.0.1:<Port>/ answers.
 #
-# On a busy machine the panel can take minutes
-# to stop and start: both waits are long, and a panel that dies while starting ends them early.
+# On a busy machine the panel can take minutes to stop and start: both waits are long, and a panel
+# that dies while starting ends them early. Before stopping a running panel, this waits for work in
+# progress to finish unless -Force is passed.
 [CmdletBinding()]
 param(
     [string]$TaskName = 'BSCode Studio Panel',
     [int]$Port = 8765,
     [int]$StopTimeoutSeconds = 60,
     [int]$TimeoutSeconds = 300,
-    [switch]$StopOnly  # leave it stopped, for update-stable.ps1 to install dependencies
+    [int]$BusyTimeoutSeconds = 900,
+    [switch]$StopOnly,  # leave it stopped, for update-stable.ps1 to update the stable copy
+    [switch]$Force      # stop the panel even while it is working
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,6 +43,58 @@ function Test-TaskRunning {
     "$((Get-ScheduledTask -TaskName $TaskName).State)" -in 'Running', 'Queued'
 }
 
+function Wait-PanelIdle {
+    $begin = Get-Date
+    $unansweredSince = $null
+    $unansweredCount = 0
+    $lastList = $null
+    $lastNoteAt = $null
+
+    while ($true) {
+        $attemptAt = Get-Date
+        $jobs = $null
+        $answered = $false
+        try {
+            $r = Invoke-WebRequest -UseBasicParsing "$url/busy" -TimeoutSec 15
+            if ($r.StatusCode -eq 200 -and $r.Content) {
+                $data = $r.Content | ConvertFrom-Json
+                if ($null -ne $data -and ($data.busy -is [array])) {
+                    $jobs = @($data.busy | ForEach-Object { "$_" } | Where-Object { $_ })
+                    $answered = $true
+                }
+            }
+        } catch {}
+
+        if (-not $answered) {
+            if ($null -eq $unansweredSince) { $unansweredSince = $attemptAt }
+            $unansweredCount++
+            if ($unansweredCount -ge 2 -and ((Get-Date) - $unansweredSince).TotalSeconds -ge 30) {
+                Write-Host 'The panel does not say whether it is working; continuing.'
+                return
+            }
+            Start-Sleep -Seconds 5
+            continue
+        }
+
+        $unansweredSince = $null
+        $unansweredCount = 0
+        if ($jobs.Count -eq 0) { return }
+
+        $list = $jobs -join ', '
+        $now = Get-Date
+        $waited = [int]($now - $begin).TotalSeconds
+        if ($waited -ge $BusyTimeoutSeconds) {
+            throw "The panel is still working ($list) after $waited s. Nothing was stopped. Try again later, or add -Force to stop it anyway."
+        }
+        if ($list -ne $lastList -or $null -eq $lastNoteAt -or ($now - $lastNoteAt).TotalSeconds -ge 60) {
+            Write-Host "Waiting for the panel to finish: $list"
+            $lastList = $list
+            $lastNoteAt = $now
+        }
+        Start-Sleep -Seconds 5
+    }
+}
+
 $servers = Get-CimInstance Win32_Process -Filter "Name='bscode-studio.exe'" |
     Where-Object { $_.CommandLine -match '\sserve(\s|$)' }
 $targets = [System.Collections.Generic.HashSet[int]]::new()
@@ -61,6 +116,7 @@ foreach ($id in (Get-PortOwner)) {
 }
 
 if ($targets.Count -gt 0) {
+    if (-not $Force) { Wait-PanelIdle }
     Write-Host "Stopping panel processes: $($targets -join ', ')"
     foreach ($id in $targets) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
 } else {

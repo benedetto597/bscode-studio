@@ -22,6 +22,7 @@ from bscode_studio.publish.youtube_auth import TOKEN_FILE as YOUTUBE_TOKEN_FILE
 from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.web.ai_scenes import ai_plan_ctx
 from bscode_studio.web.common import (
+    ACTIVE_JOB_STATUSES,
     JOB_LABELS,
     PLATFORM_LABELS,
     flash,
@@ -135,6 +136,15 @@ def job_response(request: Request, job_id: str, status_code: int = 200):
         message=friendly_error(job.error) if status is JobStatus.failed else "",
         retry=request.app.state.job_meta.get(job.id),
     )
+
+
+@router.get("/busy")
+def busy(request: Request) -> dict[str, list[str]]:
+    with svc_of(request).session_factory() as session:
+        kinds = session.scalars(
+            select(Job.kind).where(Job.status.in_(ACTIVE_JOB_STATUSES)).order_by(Job.created_at)
+        )
+        return {"busy": list(dict.fromkeys(kinds))}
 
 
 @router.get("/jobs/{job_id}")
