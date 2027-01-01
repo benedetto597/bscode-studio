@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
 from bscode_studio.backup import read_status
 from bscode_studio.brand import DEFAULT_BRAND_DIR
 from bscode_studio.config import Settings
@@ -156,6 +157,12 @@ def run_checks(settings: Settings) -> list[Check]:
         checks.append(
             Check("Meta", False, "no conectado: usa Conectar Meta en el panel", meta_required)
         )
+
+    for account in art_registry(settings):
+        token = load_art_token(settings.secrets_dir, account.key)
+        ok = art_token_usable(account, token)
+        detail = f"conectada ({account.page})" if ok else "sin permiso: autorízala en Estado"
+        checks.append(Check(f"Arte: {account.key}", ok, detail, required=False))
 
     tiktok_required = settings.enable_tiktok
     try:

@@ -844,7 +844,7 @@ input:focus, input:focus-within, textarea:focus, select:focus {
   border-color: var(--warn);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--warn) 28%, transparent);
 }
-input[type="datetime-local"] { color-scheme: dark; }
+input[type="datetime-local"], input[type="time"] { color-scheme: dark; }
 input[type="checkbox"] { width: 22px; height: 22px; min-height: 22px; flex: none; accent-color: var(--accent); }
 
 .stack { display: flex; flex-direction: column; }
@@ -2209,6 +2209,8 @@ details > summary {
 .art-card > :last-child { margin-bottom: 0; }
 .art-field { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
 .art-field > label { margin: 0; }
+.art-nets { display: grid; gap: 12px; padding: 0 14px 14px; }
+.art-nets .pub-error, .art-nets .note { margin: 6px 0; }
 .art-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .art-saved { margin: 8px 0 0; }
 .art-saved:empty { display: none; }

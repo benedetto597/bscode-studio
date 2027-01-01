@@ -21,6 +21,7 @@ from bscode_studio.pipeline.batch import candidate_ideas, recent_keywords
 from bscode_studio.pipeline.board import Bucket, Placement, place
 from bscode_studio.pipeline.platforms import active_platforms, paused_platforms
 from bscode_studio.pipeline.services import Services
+from bscode_studio.web import art_view
 from bscode_studio.web.common import (
     PLATFORM_LABELS,
     DraftCard,
@@ -255,7 +256,7 @@ def _today_list_ctx(svc: Services, raw_tipo: str | None = None) -> dict:
         FilterLink("", "Todos", "/", kind_counts[""], tipo == ""),
         FilterLink("shorts", "Shorts", "/?tipo=shorts", kind_counts["shorts"], tipo == "shorts"),
         FilterLink("lyrics", "Lyrics", "/?tipo=lyrics", kind_counts["lyrics"], tipo == "lyrics"),
-        FilterLink("arte", "Arte", "/?tipo=arte", kind_counts["arte"], tipo == "arte"),
+        FilterLink("arte", "Terminal", "/?tipo=arte", kind_counts["arte"], tipo == "arte"),
     ]
     return {
         "groups": groups,
@@ -281,6 +282,7 @@ def today(request: Request, tipo: str | None = None):
         usable=usable,
         idea_low=usable is not None and usable < IDEA_LOW,
         meta_renewal=meta_renewal_notice(svc),
+        art_line=art_view.today_line(svc),
         **ctx,
     )
 

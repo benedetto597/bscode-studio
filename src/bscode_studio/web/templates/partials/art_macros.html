@@ -20,18 +20,43 @@
 <img class="thumb thumb-sq {{ extra }}" src="/art/assets/{{ asset_id }}/thumb" alt="" loading="lazy">
 {% endmacro %}
 
+{% macro row(c) %}
+<a class="draft-row art-row" href="{{ c.href }}">
+  {{ thumb(c.thumb) }}
+  <span class="draft-text">
+    <span class="draft-title">{{ c.title }}</span>
+    {% if c.chip %}<span class="draft-meta-row">{{ chip(c.chip) }}</span>{% endif %}
+    {% if c.detail %}<span class="meta art-detail">{{ c.detail }}</span>{% endif %}
+    {% if c.note %}<span class="note"><span aria-hidden="true">⚠</span> {{ c.note }}</span>{% endif %}
+  </span>
+</a>
+{% endmacro %}
+
+{% macro network(n) %}
+<div class="pub-head"><span class="pub-net">{{ n.name }}</span> {{ chip(n.chip) }}</div>
+<p class="hint art-when">{{ n.when }}</p>
+{% if n.error %}<p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ n.error }}</span></p>{% endif %}
+{% if n.notice %}<p class="note"><span aria-hidden="true">⚠</span> {{ n.notice }}</p>{% endif %}
+{% if n.url %}<a class="pub-link" href="{{ n.url }}" target="_blank" rel="noopener noreferrer">Ver en {{ n.name }}</a>{% endif %}
+{% if n.chip.label == 'Con error' %}<button type="button" class="btn" hx-post="/art/publications/{{ n.id }}/retry" hx-swap="none" aria-label="Reintentar en {{ n.name }}">Reintentar</button>{% endif %}
+{% endmacro %}
+
+{% macro calendar(entries) %}
+<ul class="drafts drafts-grid">
+  {% for e in entries %}
+  <li class="draft-card">
+    {{ row(e.card) }}
+    <div class="art-nets">{% for n in e.networks %}<div>{{ network(n) }}</div>{% endfor %}</div>
+  </li>
+  {% endfor %}
+</ul>
+{% endmacro %}
+
 {% macro cards(items) %}
 <ul class="drafts drafts-grid">
   {% for c in items %}
   <li class="draft-card">
-    <a class="draft-row art-row" href="{{ c.href }}">
-      {{ thumb(c.thumb) }}
-      <span class="draft-text">
-        <span class="draft-title">{{ c.title }}</span>
-        {% if c.chip %}<span class="draft-meta-row">{{ chip(c.chip) }}</span>{% endif %}
-        {% if c.detail %}<span class="meta art-detail">{{ c.detail }}</span>{% endif %}
-      </span>
-    </a>
+    {{ row(c) }}
   </li>
   {% endfor %}
 </ul>

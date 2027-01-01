@@ -478,7 +478,7 @@ def kind_label(content_line: str | None) -> str:
     if content_line == "lyrics":
         return "Lyrics"
     if content_line == "terminal":
-        return "Arte"
+        return "Terminal"
     return "Short"
 
 

@@ -17,8 +17,9 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
-from bscode_studio.art import posts
+from bscode_studio.art import posts, runner
 from bscode_studio.art.build import expected_copies, load_pieces, post_dir
+from bscode_studio.art.calendar import Rhythm, save_rhythm
 from bscode_studio.art.intake import (
     MAX_VIDEO_BYTES,
     ArtError,
@@ -27,12 +28,12 @@ from bscode_studio.art.intake import (
     create_batch,
     thumbnail,
 )
-from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem
+from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState
 from bscode_studio.lyrics.fragment import parse_clock
 from bscode_studio.terminal_art.spec import TerminalArtError
 from bscode_studio.web import art_view
-from bscode_studio.web.common import parse_local, queue_of, render, svc_of, tz_of
+from bscode_studio.web.common import flash, parse_local, queue_of, render, svc_of, tz_of
 from bscode_studio.web.routes.terminal import SOUND_EXTS, form_text, save_upload
 
 router = APIRouter(prefix="/art")
@@ -178,6 +179,22 @@ async def new_batch(request: Request, key: Account):
 
     batch_id = await _with_form(request, create)
     return JSONResponse({"id": batch_id, "url": f"/art/batches/{batch_id}"}, 201)
+
+
+@router.post("/{key}/rhythm")
+async def change_rhythm(request: Request, key: Account):
+    """Days and time for what is approved from now on; the dates already given stay."""
+
+    def save(form: FormData, _folder: Path) -> None:
+        try:
+            days = tuple(sorted({int(d) for d in form.getlist("days")}))
+            rhythm = Rhythm(days, form_text(form, "time", 5))
+        except ValueError as exc:
+            raise ArtError("Elige al menos un día y una hora") from exc
+        save_rhythm(svc_of(request).settings.data_dir, key, rhythm)
+
+    await _with_form(request, save)
+    return flash(request, "Ritmo guardado: vale para lo que apruebes desde ahora", kind="ok")
 
 
 @router.post("/batches/{batch_id}/assets")
@@ -365,6 +382,20 @@ def unapprove(request: Request, post: Post):
 def delete(request: Request, post: Post):
     posts.delete_post(svc_of(request), post.id)
     return _go(f"/art/batches/{post.batch_id}")
+
+
+@router.post("/publications/{publication_id}/retry")
+def retry(request: Request, publication_id: str):
+    with svc_of(request).session_factory() as session:
+        row = session.get(ArtPublication, publication_id)
+    if row is None:
+        raise HTTPException(404)
+    _post(request, row.post_id)
+    try:
+        runner.retry_art(svc_of(request), row.id)
+    except LookupError as exc:
+        raise ArtError("Esa publicación ya no está con error") from exc
+    return _refresh()
 
 
 # --- files -------------------------------------------------------------------------------

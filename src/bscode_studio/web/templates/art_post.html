@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/art_macros.html" import head, chip %}
+{% from "partials/art_macros.html" import head, network %}
 {% block title %}{{ title }} · BSCode Studio{% endblock %}
 {% block head %}<script src="/static/terminal.js" defer></script>
 <script src="/static/art.js" defer></script>{% endblock %}
@@ -19,13 +19,7 @@
   {% if post.moved_from %}<p class="note"><span aria-hidden="true">⚠</span> Se movió de fecha porque el PC estaba apagado</p>{% endif %}
   <ul class="scene-list">
     {% for n in sent %}
-    <li class="scene-row">
-      <div class="pub-head"><span class="pub-net">{{ n.name }}</span> {{ chip(n.chip) }}</div>
-      <p class="hint art-when">{{ n.when }}</p>
-      {% if n.error %}<p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ n.error }}</span></p>{% endif %}
-      {% if n.notice %}<p class="note"><span aria-hidden="true">⚠</span> {{ n.notice }}</p>{% endif %}
-      {% if n.url %}<a class="pub-link" href="{{ n.url }}" target="_blank" rel="noopener noreferrer">Ver en {{ n.name }}</a>{% endif %}
-    </li>
+    <li class="scene-row">{{ network(n) }}</li>
     {% endfor %}
   </ul>
   {% if not started %}

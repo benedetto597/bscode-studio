@@ -7,6 +7,7 @@ import math
 import shutil
 import tempfile
 from collections.abc import Callable, Sequence
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -22,8 +23,8 @@ from bscode_studio.art.prepare import (
     frame_ratio,
     frame_size,
 )
-from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem
-from bscode_studio.domain.enums import ArtState
+from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem, ArtPublication
+from bscode_studio.domain.enums import ArtState, PubStatus
 from bscode_studio.files import put_in_place
 from bscode_studio.lyrics.fragment import parse_clock
 from bscode_studio.pipeline.services import Services
@@ -33,6 +34,7 @@ from bscode_studio.terminal_art.spec import TerminalArtError
 from bscode_studio.voice.clean import FFmpegError
 
 _REEL_FADE_OUT = 1.0
+KEEP_COPIES = timedelta(days=30)
 
 
 def post_format(kinds: Sequence[str]) -> Literal["photo", "carousel", "reel"]:
@@ -244,3 +246,23 @@ def build_post(
             shutil.rmtree(tmp_dir, ignore_errors=True)
         if work_dir is not None:
             shutil.rmtree(work_dir, ignore_errors=True)
+
+
+def clean_copies(svc: Services, now: datetime) -> int:
+    """Remove the copies of what went out everywhere 30 days ago; the originals always stay."""
+    cleaned = 0
+    with svc.session_factory() as session:
+        for post in session.scalars(select(ArtPost).where(ArtPost.state == ArtState.approved)):
+            pubs = session.scalars(
+                select(ArtPublication).where(ArtPublication.post_id == post.id)
+            ).all()
+            if not all(
+                p.status is PubStatus.published and p.published_at <= now - KEEP_COPIES
+                for p in pubs
+            ):
+                continue
+            folder = post_dir(svc, post)
+            cleaned += folder.is_dir()
+            shutil.rmtree(folder, ignore_errors=True)
+            shutil.rmtree(song_dir(svc, post), ignore_errors=True)
+    return cleaned

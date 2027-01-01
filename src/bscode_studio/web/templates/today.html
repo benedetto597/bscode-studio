@@ -15,6 +15,10 @@
 </section>
 {% endif %}
 
+{% if art_line %}
+<a id="art-line" class="paused-line group" href="/art"><span>{{ art_line }}</span> <span aria-hidden="true">→</span></a>
+{% endif %}
+
 {% if all_total or tipo %}
 <nav class="filters" aria-label="Filtrar por tipo">
   {% for f in filters %}

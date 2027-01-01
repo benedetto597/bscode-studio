@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from bscode_studio.art import posts
@@ -19,9 +19,12 @@ from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, Ar
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
 from bscode_studio.lyrics.fragment import clock
 from bscode_studio.pipeline.services import Services
-from bscode_studio.web.common import PLATFORM_LABELS, fmt_local, input_local, tz_of
+from bscode_studio.web.common import PLATFORM_LABELS, fmt_local, input_local, join_es, tz_of
 
 Pieces = list[tuple[ArtPostItem, ArtAsset]]
+MOVED = "Se movió de fecha porque el PC estaba apagado"
+RECENT = 12  # published posts that the account page lists
+DAYS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 NETWORKS = (Platform.instagram, Platform.facebook)
 SOUND_OPTIONS = (
     ("video", "El del video"),
@@ -63,6 +66,7 @@ class Card:
     title: str
     detail: str
     chip: Chip | None = None
+    note: str = ""
 
 
 @dataclass(frozen=True)
@@ -88,6 +92,7 @@ class FinalFile:
 
 @dataclass(frozen=True)
 class NetworkState:
+    id: str
     name: str
     chip: Chip
     when: str
@@ -131,11 +136,81 @@ def _post_card(svc: Services, session: Session, post: ArtPost) -> Card:
         title=_format_label(pieces),
         detail=fmt_local(when, tz_of(svc)) or first_line,
         chip=_post_chip(post, pubs),
+        note=MOVED if post.moved_from and when and post.state is ArtState.approved else "",
     )
 
 
 def batch_title(svc: Services, batch: ArtBatch) -> str:
     return f"Lote del {fmt_local(batch.created_at, tz_of(svc)).partition(',')[0]}"
+
+
+@dataclass(frozen=True)
+class Entry:
+    """An approved post in the calendar, with each network when there is something to say."""
+
+    card: Card
+    networks: list[NetworkState]
+
+
+def _calendar(svc: Services, session: Session, key: str) -> dict[str, list[Entry]]:
+    groups: dict[str, list[tuple[datetime, Entry]]] = {
+        "failed": [],
+        "scheduled": [],
+        "published": [],
+    }
+    for post in session.scalars(
+        select(ArtPost).where(ArtPost.account_key == key, ArtPost.state == ArtState.approved)
+    ):
+        pieces, pubs = load_pieces(session, post.id), _pubs(session, post.id)
+        chip = _post_chip(post, pubs)
+        name = {"Con error": "failed", "Publicada": "published"}.get(chip.label, "scheduled")
+        entry = Entry(
+            _post_card(svc, session, post), [_network_state(svc, p, pieces) for p in pubs]
+        )
+        groups[name].append((min(p.published_at or p.scheduled_at for p in pubs), entry))
+    for name, found in groups.items():
+        found.sort(key=lambda pair: pair[0], reverse=name == "published")
+    return {name: [entry for _, entry in found] for name, found in groups.items()}
+
+
+def today_line(svc: Services) -> str:
+    """One sentence for Hoy: what waits for him in the art accounts; "" without accounts."""
+    accounts = art_registry(svc.settings)
+    if not accounts:
+        return ""
+    keys, tz = [a.key for a in accounts], tz_of(svc)
+    with svc.session_factory() as session:
+        review = session.scalar(
+            select(func.count())
+            .select_from(ArtPost)
+            .where(ArtPost.account_key.in_(keys), ArtPost.state != ArtState.approved)
+        )
+        mine = ArtPublication.post_id.in_(select(ArtPost.id).where(ArtPost.account_key.in_(keys)))
+        failed = session.scalar(
+            select(func.count(func.distinct(ArtPublication.post_id))).where(
+                mine, ArtPublication.status == PubStatus.failed
+            )
+        )
+        following = session.scalar(
+            select(ArtPublication.scheduled_at)
+            .where(mine, ArtPublication.status == PubStatus.pending)
+            .order_by(ArtPublication.scheduled_at)
+            .limit(1)
+        )
+    parts = [f"{review} por revisar"] if review else []
+    if failed:
+        parts.append(f"{failed} con error")
+    if following:
+        today = svc.clock().astimezone(tz).date()
+        day = following.astimezone(tz).date()
+        near = {today: "hoy", today + timedelta(days=1): "mañana"}.get(day)
+        text = f"{near} {following.astimezone(tz):%H:%M}" if near else fmt_local(following, tz)
+        parts.append(f"próxima {text}")
+    secrets = svc.settings.secrets_dir
+    missing = [a.key for a in accounts if not art_token_usable(a, load_art_token(secrets, a.key))]
+    if missing:
+        parts.append(f"falta autorizar {join_es(missing)}")
+    return f"Arte: {', '.join(parts) or 'nada pendiente'}"
 
 
 def account_ctx(svc: Services, key: str) -> dict[str, Any]:
@@ -164,8 +239,15 @@ def account_ctx(svc: Services, key: str) -> dict[str, Any]:
                     detail=f"{title}, {count}" if batch.note else count,
                 )
             )
+        calendar = _calendar(svc, session, key)
+        rhythm = load_rhythm(svc.settings.data_dir, key)
         return {
             "key": key,
+            "failed": calendar["failed"],
+            "scheduled": calendar["scheduled"],
+            "published": calendar["published"][:RECENT],
+            "days": [(n, day, n in rhythm.days) for n, day in enumerate(DAYS)],
+            "time": rhythm.time,
             "accounts": [a.key for a in accounts],
             "can_publish": art_token_usable(account, load_art_token(svc.settings.secrets_dir, key)),
             "review": [_post_card(svc, session, p) for p in review],
@@ -232,6 +314,7 @@ def _network_state(svc: Services, pub: ArtPublication, pieces: Pieces) -> Networ
     name = PLATFORM_LABELS[pub.network]
     number = next((n for n, (_, a) in enumerate(pieces, 1) if a.id == pub.part), None)
     return NetworkState(
+        id=pub.id,
         name=f"{name}, reel de la pieza {number}" if number else name,
         chip=PUB_CHIPS[pub.status],
         when=fmt_local(pub.published_at or pub.scheduled_at, tz_of(svc)),
@@ -255,6 +338,7 @@ def state_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
         "is_reel": post_format([a.kind for _, a in pieces]) == "reel",
         "files": _final_files(svc, post, pieces) if done else [],
         "notices": posts.notices(svc, post.id),
+        "cleaned": done and not post_dir(svc, post).is_dir(),
     }
 
 

@@ -11,6 +11,7 @@ from pathlib import Path
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from bscode_studio.art.build import clean_copies
 from bscode_studio.db.models import Draft, Event, Example, PlatformText, Publication
 from bscode_studio.db.session import record_event
 from bscode_studio.domain.enums import DraftState, ExampleValidation, PubStatus
@@ -114,6 +115,10 @@ def run_batch(svc: Services, now: datetime) -> list[str]:
         cleanup_media(svc, now)
     except Exception:
         log.exception("batch: media cleanup failed")
+    try:
+        clean_copies(svc, now)
+    except Exception:
+        log.exception("batch: art cleanup failed")
     return ids
 
 

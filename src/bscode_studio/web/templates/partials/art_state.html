@@ -11,6 +11,9 @@
   <p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ post.error }}</span></p>
   <button type="button" class="btn" hx-post="{{ url }}/prepare">Volver a intentar</button>
   {% endif %}
+  {% if cleaned %}
+  <p class="hint">Estas copias se borraron 30 días después de publicar; los originales siguen guardados.</p>
+  {% endif %}
   {% if files %}
   <ul class="art-files{{ ' is-single' if files|length == 1 }}">
     {% for f in files %}

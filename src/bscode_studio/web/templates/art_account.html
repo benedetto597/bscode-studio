@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/art_macros.html" import head, cards %}
+{% from "partials/art_macros.html" import head, cards, calendar %}
 {% block title %}Arte · BSCode Studio{% endblock %}
 {% block head %}<script src="/static/art.js" defer></script>{% endblock %}
 {% block main %}
@@ -25,6 +25,13 @@
 </div>
 {% endif %}
 
+{% if failed %}
+<section id="art-failed" class="group">
+  {{ head('Con error', 'no salieron en alguna red', 'send', 'red') }}
+  {{ calendar(failed) }}
+</section>
+{% endif %}
+
 {% if review %}
 <section id="art-review" class="group">
   {{ head('Por revisar', 'publicaciones que esperan tu visto bueno', 'image') }}
@@ -32,10 +39,24 @@
 </section>
 {% endif %}
 
+{% if scheduled %}
+<section id="art-scheduled" class="group">
+  {{ head('Programadas', 'salen solas a su hora', 'clock') }}
+  {{ cards(scheduled|map(attribute='card')) }}
+</section>
+{% endif %}
+
 <section class="group">
   {{ head('Lote nuevo', 'puedes mezclar fotos y videos', 'upload') }}
   {% include "partials/art_upload.html" %}
 </section>
+
+{% if published %}
+<section id="art-published" class="group">
+  {{ head('Publicadas', 'las más recientes', 'send', 'green') }}
+  {{ calendar(published) }}
+</section>
+{% endif %}
 
 {% if batches %}
 <section id="art-batches" class="group">
@@ -45,4 +66,19 @@
 {% else %}
 <p class="empty">Empieza con las fotos y los videos de una obra. Después eliges cuáles van juntos y cuáles aparte.</p>
 {% endif %}
+
+<form id="art-rhythm" class="card art-card" hx-post="/art/{{ key }}/rhythm" hx-swap="none">
+  {{ head('Ritmo', 'cada publicación toma el siguiente día libre', 'clock') }}
+  <fieldset class="ai-fieldset">
+    <legend>Días</legend>
+    <div class="tt-toggles">
+      {% for n, day, on in days %}
+      <label class="tt-check"><input type="checkbox" name="days" value="{{ n }}"{{ ' checked' if on }}> <span>{{ day }}</span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <label>Hora <input name="time" type="time" required value="{{ time }}"></label>
+  <button class="btn" type="submit">Guardar ritmo</button>
+  <p class="hint">No cambia la fecha de lo que ya aprobaste.</p>
+</form>
 {% endblock %}
