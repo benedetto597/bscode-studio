@@ -212,3 +212,17 @@ class ChainAuthor:
             )
 
         return self._run(call, need="review_world")
+
+    def answer[T](
+        self,
+        ask: Callable[[str | None], str],
+        schema: dict[str, Any],
+        images: Sequence[bytes],
+        parse: Callable[[Any], T],
+    ) -> T:
+        """Ask an author with ``answer`` support, feeding parse errors back on retry."""
+
+        def call(author: Any, err: str | None) -> T:
+            return parse(author.answer(ask(err), schema, images))
+
+        return self._run(call, need="answer")

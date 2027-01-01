@@ -55,13 +55,27 @@ def _review_schema(canvas: Canvas) -> dict[str, Any]:
     }
 
 
-def _image_message(prompt: str, image: bytes) -> str:
-    source = {
-        "type": "base64",
-        "media_type": "image/jpeg",
-        "data": base64.b64encode(image).decode("ascii"),
-    }
-    content = [{"type": "image", "source": source}, {"type": "text", "text": prompt}]
+def _normalize_images(image: bytes | Sequence[bytes] | None) -> list[bytes]:
+    if image is None:
+        return []
+    if isinstance(image, (bytes, bytearray, memoryview)):
+        return [bytes(image)]
+    return [bytes(item) for item in image]
+
+
+def _image_message(prompt: str, image: bytes | Sequence[bytes]) -> str:
+    content: list[dict[str, Any]] = [
+        {
+            "type": "image",
+            "source": {
+                "type": "base64",
+                "media_type": "image/jpeg",
+                "data": base64.b64encode(pic).decode("ascii"),
+            },
+        }
+        for pic in _normalize_images(image)
+    ]
+    content.append({"type": "text", "text": prompt})
     return json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
 
 
@@ -100,16 +114,17 @@ class ClaudeCodeAuthor:
         self,
         prompt: str,
         schema: dict[str, Any],
-        image: bytes | None = None,
+        image: bytes | Sequence[bytes] | None = None,
         timeout: int | None = None,
     ) -> Any:
-        """``image`` (JPEG) travels inside the message, so no file tool is ever enabled."""
+        """``image`` (one or more JPEGs) travels inside the message, with no file tool enabled."""
+        pictures = _normalize_images(image)
         argv, message = self._argv(schema), prompt
         timeout = max(self.timeout, timeout or 0)
-        if image is not None:
+        if pictures:
             argv[2:2] = ["--input-format", "stream-json", "--verbose"]
             argv[argv.index("--output-format") + 1] = "stream-json"
-            message = _image_message(prompt, image)
+            message = _image_message(prompt, pictures)
         try:
             proc = self.runner(
                 argv,
@@ -128,7 +143,7 @@ class ClaudeCodeAuthor:
             tail = (proc.stderr or "").strip()[-500:]
             raise AuthorError(f"claude exited with code {proc.returncode}: {tail}")
         try:
-            stdout = proc.stdout if image is None else proc.stdout.strip().splitlines()[-1]
+            stdout = proc.stdout.strip().splitlines()[-1] if pictures else proc.stdout
             envelope = json.loads(stdout)
         except (TypeError, ValueError, IndexError) as exc:
             raise AuthorError(f"claude stdout is not JSON: {exc}") from exc
@@ -260,3 +275,7 @@ class ClaudeCodeAuthor:
                 raise AuthorError("claude did not change the world")
             return None
         return parse_world(better, check, sb, beats, canvas)
+
+    def answer(self, prompt: str, schema: dict[str, Any], images: Sequence[bytes] = ()) -> Any:
+        """Answer one structured question, optionally looking at JPEG ``images``."""
+        return self._call(prompt, schema, image=images or None)
