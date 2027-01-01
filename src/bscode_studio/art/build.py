@@ -65,6 +65,17 @@ def format_of(
     return post_format([a.kind for _, a in pieces])
 
 
+def kind_label(kind: str, count: int) -> str:
+    """Spanish name of a kind of post with ``count`` pieces."""
+    names = {"photo": "Foto", "reel": "Reel", "edit": "Reel editado"}
+    return names.get(kind, f"Carrusel de {count}")
+
+
+def post_label(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) -> str:
+    """What the screens call ``post``."""
+    return kind_label("edit" if is_edit(post) else format_of(post, pieces), len(pieces))
+
+
 def cover_at(post: ArtPost) -> float:
     """Second of the reel used as its cover image."""
     if post.cover_second is not None:

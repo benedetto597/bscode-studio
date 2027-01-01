@@ -12,7 +12,14 @@ from sqlalchemy.orm import Session
 
 from bscode_studio.art import posts
 from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
-from bscode_studio.art.build import expected_copies, format_of, load_pieces, needs_song, post_dir
+from bscode_studio.art.build import (
+    expected_copies,
+    format_of,
+    load_pieces,
+    needs_song,
+    post_dir,
+    post_label,
+)
 from bscode_studio.art.calendar import load_rhythm, next_free
 from bscode_studio.art.intake import MAX_PIECES, batch_assets
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
@@ -109,11 +116,6 @@ def _post_chip(post: ArtPost, pubs: Sequence[ArtPublication]) -> Chip:
     return next(chip for status, chip in PUB_CHIPS.items() if status in found)
 
 
-def _format_label(post: ArtPost, pieces: Pieces) -> str:
-    kind = format_of(post, pieces)
-    return {"photo": "Foto", "reel": "Reel"}.get(kind, f"Carrusel de {len(pieces)}")
-
-
 def _piece_label(number: int, asset: ArtAsset) -> str:
     what = f"video de {clock(asset.duration or 0)}" if asset.kind == "video" else "foto"
     return f"Pieza {number}, {what}"
@@ -133,7 +135,7 @@ def _post_card(svc: Services, session: Session, post: ArtPost) -> Card:
     return Card(
         href=f"/art/posts/{post.id}",
         thumb=pieces[0][1].id,
-        title=_format_label(post, pieces),
+        title=post_label(post, pieces),
         detail=fmt_local(when, tz_of(svc)) or first_line,
         chip=_post_chip(post, pubs),
         note=MOVED if post.moved_from and when and post.state is ArtState.approved else "",
@@ -377,7 +379,7 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
     sound = post.sound or {}
     return {
         **state_ctx(svc, post),
-        "title": _format_label(post, pieces),
+        "title": post_label(post, pieces),
         "batch": batch,
         "pieces": [
             Piece(

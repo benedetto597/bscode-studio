@@ -221,6 +221,16 @@ def test_restart_gives_the_button_back(svc, mixed, quick, claude):
     assert get(svc, ArtPlan, again) is not None  # only the ones that were thinking
 
 
+def test_he_can_keep_working_while_claude_thinks(svc, mixed, quick, claude):
+    with svc.session_factory() as session:
+        first = plans.batch_assets(session, mixed)[0].id
+    claude.before = lambda: posts.create_post(svc, mixed, [first])
+    plan, _ = plans.start_plan(svc, mixed)
+    plans.think(svc, plan)
+    assert get(svc, ArtPlan, plan).state is PlanState.ready and len(made(svc, mixed)) == 1
+    assert state(svc, plan, 0) == "taken"  # it was shared out with a piece that he used
+
+
 def test_an_invented_text_is_asked_again_and_then_removed(svc, mixed, quick, claude):
     bad = post("edit", [5, 1, 2, 4], caption="Mira. Acuarela de 30x40.")
     claude.options = [TOGETHER | {"posts": [bad, TOGETHER["posts"][1]]}]
