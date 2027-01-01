@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from pydantic import ValidationError
@@ -22,7 +22,9 @@ from bscode_studio.lyrics.code import LyricsCode
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.terminal_art.brief import ArtBrief
 from bscode_studio.visuals.brief import PictureReview, VisualPlan
-from bscode_studio.world.schema import World
+from bscode_studio.visuals.direct import Direction
+from bscode_studio.world.canvas import SPACE, Canvas
+from bscode_studio.world.schema import Scenery
 
 log = logging.getLogger(__name__)
 REPAIR_EXTRA_ATTEMPTS = 1  # beat limits hide the storyboard-wide rules until beats are valid
@@ -138,18 +140,46 @@ class ChainAuthor:
         return self._run(call, need="describe_reference")
 
     def describe_visuals(
-        self, sb: Storyboard, beats: list[Beat], error: str | None = None
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        error: str | None = None,
+        styles: Sequence[str] = ("objeto_3d",),
+        moves: Sequence[str] = ("accion",),
+        hints: str = "",
     ) -> VisualPlan:
         def call(author: Any, err: str | None) -> VisualPlan:
-            return author.describe_visuals(sb, beats, error=err or error)
+            return author.describe_visuals(
+                sb, beats, error=err or error, styles=styles, moves=moves, hints=hints
+            )
 
         return self._run(call, need="describe_visuals")
 
+    def choose_look(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        styles: Sequence[str],
+        looks: Sequence[str],
+        hints: str = "",
+    ) -> Direction:
+        def call(author: Any, err: str | None) -> Direction:
+            return author.choose_look(sb, beats, styles, looks, error=err, hints=hints)
+
+        return self._run(call, need="choose_look")
+
     def review_picture(
-        self, image: bytes, subject: str, motion: str, narration: str, clip: bool
+        self,
+        image: bytes,
+        subject: str,
+        motion: str,
+        narration: str,
+        clip: bool,
+        look: str = "objeto_3d",
+        move: str = "accion",
     ) -> PictureReview:
         def call(author: Any, _: str | None) -> PictureReview:
-            return author.review_picture(image, subject, motion, narration, clip)
+            return author.review_picture(image, subject, motion, narration, clip, look, move)
 
         return self._run(call, need="review_picture")
 
@@ -157,11 +187,12 @@ class ChainAuthor:
         self,
         sb: Storyboard,
         beats: list[Beat],
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         error: str | None = None,
-    ) -> World:
-        def call(author: Any, err: str | None) -> World:
-            return author.write_world(sb, beats, check, error=err or error)
+        canvas: Canvas = SPACE,
+    ) -> Scenery:
+        def call(author: Any, err: str | None) -> Scenery:
+            return author.write_world(sb, beats, check, error=err or error, canvas=canvas)
 
         return self._run(call, need="write_world")
 
@@ -169,13 +200,13 @@ class ChainAuthor:
         self,
         sb: Storyboard,
         beats: list[Beat],
-        world: World,
+        world: Scenery,
         sheet: bytes,
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         problems: list[str],
         request: str | None = None,
-    ) -> World | None:
-        def call(author: Any, err: str | None) -> World | None:
+    ) -> Scenery | None:
+        def call(author: Any, err: str | None) -> Scenery | None:
             return author.review_world(
                 sb, beats, world, sheet, check, problems, request=request, error=err
             )

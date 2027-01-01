@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from functools import lru_cache
 from importlib import resources
+from typing import Any
 
-from bscode_studio.world.schema import ENTER, Model, Part, Thing, World
+from bscode_studio.world.schema import ENTER, TABLE, Model, Part, Scenery, Thing, World
 
 Box = tuple[float, float, float, float, float, float]  # x0, y0, z0, x1, y1, z1
 _ROOM = 0.12  # things may touch this much before they count as one inside the other
@@ -131,23 +132,31 @@ def check_world(world: World, beat_ids: Iterable[str]) -> list[str]:
     for t in world.things:
         if t.model is not None and t.model not in kit:
             problems.append(f"model {t.model!r} does not exist; use the kit or give parts")
-    if problems:
-        return problems
+    return problems or check_scenery(world, beat_ids, _overlap)
+
+
+Overlap = Callable[[Any, Any], bool]
+
+
+def check_scenery(
+    world: Scenery, beat_ids: Iterable[str], overlap: Overlap, enter: tuple[str, ...] = ENTER
+) -> list[str]:
+    """The same for any scenery: one shot per scene, nothing hidden, nothing over another."""
     beats = list(beat_ids)
     seen = [s.beat_id for s in world.shots]
-    problems += [f"beat {b} needs exactly one shot" for b in beats if seen.count(b) != 1]
+    problems = [f"beat {b} needs exactly one shot" for b in beats if seen.count(b) != 1]
     problems += [f"shot {b}: there is no such beat" for b in seen if b not in beats]
     solo = [t for t in world.things if t.count == 1 and t.on is None]
     movers = {w for s in world.shots for a in s.actions if a.do in ("go", "stack") for w in a.who}
     for i, a in enumerate(solo):
         for b in solo[i + 1 :]:
-            if _overlap(a, b) and not {a.id, b.id} & movers:
+            if overlap(a, b) and not {a.id, b.id} & movers:
                 problems.append(f"{a.id} and {b.id} are one inside the other: move them apart")
     by_id = {t.id: t for t in world.things}
     out = {t.id for t in world.things if t.hidden}
     for s in world.shots:
         for act in s.actions:
-            if act.do in ENTER:
+            if act.do in enter:
                 out -= set(act.who)
             for who in act.who:
                 roles = {p.role for p in parts_of(by_id[who])}
@@ -162,16 +171,20 @@ def check_world(world: World, beat_ids: Iterable[str]) -> list[str]:
 
 
 def tidy(world: World) -> World:
+    return spread_out(world, _overlap, TABLE)
+
+
+def spread_out[S: Scenery](world: S, overlap: Overlap, edge: float) -> S:
     """Move apart what is still one inside the other: a small push beats losing the world."""
-    done: list[Thing] = []
+    done: list[Any] = []
     for t in world.things:
         if t.count == 1 and t.on is None:
             for _ in range(24):
-                hit = next((d for d in done if _overlap(d, t)), None)
+                hit = next((d for d in done if overlap(d, t)), None)
                 if hit is None:
                     break
                 step = 0.5 if t.at[0] >= hit.at[0] else -0.5
-                t = t.model_copy(update={"at": (max(-11, min(11, t.at[0] + step)), t.at[1])})
+                t = t.model_copy(update={"at": (max(-edge, min(edge, t.at[0] + step)), t.at[1])})
             done.append(t)
     moved = {t.id: t for t in done}
     return world.model_copy(update={"things": [moved.get(t.id, t) for t in world.things]})

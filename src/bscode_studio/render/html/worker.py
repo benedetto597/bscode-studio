@@ -9,9 +9,10 @@ import traceback
 from pathlib import Path
 
 from bscode_studio.brand import load_brand
+from bscode_studio.flat.schema import Mural
 from bscode_studio.pipeline.services import load_storyboard
 from bscode_studio.render.html.document import build_document
-from bscode_studio.render.html.world_view import WorldView
+from bscode_studio.render.html.world_view import FlatView, WorldView
 from bscode_studio.voice.transcribe import Word
 from bscode_studio.world.schema import World
 
@@ -42,7 +43,12 @@ def run(job_path: Path) -> Path:
 
     frames = sum(round(d * fps) for d in durations)
     backdrops = {
-        beat_id: Backdrop(Path(b["source"]), int(b["frames"]), int(b["fps"]))
+        beat_id: Backdrop(
+            Path(b["source"]),
+            int(b["frames"]),
+            int(b["fps"]),
+            travel=bool(b.get("travel", False)),
+        )
         for beat_id, b in (job.get("backdrops") or {}).items()
     }
     raw_world = job.get("world")
@@ -56,6 +62,16 @@ def run(job_path: Path) -> Path:
         if raw_world
         else None
     )
+    raw_flat = job.get("flat")
+    flat = (
+        FlatView(
+            Mural.model_validate(raw_flat["world"]),
+            frozenset(raw_flat["beats"]),
+            float(raw_flat["scale"]),
+        )
+        if raw_flat
+        else None
+    )
     html = build_document(
         sb,
         durations,
@@ -65,6 +81,7 @@ def run(job_path: Path) -> Path:
         custom_html=custom_code,
         backdrops=backdrops,
         world=world,
+        flat=flat,
     )
 
     return capture(

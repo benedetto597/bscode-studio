@@ -18,8 +18,14 @@ How to decide each picture:
    deadlock is two cars nose to nose on a one-lane bridge; an index is the tabs of a drawer.
 3. Draw it at the moment that tells the idea, in a state somebody can see: half open, overflowing,
    with one empty slot, cut in two. A thing just standing there says nothing.
-4. One object, or one with a second one that touches it. It is seen small on a phone: a clear
-   outline and three or four big parts, nothing tiny.
+4. It is seen small on a phone: a clear outline and three or four big parts, nothing tiny.
+
+The look of the pictures, the same for all of them:
+$style_rules
+
+The movement of the clips, the same for all of them:
+$move_rules
+$hints
 
 Never use the wildcards that fit any topic: cubes, spheres, orbs, glowing networks, floating
 particles, circuit patterns, holograms, abstract shapes, unless the narration names them. Never
@@ -28,9 +34,9 @@ content, text, letters or numbers.
 
 Return JSON with a "scenes" list containing one item per scene above, with:
 - beat_id: the exact "id" of the scene.
-- subject: the object, its main parts and its state, in English, 12 to 35 words. If the scene has
-  an "object", the subject is that object, large and alone, in the state the narration describes.
-- motion: the one change that happens to that same object, from how it starts to how it ends, in
-  English, up to 20 words. The camera does not move and nothing new enters.
-
+- subject: what is drawn, its main parts and its state, in English, 12 to 35 words, thought for
+  that look. If the scene has an "object", it is that object, large, in the state the narration
+  describes.
+- motion: the movement, as said above, in English, up to 20 words. Nothing new enters.
+$choices
 $error

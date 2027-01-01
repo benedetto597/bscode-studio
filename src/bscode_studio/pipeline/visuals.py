@@ -6,29 +6,41 @@ is left alone. Nothing here may stop a draft: a scene without a picture is the u
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from bscode_studio.db.models import Event
 from bscode_studio.db.session import record_event
+from bscode_studio.pipeline.choice import choice_of, free_styles, record_look, settle
 from bscode_studio.pipeline.services import Services
-from bscode_studio.pipeline.worlds import make_world
+from bscode_studio.pipeline.style_hints import hints_for
+from bscode_studio.pipeline.worlds import draw
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.brief import PictureReview, briefs_for, pick_beats
 from bscode_studio.visuals.make import Critic
 from bscode_studio.visuals.plan import GooglePlan, limits, load_plan
 from bscode_studio.visuals.spec import Engine, QuotaExhausted, VisualBrief, VisualError
 from bscode_studio.visuals.store import Visual, save_visuals
+from bscode_studio.visuals.styles import AUTO, FIRST
 from bscode_studio.world.make import world_beats
 
 log = logging.getLogger(__name__)
 
-AI_EVENT = "ai_visuals"
 FAILED_EVENT = "visual_failed"
 CHANGED_EVENT = "visual_changed"
 MAX_FAILURES = 2  # an engine that is down must not hold the queue for every scene
 UNEXPECTED = "No se pudo crear la imagen."
+DRAWN_NOTE = (
+    "Claude draws this video and code animates it, moved by the words: things fall in, open, fill "
+    "up, multiply, break and connect. Write the narration for it: one concrete everyday "
+    "comparison (a warehouse, a gate, a conveyor, a tank...) that starts in the first sentence "
+    "and grows until the last. Name physical things and what happens to them, with exact verbs "
+    "and real numbers. Use `title_card` first and then `scene`, `keyword`, `stat`, `compare`, "
+    "`concept_flow`, `list`, `timeline`, `versus` or `cycle`, each where it explains best, with "
+    "an `on_screen_text` of 2 to 5 words; code, terminal or a chart only once, and only if the "
+    "idea needs it."
+)
 WORLD_NOTE = (
     "The whole video happens in one miniature 3D world on a table, animated by code: the camera "
     "flies through it while things fall in, open, fill up, multiply, break and connect. Write "
@@ -47,28 +59,19 @@ AI_NOTE = (
 )
 
 
-def engines_in(session: Session, draft_id: str) -> frozenset[Engine]:
-    event = session.scalars(
-        select(Event)
-        .where(Event.draft_id == draft_id, Event.type == AI_EVENT)
-        .order_by(Event.id.desc())
-    ).first()
-    names = event.payload.get("engines", []) if event else []
-    return frozenset(e for e in Engine if e.value in names)
-
-
 def engines_of(svc: Services, draft_id: str) -> frozenset[Engine]:
     """Engines chosen for this draft; empty for an ordinary one."""
-    with svc.session_factory() as session:
-        return engines_in(session, draft_id)
+    return choice_of(svc, draft_id).engines
 
 
 def author_note(svc: Services, draft_id: str, note: str | None) -> str | None:
     """Edgar's note, plus what the script author must know when the draft uses pictures."""
-    engines = engines_of(svc, draft_id)
-    if not engines:
+    choice = choice_of(svc, draft_id)
+    if not choice.engines:
         return note
-    extra = WORLD_NOTE if Engine.claude in engines else AI_NOTE
+    extra = AI_NOTE
+    if Engine.claude in choice.engines:
+        extra = WORLD_NOTE if choice.style(Engine.claude) == "maqueta_3d" else DRAWN_NOTE
     return f"{note}\n\n{extra}" if note else extra
 
 
@@ -103,28 +106,37 @@ def visual_notes(svc: Services, draft_id: str) -> dict[str, str]:
     return notes
 
 
-def add_visuals(svc: Services, draft_id: str, sb: Storyboard) -> None:
-    """Make the pictures of a draft that asked for them. Never raises."""
+def add_visuals(
+    svc: Services, draft_id: str, sb: Storyboard, *, into: Path | None = None, fallback: bool = True
+) -> None:
+    """Make the pictures of a draft that asked for them. Never raises. ``into``: another folder,
+    to look at them before they replace those of the draft. ``fallback``: when Claude cannot, the
+    other engines take over."""
+    mdir = into or svc.media_dir(draft_id)
     try:
         engines = engines_of(svc, draft_id)
-        if Engine.claude in engines and _add_world(svc, draft_id, sb):
-            return
-        if pictures := engines - {Engine.claude}:
-            _make_all(svc, draft_id, sb, pictures)
+        done = Engine.claude in engines and _add_drawn(svc, draft_id, sb, mdir)
+        pictures = engines - {Engine.claude}
+        if pictures and not done and (fallback or Engine.claude not in engines):
+            _make_all(svc, draft_id, sb, pictures, mdir)
+        if into is None and engines:
+            record_look(svc, draft_id)
     except Exception as exc:
         log.warning("visuals of draft %s failed: %s", draft_id, type(exc).__name__)
 
 
-def _add_world(svc: Services, draft_id: str, sb: Storyboard) -> bool:
-    """The whole video as one 3D world. False: the other engines, if any, take over."""
+def _add_drawn(svc: Services, draft_id: str, sb: Storyboard, mdir: Path) -> bool:
+    """The video drawn by Claude. False: the other engines, if any, take over."""
     try:
-        make_world(svc, draft_id, sb)
+        notes = draw(svc, draft_id, sb, mdir)
     except Exception as exc:
         note = str(exc) if isinstance(exc, VisualError) else UNEXPECTED
-        log.warning("no world for %s: %s", draft_id, type(exc).__name__)
+        log.warning("claude drew nothing for %s: %s", draft_id, type(exc).__name__)
         for beat in world_beats(sb):
             record_visual(svc, draft_id, beat.id, note)
         return False
+    for beat_id, note in notes.items():
+        record_visual(svc, draft_id, beat_id, note)
     return True
 
 
@@ -135,9 +147,39 @@ def critic_of(svc: Services, beat: Beat) -> Critic | None:
         return None
 
     def critic(sheet: bytes, brief: VisualBrief, clip: bool) -> PictureReview:
-        return review(sheet, brief.subject, brief.motion, beat.narration_es, clip)
+        return review(
+            sheet, brief.subject, brief.motion, beat.narration_es, clip, brief.style, brief.move
+        )
 
     return critic
+
+
+def scene_briefs(
+    svc: Services,
+    draft_id: str,
+    sb: Storyboard,
+    beats: list[Beat],
+    engines: frozenset[Engine],
+    error: str | None = None,
+) -> list[VisualBrief]:
+    """Ask the author for ``beats`` in the styles of the draft, settling any AUTO choice."""
+    choice = choice_of(svc, draft_id)
+    asked = {e: choice.style(e) for e in (Engine.gemini, Engine.huggingface) if e in engines}
+
+    def offer(engine: Engine) -> tuple[str, ...]:
+        if engine not in asked:
+            return (FIRST[engine],)
+        return free_styles(svc, draft_id, engine) if asked[engine] == AUTO else (asked[engine],)
+
+    styles, moves = offer(Engine.gemini), offer(Engine.huggingface)
+    hints = "\n".join(filter(None, (hints_for(svc, styles), hints_for(svc, moves))))
+    briefs = briefs_for(svc.author, sb, beats, error, styles=styles, moves=moves, hints=hints)
+    if briefs:
+        picked = {Engine.gemini: briefs[0].style, Engine.huggingface: briefs[0].move}
+        for engine, wanted in asked.items():
+            if wanted == AUTO:
+                settle(svc, draft_id, engine, picked[engine])
+    return briefs
 
 
 def may_redraw(svc: Services, engines: frozenset[Engine]) -> bool:
@@ -146,8 +188,9 @@ def may_redraw(svc: Services, engines: frozenset[Engine]) -> bool:
     return not (plus and Engine.gemini in engines)
 
 
-def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[Engine]) -> None:
-    mdir = svc.media_dir(draft_id)
+def _make_all(
+    svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[Engine], mdir: Path
+) -> None:
     pieces, from_gemini = limits(load_plan(svc.settings.data_dir), engines)
     beats = pick_beats(sb, pieces)
     if svc.visual_maker is None:
@@ -160,7 +203,7 @@ def _make_all(svc: Services, draft_id: str, sb: Storyboard, engines: frozenset[E
     world_failed = bool(visual_notes(svc, draft_id))
     redraw = may_redraw(svc, engines)
     by_id = {b.id: b for b in beats}
-    for brief in briefs_for(svc.author, sb, beats):
+    for brief in scene_briefs(svc, draft_id, sb, beats, engines):
         if give_up is not None:
             record_visual(svc, draft_id, brief.beat_id, give_up)
             continue

@@ -85,8 +85,16 @@ def test_traits_of_a_storyboard():
     sb = FakeAuthor().write_storyboard(IDEA)
     traits = traits_of(sb)
     assert set(traits) == {
-        "tema", "gancho", "largo_gancho", "segunda_escena", "guion", "patron", "estilo",
-    }  # fmt: skip
+        "tema",
+        "gancho",
+        "largo_gancho",
+        "segunda_escena",
+        "guion",
+        "patron",
+        "estilo",
+        "acabado",
+        "clip",
+    }
     assert traits["segunda_escena"] == sb.beats[1].kind
     assert all(traits[t] in VALUES[t] for t in traits)
 

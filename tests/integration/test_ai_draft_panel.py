@@ -210,7 +210,7 @@ def test_a_scene_without_picture_says_why_and_can_ask_for_one(panel):
     card = _section(client.get(f"/drafts/{draft_id}").text, "ai-scenes")
     assert "Gemini ya no tiene cuota por ahora." in _text(card)
     assert "Crear imagen" in _text(card) and "Quitar" not in _text(card)
-    assert "<img" not in card
+    assert "scene-thumb" not in card
 
 
 def test_the_card_is_also_in_revisar(ai_panel):

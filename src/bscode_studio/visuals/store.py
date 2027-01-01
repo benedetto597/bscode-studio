@@ -41,6 +41,8 @@ class Visual:
     motion: str = ""
     note: str = ""  # Spanish, shown in the panel: why something was left out
     frames: int = 0  # 0 = still picture
+    style: str = ""  # how it is drawn; in one by Claude, "3d" or "2d"
+    move: str = ""  # how it moves; with no frames, the studio moves the picture itself
 
 
 def valid_beat_id(beat_id: str) -> bool:
@@ -75,7 +77,14 @@ def _parse(beat_id: str, raw: object) -> Visual | None:
         visual = Visual(**raw)
     except TypeError:
         return None
-    texts = (visual.engine, visual.subject, visual.motion, visual.note)
+    texts = (
+        visual.engine,
+        visual.subject,
+        visual.motion,
+        visual.note,
+        visual.style,
+        visual.move,
+    )
     frames = visual.frames
     if not all(isinstance(t, str) for t in texts) or type(frames) is not int:
         return None

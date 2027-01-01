@@ -108,7 +108,7 @@ class Describes(FakeAuthor):
     def __init__(self, scenes=None, exc=None):
         self.scenes, self.exc, self.calls = scenes, exc, []
 
-    def describe_visuals(self, sb, beats, error=None):
+    def describe_visuals(self, sb, beats, error=None, styles=(), moves=(), hints=""):
         self.calls.append([b.id for b in beats])
         if self.exc:
             raise self.exc
@@ -212,7 +212,7 @@ def test_in_a_drawn_scene_the_picture_is_its_main_piece():
 class Improves(Describes):
     """Draws what fits any video, and something real when it is told so."""
 
-    def describe_visuals(self, sb, beats, error=None):
+    def describe_visuals(self, sb, beats, error=None, styles=(), moves=(), hints=""):
         self.calls.append(error)
         what = "a small shelf by an open door" if error else "a glowing cube over a circuit pattern"
         scenes = [{"beat_id": b.id, "subject": what, "motion": "it fills up"} for b in beats]

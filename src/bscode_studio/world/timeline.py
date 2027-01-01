@@ -11,7 +11,7 @@ from bscode_studio.render.html.schedule import StepSpec, schedule
 from bscode_studio.storyboard.schema import Storyboard
 from bscode_studio.voice.transcribe import Word
 from bscode_studio.world.kit import parts_of
-from bscode_studio.world.schema import World
+from bscode_studio.world.schema import Scenery
 
 # How long each action takes when the scene has room for it, in seconds.
 SECONDS = {
@@ -19,6 +19,7 @@ SECONDS = {
     "close": 0.7, "explode": 1.0, "join": 0.8, "link": 0.7, "flow": 0.6, "multiply": 1.3,
     "fill": 1.2, "shake": 0.7, "break": 1.1, "glow": 0.9, "paint": 0.5, "spin": 1.2, "hop": 0.7,
     "ghost": 0.6, "solid": 0.5, "scan": 1.3, "say": 0.4, "count": 1.2,
+    "draw": 1.2,
 }  # fmt: skip
 
 
@@ -39,7 +40,7 @@ def tones(brand: Brand) -> dict[str, str]:
 
 
 def plan_world(
-    world: World,
+    world: Scenery,
     sb: Storyboard,
     durations: Sequence[float],
     brand: Brand,

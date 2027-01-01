@@ -9,12 +9,21 @@ from dataclasses import replace
 from pathlib import Path
 
 from bscode_studio.db.models import Draft
+from bscode_studio.pipeline.choice import record_look
+from bscode_studio.pipeline.cost import billed
 from bscode_studio.pipeline.rerender import OPEN_STATES, rerender_draft, video_taken
 from bscode_studio.pipeline.services import Services, load_storyboard
-from bscode_studio.pipeline.visuals import critic_of, engines_of, may_redraw, record_visual
+from bscode_studio.pipeline.visuals import (
+    critic_of,
+    engines_of,
+    may_redraw,
+    record_visual,
+    scene_briefs,
+)
 from bscode_studio.pipeline.worlds import change_scene, is_world
 from bscode_studio.storyboard.schema import Beat, Storyboard
-from bscode_studio.visuals.brief import briefs_for, pick_beats
+from bscode_studio.visuals.brief import pick_beats
+from bscode_studio.visuals.direct import CATALOG
 from bscode_studio.visuals.plan import limits, load_plan
 from bscode_studio.visuals.spec import BACKDROP_KINDS, WORLD_KINDS, Engine, VisualError
 from bscode_studio.visuals.store import (
@@ -82,17 +91,29 @@ def _save(svc: Services, draft_id: str, beat_id: str, visual: Visual | None) -> 
 
 def _changed(svc: Services, draft_id: str, beat_id: str) -> None:
     record_visual(svc, draft_id, beat_id, None)
+    record_look(svc, draft_id)
     rerender_draft(svc, draft_id)
 
 
-def redo_visual(svc: Services, draft_id: str, beat_id: str, request: str = "") -> None:
-    """Another picture for one scene, as Edgar asks. On failure the old one stays."""
+def redo_visual(
+    svc: Services, draft_id: str, beat_id: str, request: str = "", look: str = ""
+) -> None:
+    """Another picture for one scene, as Edgar asks. On failure the old one stays. ``look``: in a
+    mixed video, how he wants to see this scene (see ``worlds.LOOKS``)."""
+    with billed(svc, draft_id, "scene"):
+        if look == CATALOG and beat_id in load_visuals(svc.media_dir(draft_id)):
+            remove_visual(svc, draft_id, beat_id)
+        else:
+            _redo(svc, draft_id, beat_id, request, look)
+
+
+def _redo(svc: Services, draft_id: str, beat_id: str, request: str, look: str = "") -> None:
     sb, beat = _open_scene(svc, draft_id, beat_id)
     engines = engines_of(svc, draft_id)
     pictures = engines - {Engine.claude}
     request = " ".join(request.split())[:MAX_REQUEST]
     if is_world(svc, draft_id, engines):
-        change_scene(svc, draft_id, sb, beat_id, request)
+        change_scene(svc, draft_id, sb, beat_id, request, look)
         _changed(svc, draft_id, beat_id)
         return
     if svc.visual_maker is None:
@@ -110,7 +131,7 @@ def redo_visual(svc: Services, draft_id: str, beat_id: str, request: str = "") -
         error = f"Edgar rejected this picture: '{old.subject}'. Propose a different metaphor."
     if request:
         error = f"{error or ''} He asks for this: {request}".strip()
-    (brief,) = briefs_for(svc.author, sb, [beat], error)
+    (brief,) = scene_briefs(svc, draft_id, sb, [beat], pictures, error)
     visual = svc.visual_maker.make(
         brief,
         pictures,

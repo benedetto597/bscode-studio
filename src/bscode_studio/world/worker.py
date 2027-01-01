@@ -13,10 +13,11 @@ from pathlib import Path
 from PIL import Image
 
 from bscode_studio.brand import load_brand
+from bscode_studio.flat.schema import Mural
 from bscode_studio.pipeline.services import load_storyboard
 from bscode_studio.render.html.document import build_document
-from bscode_studio.render.html.world_view import WorldView
-from bscode_studio.world.schema import World
+from bscode_studio.render.html.world_view import FlatView, WorldView
+from bscode_studio.world.canvas import CANVASES, SPACE
 
 COLUMNS = 4
 
@@ -44,12 +45,18 @@ def run(job_path: Path) -> None:
     brand = load_brand(brand_dir / "brand.toml")
     sb = load_storyboard(json.dumps(job["storyboard"]))
     durations = [float(d) for d in job["durations"]]
-    world = World.model_validate(job["world"])
-    view = WorldView(world, frozenset(s.beat_id for s in world.shots), samples=20)
-    html = build_document(sb, durations, brand, fps=30, world=view)
+    canvas = CANVASES[job.get("look", SPACE.look)]
+    scenery = canvas.model.model_validate(job["world"])
+    beats = frozenset(s.beat_id for s in scenery.shots)
+    views = (
+        {"flat": FlatView(scenery, beats, scale=1.0)}
+        if isinstance(scenery, Mural)
+        else {"world": WorldView(scenery, beats, samples=20)}
+    )
+    html = build_document(sb, durations, brand, fps=30, **views)
     shots = [(float(s["t"]), Path(s["out"])) for s in job["shots"]]
     size = {"width": 540, "height": 960}
-    more = {"timeout": job["timeout"], "logo": brand.logo, "world": True}
+    more = {"timeout": job["timeout"], "logo": brand.logo, "world": canvas is SPACE}
     facts = stills(html, brand_dir, shots, **size, **more)
     Path(job["facts"]).write_text(json.dumps(facts), encoding="utf-8")
     sheet([out for _, out in shots], Path(job["out"]))

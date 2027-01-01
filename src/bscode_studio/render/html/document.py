@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from functools import lru_cache
 from importlib import resources
+from itertools import accumulate
 from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
@@ -17,12 +18,18 @@ from bscode_studio.brand_tokens import DEEP, css_tokens, font_faces, tint
 from bscode_studio.render.html import kinds as kinds_mod
 from bscode_studio.render.html.capture import Backdrop, staged_backdrop, staged_logo
 from bscode_studio.render.html.sanitize import UnsafeFragment, sanitize_fragment
-from bscode_studio.render.html.world_view import WORLD_TEMPLATE, WorldView, plan_headline
+from bscode_studio.render.html.world_view import (
+    WORLD_TEMPLATE,
+    FlatView,
+    WorldView,
+    plan_headline,
+)
 from bscode_studio.storyboard.fallback import keyword_fallback
 from bscode_studio.storyboard.schema import Beat, Storyboard
 from bscode_studio.visuals.compose import piece_zoom
 from bscode_studio.visuals.spec import BACKDROP_KINDS, FULL_BACKDROP_KINDS
 from bscode_studio.voice.transcribe import Word
+from bscode_studio.world.schema import Scenery
 from bscode_studio.world.timeline import plan_world
 
 EXIT_SECONDS = 0.30
@@ -78,24 +85,26 @@ def _first_section_label(beat: Beat) -> str:
     return " ".join(beat.on_screen_text.split()[:2])
 
 
-def _build_pills(beats: Sequence[Beat], starts: Sequence[float]) -> list[dict[str, str]]:
-    if not beats:
-        return []
-    raw: list[dict[str, Any]] = [
-        {"number": "01", "label": _first_section_label(beats[0]), "start": starts[0], "end": None}
-    ]
-    for beat, start in zip(beats[1:], starts[1:], strict=True):
+def _build_pills(
+    beats: Sequence[Beat], starts: Sequence[float], pictured: Set[str] = frozenset()
+) -> list[dict[str, str]]:
+    """The number and name of each section while it lasts, except over the scenes that are
+    ``pictured`` whole: there it would cover what the picture shows."""
+    raw: list[dict[str, Any]] = []
+    number, label, showing = 0, "", False
+    for beat, start in zip(beats, starts, strict=True):
         sec = getattr(beat, "section", None)
-        if isinstance(sec, str) and sec.strip():
+        new = isinstance(sec, str) and sec.strip()
+        if new or not number:
+            number += 1
+            label = sec.strip() if new and number > 1 else _first_section_label(beat)
+        hidden = beat.id in pictured
+        if showing and (new or hidden):
             raw[-1]["end"] = start
-            raw.append(
-                {
-                    "number": f"{len(raw) + 1:02d}",
-                    "label": sec.strip(),
-                    "start": start,
-                    "end": None,
-                }
-            )
+            showing = False
+        if not showing and not hidden:
+            raw.append({"number": f"{number:02d}", "label": label, "start": start, "end": None})
+            showing = True
     pills: list[dict[str, str]] = []
     for item in raw:
         anim = f"pop 0.45s var(--ease) {item['start']:.4f}s both"
@@ -121,13 +130,18 @@ def _backdrop_view(
     scene, or as a piece of it. The opening scene shows it from the first frame."""
     if backdrop is None or beat.kind not in BACKDROP_KINDS:
         return None
+    move = (
+        f"bdTravel {duration:.4f}s ease-in-out {start:.4f}s both"
+        if backdrop.travel
+        else f"bdPush {duration:.4f}s linear {start:.4f}s both"
+    )
     return {
         "full": beat.kind in FULL_BACKDROP_KINDS,
         "url": staged_backdrop(beat.id, backdrop),
         "frames": backdrop.frames,
         "fps": backdrop.fps,
         "enter": f"bdIn {BACKDROP_FADE:.2f}s ease-out {start:.4f}s both" if index else "",
-        "push": f"bdPush {duration:.4f}s linear {start:.4f}s both",
+        "push": move,
         "width": f"{100 * _piece_zoom(backdrop):.1f}%" if beat.kind == "scene" else "",
     }
 
@@ -150,19 +164,57 @@ def _world_view(
     words: Sequence[Word] | None,
     free: Mapping[str, list[int]],
 ) -> dict[str, Any]:
-    data = plan_world(world.world, sb, durations, brand, fps=fps, words=words)
-    for shot in data["shots"]:
-        if shot["beat_id"] in free:
-            shot["safe"] = free[shot["beat_id"]]
+    data = _scenery(world.world, sb, durations, brand, fps, words, free)
     cursor, dims = 0.0, []
     for beat, dur in zip(sb.beats, durations, strict=True):
         if beat.id not in world.beats:
             dims.append([round(cursor + BACKDROP_FADE, 4), round(cursor + float(dur), 4)])
         cursor += float(dur)
     data["dims"] = dims
-    # "<" cannot close the script element that carries the data.
-    raw = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
-    return {"json": Markup(raw), "samples": world.samples, "scale": world.scale}
+    return {"json": _data(data), "samples": world.samples, "scale": world.scale}
+
+
+def _flat_view(
+    flat: FlatView,
+    sb: Storyboard,
+    durations: Sequence[float],
+    brand: Brand,
+    fps: int,
+    words: Sequence[Word] | None,
+    free: Mapping[str, list[int]],
+    alone: bool,
+) -> dict[str, Any]:
+    """``alone``: there is no 3D world, so the mural is also behind the other scenes."""
+    data = _scenery(flat.mural, sb, durations, brand, fps, words, free)
+    if not alone:
+        ends = list(accumulate(float(d) for d in durations))
+        data["spans"] = [
+            [round(end - float(dur), 4), round(end, 4)]
+            for beat, dur, end in zip(sb.beats, durations, ends, strict=True)
+            if beat.id in flat.beats
+        ]
+    return {"json": _data(data), "scale": flat.scale}
+
+
+def _scenery(
+    scenery: Scenery,
+    sb: Storyboard,
+    durations: Sequence[float],
+    brand: Brand,
+    fps: int,
+    words: Sequence[Word] | None,
+    free: Mapping[str, list[int]],
+) -> dict[str, Any]:
+    data = plan_world(scenery, sb, durations, brand, fps=fps, words=words)
+    for shot in data["shots"]:
+        if shot["beat_id"] in free:
+            shot["safe"] = free[shot["beat_id"]]
+    return data
+
+
+def _data(data: dict[str, Any]) -> Markup:
+    """A "<" in the data cannot close the script element that carries it."""
+    return Markup(json.dumps(data, ensure_ascii=False).replace("<", "\\u003c"))
 
 
 def custom_fragment(code: str | None, start: float) -> Markup | None:
@@ -187,9 +239,12 @@ def build_document(
     custom_html: dict[str, str] | None = None,
     backdrops: Mapping[str, Backdrop] | None = None,
     world: WorldView | None = None,
+    flat: FlatView | None = None,
 ) -> str:
     """Render a full self-contained HTML document for ``sb``. ``backdrops`` go by beat id; the
     caller stages their files and those of ``world`` (see ``capture``)."""
+    drawn = (world.beats if world else frozenset()) | (flat.beats if flat else frozenset())
+    scenery = world is not None or flat is not None
     custom_html = custom_html or {}
     backdrops = backdrops or {}
     if len(durations) != len(sb.beats):
@@ -231,7 +286,7 @@ def build_document(
         zip(sb.beats, durations, starts, ends, strict=True)
     ):
         template, kind_class, ctx = None, "", {}
-        in_world = world is not None and beat.id in world.beats
+        in_world = beat.id in drawn
         if in_world:
             template, kind_class = WORLD_TEMPLATE, "kind-world"
             ctx = plan_headline(beat, start, float(dur), fps, words)
@@ -260,15 +315,16 @@ def build_document(
                 "backdrop": None
                 if in_world
                 else _backdrop_view(beat, backdrops.get(beat.id), i, start, float(dur)),
-                "dim": world is not None and not in_world,
+                "dim": scenery and not in_world,
             }
         )
 
-    pills = _build_pills(sb.beats, starts)
+    pictured = {b.id for b in sb.beats if b.id in backdrops and b.kind in FULL_BACKDROP_KINDS}
+    pills = _build_pills(sb.beats, starts, pictured)
     css = _static_text("base.css") + "\n" + _kind_css()
     if any(view["backdrop"] for view in beat_views):
         css += "\n" + _static_text("backdrop.css")
-    if world is not None:
+    if scenery:
         css += "\n" + _static_text("world/world.css")
     template = _jinja_env().get_template("document.html.j2")
     return template.render(
@@ -283,4 +339,8 @@ def build_document(
         pills=pills,
         beats=beat_views,
         world=_world_view(world, sb, durations, brand, fps, words, free) if world else None,
+        flat=_flat_view(flat, sb, durations, brand, fps, words, free, world is None)
+        if flat
+        else None,
+        flat_js=Markup(_static_text("flat/flat.js")) if flat else "",
     )

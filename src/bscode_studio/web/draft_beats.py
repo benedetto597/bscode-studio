@@ -11,8 +11,7 @@ from bscode_studio.db.models import Draft, Event, Publication
 from bscode_studio.domain.enums import DraftState
 from bscode_studio.learning import explain
 from bscode_studio.learning.brief import ASKED, EXPLOIT, EXPLORE
-from bscode_studio.learning.store import Learned, scripted_storyboard
-from bscode_studio.learning.traits import traits_of
+from bscode_studio.learning.store import Learned, draft_traits
 from bscode_studio.pipeline.custom_scenes import refused_scenes
 from bscode_studio.pipeline.services import CUSTOM_CODE
 from bscode_studio.storyboard.schema import Storyboard
@@ -122,15 +121,14 @@ ROLE_CHIPS = {
 
 
 def why(session, draft: Draft, learned: Learned | None) -> Why | None:
-    sb = scripted_storyboard(draft)
-    if sb is None or learned is None:
+    if learned is None or (traits := draft_traits(session, draft)) is None:
         return None
     event = session.scalars(
         select(Event)
         .where(Event.draft_id == draft.id, Event.type == "learning")
         .order_by(Event.id.desc())
     ).first()
-    compared = explain.compare(learned, traits_of(sb))
+    compared = explain.compare(learned, traits)
     if event is None and not compared:
         return None
     if event is None:

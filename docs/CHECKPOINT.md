@@ -4,15 +4,33 @@ Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## Art section (branch `feat/arte`, in progress, 2026-12-31)
+## Art section (branch `feat/arte`, built, not merged, 2026-12-31)
 
 A section of the studio for art accounts: upload a batch of photos and videos, build posts, approve them, and they go out by themselves on Instagram and Facebook. Spec and plan live in the private docs repo (`2026-12-31-seccion-arte-*`). Work happens in the worktree `bscode-studio-arte`; `main` and the running panel are untouched.
 
 - **Done, with its tests passing**: accounts and permission (`art/accounts.py`), tables (migration `0006`) and rhythm (`calendar.py`), intake (`intake.py`), copies (`prepare.py`, `build.py`), posts, music for reels and approval (`posts.py`), Instagram and Facebook (`instagram.py`, `facebook.py`, `meta.py`), the runner and its thread in `serve` (`runner.py`).
 - **Screens, done**: account, batch and post pages (`web/routes/art.py`, `web/art_view.py`, `templates/art_*.html`, `static/art.js`), written by Claude because Gemini had no quota; checked with captures at 360 px.
-- **Exact next step**: tests (`tests/integration/test_art_calendar_panel.py`) and code of the last part: calendar and rhythm on the account page, "Reintentar" (`runner.retry_art`), the line in Hoy, the filter "Arte" of Hoy renamed to "Terminal" (same `?tipo=arte`), `doctor`, copies removed 30 days after publishing (next to `cleanup_media` in `run_batch`), `docs/arte.md` and README. Then the full suite in parallel parts, a search for real account names, and a rehearsal on a copy of the data with a pretend Meta.
+- **Calendar, done**: what is programmed, published and failed with "Reintentar", the rhythm of each account, the line in Hoy, `doctor`, and the copies that leave after 30 days. How it all works: `docs/arte.md`.
+- **Exact next step**: full suite in parallel parts after taking `main`, and a rehearsal on a copy of `studio.db` with a pretend Meta (5 videos and 3 photos).
 - **Only with Edgar's yes**: merge to `main`, push, `ART_ACCOUNTS` in `.env`, `update-stable.ps1`, and the first real post.
 - **Learned on the way**: Windows refuses to replace a folder while the phone plays its video, so copies are written file by file with `put_in_place`; an edit always rewrites the state, because a job can start preparing the post while the edit checks the song.
+
+## A style per engine in "Borrador con IA" (merged to `main`, 2026-12-31)
+
+Spec `docs/superpowers/specs/2026-12-31-estilos-por-motor-design.md`. Claude wrote the contract, Automático, Mixto and the 2D engine; Gemini did the panel, the learning, the picture and clip styles and the 2D plumbing (T-0283, T-0284, T-0285, T-0290).
+
+- **Styles** (`visuals/styles.py`): Claude `maqueta_3d`, `ilustracion_2d`, `mixto`; Gemini `objeto_3d`, `plana`, `isometrico`, `papel`; Hugging Face `camara`, `accion`, `ambiente`; `auto` in each, ticked by default.
+- **Where it is kept**: the `ai_visuals` event holds what was asked and what Automático became (`pipeline/choice.py`); `visual_style` holds what the finished video shows. Older drafts read as 3D diorama, 3D object and object in action. No migration.
+- **Automático**: Claude answers one short call after the script (`visuals/direct.py`); the picture styles are chosen in the call that describes the pictures. The code first removes the looks of the last videos, and passes on what was learned (`pipeline/style_hints.py`).
+- **2D illustration**: one flat mural as JSON (`flat/schema.py`, `flat/kit.py`), drawn on a canvas by `static/flat/flat.js`; the same photographer and review as the 3D world (`world/canvas.py` describes both canvases).
+- **Mixto**: opens and closes in 3D, at least one scene is not. Scenes whose canvas fails use the catalogue. "Cambiar" lets him pick 3D, 2D or catalogue for one scene.
+- **Changing the style of a draft** (`pipeline/restyle.py`): redraws only the scenes; script, texts and voice stay, and a failure leaves the video as it was.
+- **Cost**: the `ai_cost` event of every draft (time, Claude calls and tokens, pictures, clips), shown under its scenes.
+- **Clips**: a rejected `camara` clip becomes a camera move made by the studio; in the other two the picture stays still.
+- **Checked with real drafts** on a copy of the databases (2026-12-31): the seven looks of Claude and Gemini, Automático of Claude and a change of style. 4 to 8.5 minutes each; 103 to 132 thousand tokens with Claude, 44 to 87 thousand plus one picture with Gemini. The pages of the saved drafts are the same as in `main`, except four long titles that used to be cut and now take two lines.
+- **Not proven yet**: an accepted Hugging Face clip. Claude rejected the two real ones (ghost copies) and the free quota of the day ran out; both drafts came out with the fallback.
+
+Next step: with new quota, one real clip per movement, and their thumbnails if they come out well.
 
 ## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 

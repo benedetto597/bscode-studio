@@ -1,4 +1,4 @@
-/* A 3D world behind the scenes. Only in documents that have one. */
+/* A 3D world or a mural behind the scenes. Only in documents that have one. */
 
 .has-world {
   animation: none; /* the camera of the world already moves */
@@ -10,7 +10,8 @@
   display: none;
 }
 
-#world {
+#world,
+#flat {
   position: absolute;
   inset: 0;
   width: 540px;

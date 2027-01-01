@@ -10,7 +10,8 @@ from typing import Any
 
 from bscode_studio.render.engine import effective_browsers_path, run_worker
 from bscode_studio.storyboard.schema import Storyboard
-from bscode_studio.world.schema import World
+from bscode_studio.world.canvas import canvas_of
+from bscode_studio.world.schema import Scenery
 
 TIMEOUT = 300
 SHEET = "world-sheet.jpg"
@@ -42,8 +43,8 @@ class WorldPhotographer:
     brand_dir: Path
     browsers_path: Path | None = None
 
-    def shoot(self, world: World, sb: Storyboard, folder: Path) -> WorldStills:
-        """Raises ``RenderError`` when the world cannot be drawn."""
+    def shoot(self, world: Scenery, sb: Storyboard, folder: Path) -> WorldStills:
+        """Raises ``RenderError`` when the scenery cannot be drawn."""
         folder = Path(folder)
         durations = [b.est_seconds for b in sb.beats]
         wanted = {s.beat_id for s in world.shots}
@@ -62,13 +63,14 @@ class WorldPhotographer:
 
     def _run(
         self,
-        world: World,
+        world: Scenery,
         sb: Storyboard,
         durations: Sequence[float],
         shots: Sequence[tuple[float, Path]],
         folder: Path,
     ) -> Path:
         job = {
+            "look": canvas_of(world).look,
             "world": world.model_dump(mode="json"),
             "storyboard": sb.model_dump(mode="json"),
             "durations": list(durations),

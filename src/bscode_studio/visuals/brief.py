@@ -5,6 +5,8 @@ from __future__ import annotations
 import logging
 import re
 import unicodedata
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -12,6 +14,7 @@ from pydantic import BaseModel
 from bscode_studio.brand import Brand
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.recipes import CLIPS, PICTURES
 from bscode_studio.visuals.spec import BACKDROP_KINDS, VisualBrief
 from bscode_studio.visuals.store import valid_beat_id
 
@@ -38,6 +41,8 @@ class VisualScene(BaseModel):
 
 class VisualPlan(BaseModel):
     scenes: list[VisualScene]
+    style: str = ""
+    move: str = ""
 
 
 class PictureReview(BaseModel):
@@ -59,22 +64,32 @@ def picture_review_schema() -> dict[str, Any]:
     }
 
 
-def visual_plan_schema() -> dict[str, Any]:
+def visual_plan_schema(
+    styles: Sequence[str] = ("objeto_3d",), moves: Sequence[str] = ("accion",)
+) -> dict[str, Any]:
     fields = list(VisualScene.model_fields)
+    properties: dict[str, Any] = {
+        "scenes": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {name: {"type": "string"} for name in fields},
+                "required": fields,
+                "additionalProperties": False,
+            },
+        }
+    }
+    required = ["scenes"]
+    if len(styles) > 1:
+        properties["style"] = {"type": "string", "enum": list(styles)}
+        required.append("style")
+    if len(moves) > 1:
+        properties["move"] = {"type": "string", "enum": list(moves)}
+        required.append("move")
     return {
         "type": "object",
-        "properties": {
-            "scenes": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {name: {"type": "string"} for name in fields},
-                    "required": fields,
-                    "additionalProperties": False,
-                },
-            }
-        },
-        "required": ["scenes"],
+        "properties": properties,
+        "required": required,
         "additionalProperties": False,
     }
 
@@ -101,42 +116,22 @@ def clean(text: str, limit: int = 240) -> str:
 
 
 def image_prompt(brief: VisualBrief, brand: Brand) -> str:
-    """For Gemini, which follows whole sentences and what must not appear. The look is the one
-    of the 3D worlds: a toy miniature in a dark studio."""
+    """For Gemini, which follows whole sentences and what must not appear."""
     subject = clean(brief.subject, SUBJECT_CHARS)
-    return (
-        f"A studio photograph of one toy-like miniature 3D model: {subject}. It is made of smooth "
-        f"matte plastic: its main parts are vivid blue ({brand.accent}), the others white or light "
-        f"blue, and only one small detail is orange ({brand.warn}). Vertical 9:16 frame. The model "
-        "is large, whole and centered in the upper half, seen slightly from above at a "
-        "three-quarter angle, with soft light from the upper left and a gentle shadow. The lower "
-        f"half and everything around it are the same empty dark background ({brand.bg}). Simple "
-        "thick shapes that are recognized at a glance on a phone. Every surface is blank: no text, "
-        "no letters, no numbers, no logos, no watermarks, no people, no hands."
+    return PICTURES[brief.style].gemini.format(
+        subject=subject, accent=brand.accent, warn=brand.warn, bg=brand.bg
     )
 
 
 def flux_prompt(brief: VisualBrief) -> str:
     """For FLUX, which follows keywords, ignores color codes and tends to draw what it is told to
     leave out: nothing here is said in the negative."""
-    subject = clean(brief.subject, SUBJECT_CHARS)
-    return (
-        f"{subject}, toy-like miniature 3D model, smooth matte plastic, vivid royal blue and white "
-        "parts, blank unmarked surfaces, single object, whole object in frame, three-quarter view "
-        "from slightly above, centered in the upper half, soft studio light from upper left, "
-        "gentle shadow, empty near-black navy background, dark empty lower half, thick simple "
-        "shapes, clean minimal product render, octane render, sharp focus"
-    )
+    return PICTURES[brief.style].flux.format(subject=clean(brief.subject, SUBJECT_CHARS))
 
 
 def motion_prompt(brief: VisualBrief) -> str:
-    """For the video engine: one change, a camera that holds still and a steady background."""
-    motion = clean(brief.motion)
-    return (
-        f"Static camera, one continuous shot. {motion}. The movement is slow, smooth and clearly "
-        "visible, the object keeps its shape, materials and colors, the dark background stays "
-        "still and empty. Miniature 3D plastic model, soft studio light, no text, no cuts."
-    )
+    """For the video engine: one continuous shot in the movement style of ``brief``."""
+    return CLIPS[brief.move].prompt.format(motion=clean(brief.motion))
 
 
 def _fallback_brief(beat: Beat) -> VisualBrief:
@@ -174,37 +169,53 @@ def wildcards(scenes: list[VisualScene], beats: list[Beat]) -> list[str]:
 
 
 def briefs_for(
-    author: Any, sb: Storyboard, beats: list[Beat], error: str | None = None
+    author: Any,
+    sb: Storyboard,
+    beats: list[Beat],
+    error: str | None = None,
+    styles: Sequence[str] = ("objeto_3d",),
+    moves: Sequence[str] = ("accion",),
+    hints: str = "",
 ) -> list[VisualBrief]:
     """Ask ``author`` for one brief per beat; fall back per scene so this never raises.
-    ``error`` says what was wrong with the previous picture."""
+    ``error`` says what was wrong with the previous picture; ``hints``, what the published videos
+    say about the styles."""
     if not beats:
         return []
+    offered_styles, offered_moves = tuple(styles), tuple(moves)
+    offer = {"styles": offered_styles, "moves": offered_moves, "hints": hints}
+    plan: VisualPlan | None = None
     described: dict[str, VisualScene] = {}
     describe = getattr(author, "describe_visuals", None)
     if callable(describe):
         try:
-            scenes = list(describe(sb, beats, error=error).scenes)
-            if problems := wildcards(scenes, beats):
+            plan = describe(sb, beats, error=error, **offer)
+            if problems := wildcards(list(plan.scenes), beats):
                 again = "; ".join(filter(None, [error, *problems]))
                 try:
-                    scenes = list(describe(sb, beats, error=again).scenes) or scenes
+                    retry = describe(sb, beats, error=again, **offer)
+                    if retry.scenes:
+                        plan = retry
                 except Exception as exc:  # the first ones can still be drawn
                     log.warning("describe_visuals failed: %s", type(exc).__name__)
         except Exception as exc:
             log.warning("describe_visuals failed: %s", type(exc).__name__)
         else:
-            for scene in scenes:
+            for scene in plan.scenes:
                 if scene.beat_id and scene.beat_id not in described:
                     described[scene.beat_id] = scene
+    style = plan.style if plan and plan.style in offered_styles else offered_styles[0]
+    move = plan.move if plan and plan.move in offered_moves else offered_moves[0]
     briefs: list[VisualBrief] = []
     for beat in beats:
         fb = _fallback_brief(beat)
         scene = described.get(beat.id)
         if scene is None:
-            briefs.append(fb)
+            briefs.append(replace(fb, style=style, move=move))
             continue
         subject = clean(scene.subject, SUBJECT_CHARS) or fb.subject
         motion = clean(scene.motion) or fb.motion
-        briefs.append(VisualBrief(beat_id=beat.id, subject=subject, motion=motion))
+        briefs.append(
+            VisualBrief(beat_id=beat.id, subject=subject, motion=motion, style=style, move=move)
+        )
     return briefs

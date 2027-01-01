@@ -17,12 +17,14 @@ from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
 from bscode_studio.db.models import Draft, Job
-from bscode_studio.pipeline import ai_draft, batch, visual_edits
+from bscode_studio.pipeline import ai_draft, batch, restyle, visual_edits, worlds
 from bscode_studio.pipeline.services import Services
 from bscode_studio.visuals.plan import GooglePlan, save_plan
 from bscode_studio.visuals.spec import Engine, VisualError
 from bscode_studio.visuals.store import image_path, valid_beat_id
+from bscode_studio.visuals.styles import AUTO, parse_styles
 from bscode_studio.web.ai_scenes import ai_plan_ctx
+from bscode_studio.web.ai_styles import new_draft_picker
 from bscode_studio.web.common import (
     ACTIVE_JOB_STATUSES,
     flash,
@@ -47,6 +49,31 @@ _VISUAL_LOCK = threading.Lock()
 # --- creating an AI draft ------------------------------------------------------------------
 
 
+def _parse_engine_styles(
+    engines: list[str] | None,
+    style_claude: str,
+    style_gemini: str,
+    style_huggingface: str,
+) -> tuple[frozenset[Engine], dict[str, str]] | str:
+    """Validate ticked engines and their styles; returns ``(engines, styles)`` or an error text."""
+    if not engines:
+        return "Elige al menos un motor de IA."
+    try:
+        chosen = frozenset(Engine(name) for name in engines)
+    except ValueError:
+        return "Motor de IA no reconocido."
+    raw = {
+        Engine.claude.value: style_claude.strip() or AUTO,
+        Engine.gemini.value: style_gemini.strip() or AUTO,
+        Engine.huggingface.value: style_huggingface.strip() or AUTO,
+    }
+    try:
+        parsed = parse_styles(chosen, raw)
+    except ValueError:
+        return "Estilo no reconocido."
+    return chosen, {engine.value: key for engine, key in parsed.items()}
+
+
 @router.get("/create/ai")
 def create_ai(request: Request):
     """Form to turn a saved idea into a draft with AI visuals."""
@@ -56,7 +83,13 @@ def create_ai(request: Request):
     except Exception as exc:
         log.warning("usable_ideas failed: %s", type(exc).__name__)
         ideas = []
-    return render(request, "create_ai.html", nav="create", ideas=ideas)
+    return render(
+        request,
+        "create_ai.html",
+        nav="create",
+        ideas=ideas,
+        engine_picker=new_draft_picker(),
+    )
 
 
 @router.post("/ai-drafts")
@@ -64,21 +97,22 @@ def start_ai_draft(
     request: Request,
     idea: str = Form(""),
     engines: Annotated[list[str] | None, Form()] = None,
+    style_claude: str = Form(AUTO),
+    style_gemini: str = Form(AUTO),
+    style_huggingface: str = Form(AUTO),
 ):
     """Claim a saved idea, queue authoring + visuals, and open the new draft."""
     source, sep, raw_id = idea.strip().partition(":")
     idea_id = raw_id.strip()
     if not sep or source not in ("manual", "radar") or not idea_id:
         return flash(request, "Elige una idea válida.", 422)
-    if not engines:
-        return flash(request, "Elige al menos un motor de IA.", 422)
-    try:
-        chosen = frozenset(Engine(name) for name in engines)
-    except ValueError:
-        return flash(request, "Motor de IA no reconocido.", 422)
+    parsed = _parse_engine_styles(engines, style_claude, style_gemini, style_huggingface)
+    if isinstance(parsed, str):
+        return flash(request, parsed, 422)
+    chosen, styles = parsed
     svc = svc_of(request)
     try:
-        draft_id = ai_draft.create_ai_draft(svc, idea_id, source, chosen)
+        draft_id = ai_draft.create_ai_draft(svc, idea_id, source, chosen, styles)
     except ai_draft.IdeaTaken:
         return flash(request, "Esa idea ya tiene un borrador.", 409)
     queue_of(request).submit(
@@ -149,15 +183,48 @@ def _submit_visual(
     return job_response(request, job_id, 202)
 
 
+@router.post("/drafts/{draft_id}/style")
+def restyle_draft(
+    request: Request,
+    draft_id: str,
+    engines: Annotated[list[str] | None, Form()] = None,
+    style_claude: str = Form(AUTO),
+    style_gemini: str = Form(AUTO),
+    style_huggingface: str = Form(AUTO),
+):
+    """Queue remaking all scenes of a draft in another engine/style."""
+    svc = svc_of(request)
+    with svc.session_factory() as session:
+        if session.get(Draft, draft_id) is None:
+            raise HTTPException(404)
+    blocker = visual_edits.visual_blocker(svc, draft_id)
+    if blocker:
+        return flash(request, blocker, 409)
+    parsed = _parse_engine_styles(engines, style_claude, style_gemini, style_huggingface)
+    if isinstance(parsed, str):
+        return flash(request, parsed, 422)
+    chosen, styles = parsed
+    return _submit_visual(request, draft_id, lambda: restyle.restyle(svc, draft_id, chosen, styles))
+
+
 @router.post("/drafts/{draft_id}/visuals/{beat}/redo")
-def redo_visual(request: Request, draft_id: str, beat: str, wish: str = Form("")):
+def redo_visual(
+    request: Request,
+    draft_id: str,
+    beat: str,
+    wish: str = Form(""),
+    look: str = Form(""),
+):
     """Queue generating a fresh AI visual for one scene, optionally as Edgar describes it."""
     svc = svc_of(request)
     blocker = _check_scene(svc, draft_id, beat)
     if blocker:
         return flash(request, blocker, 409)
+    look = look.strip()
+    if look and look not in worlds.LOOKS:
+        return flash(request, "Opción no reconocida.", 422)
     return _submit_visual(
-        request, draft_id, lambda: visual_edits.redo_visual(svc, draft_id, beat, wish)
+        request, draft_id, lambda: visual_edits.redo_visual(svc, draft_id, beat, wish, look)
     )
 
 

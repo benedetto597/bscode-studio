@@ -147,6 +147,9 @@ def plan_title_card(
         hook_post = replace(hook_post, start=start) if hook_post else None
 
     keyword_size = _display_size(keyword, max_px=124, min_px=44)
+    wraps = keyword_size * 0.62 * display_width(keyword) > _ZONE_W
+    if wraps:  # a whole sentence: two or three lines instead of one that leaves the frame
+        keyword_size = 54 if display_width(keyword) <= 42 else 44
     if kicker and (post or subline) and ribbon:
         keyword_size = min(keyword_size, 96)
     post_size = _post_size(post, max_px=48, min_px=34)
@@ -166,6 +169,7 @@ def plan_title_card(
         "kicker_size": kicker_size,
         "affix_size": affix_size,
         "keyword_size": keyword_size,
+        "wraps": wraps,
         "post_size": post_size,
         "subline_size": subline_size,
         "ribbon_size": ribbon_size,

@@ -38,8 +38,14 @@ _ID = re.compile(r"[a-z][a-z0-9_]{0,15}")
 _SIZES = {"box": 3, "ball": 3, "dome": 3, "prism": 3, "cyl": 2, "ring": 2, "capsule": 2, "text": 2}
 
 
-def _blank_to_none(v: Any) -> Any:
+def blank_to_none(v: Any) -> Any:
     return (v.strip() or None) if isinstance(v, str) else v
+
+
+def slug(v: str) -> str:
+    if not _ID.fullmatch(v):
+        raise ValueError(f"id {v!r} must be lowercase letters, digits and _, up to 16")
+    return v
 
 
 class Part(BaseModel):
@@ -64,7 +70,7 @@ class Part(BaseModel):
     pivot: Vec3 | None = None
     text: str | None = Field(default=None, max_length=10)
 
-    _text = field_validator("text", mode="before")(_blank_to_none)
+    _text = field_validator("text", mode="before")(blank_to_none)
 
     @model_validator(mode="after")
     def _complete(self) -> Self:
@@ -113,14 +119,8 @@ class Thing(BaseModel):
     level: float | None = Field(default=None, ge=0, le=1)
     hidden: bool = False
 
-    _texts = field_validator("label", "on", "model", mode="before")(_blank_to_none)
-
-    @field_validator("id")
-    @classmethod
-    def _slug(cls, v: str) -> str:
-        if not _ID.fullmatch(v):
-            raise ValueError(f"id {v!r} must be lowercase letters, digits and _, up to 16")
-        return v
+    _texts = field_validator("label", "on", "model", mode="before")(blank_to_none)
+    _slug = field_validator("id")(slug)
 
     @field_validator("at")
     @classmethod
@@ -148,7 +148,7 @@ class Action(BaseModel):
     n: int | None = Field(default=None, ge=1, le=10_000_000_000)
     text: str | None = Field(default=None, max_length=18)
 
-    _texts = field_validator("to", "word", "text", mode="before")(_blank_to_none)
+    _texts = field_validator("to", "word", "text", mode="before")(blank_to_none)
 
     @field_validator("who", mode="before")
     @classmethod
@@ -185,11 +185,13 @@ class Shot(BaseModel):
     actions: list[Action] = Field(default_factory=list, max_length=MAX_ACTIONS)
 
 
-class World(BaseModel):
+class Scenery(BaseModel):
+    """Things, and one shot per scene that only names those things."""
+
     model_config = ConfigDict(extra="forbid")
 
-    things: list[Thing] = Field(min_length=1, max_length=MAX_THINGS)
-    shots: list[Shot] = Field(min_length=1, max_length=24)
+    things: list[Any]
+    shots: list[Any]
 
     @model_validator(mode="after")
     def _names(self) -> Self:
@@ -211,6 +213,11 @@ class World(BaseModel):
         return self
 
 
+class World(Scenery):
+    things: list[Thing] = Field(min_length=1, max_length=MAX_THINGS)
+    shots: list[Shot] = Field(min_length=1, max_length=24)
+
+
 def _inline(node: Any, defs: dict[str, Any]) -> Any:
     if isinstance(node, dict):
         if "$ref" in node:
@@ -224,7 +231,11 @@ def _inline(node: Any, defs: dict[str, Any]) -> Any:
     return node
 
 
-def world_json_schema() -> dict[str, Any]:
+def answer_schema(model: type[BaseModel]) -> dict[str, Any]:
     """The JSON schema an author must answer with, without references."""
-    schema = World.model_json_schema()
+    schema = model.model_json_schema()
     return _inline(schema, schema.get("$defs", {}))
+
+
+def world_json_schema() -> dict[str, Any]:
+    return answer_schema(World)

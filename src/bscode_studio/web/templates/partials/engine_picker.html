@@ -1,0 +1,44 @@
+<fieldset class="ai-fieldset">
+  <legend>Motores</legend>
+  <div class="ai-choices">
+    {% for e in engine_picker %}
+    <div class="engine-group">
+      <label class="ai-choice">
+        <input type="checkbox" name="engines" value="{{ e.key }}"{{ ' checked' if e.ticked }}>
+        <span class="ai-choice-body">
+          <span class="ai-choice-title">{{ e.label }}</span>
+          <span class="ai-choice-meta">{{ e.description }}</span>
+        </span>
+      </label>
+      <details class="style-picker">
+        <summary class="style-picker-summary">Estilo: <span data-style-name>{{ e.selected_name }}</span></summary>
+        <fieldset class="style-grid-fieldset">
+          <legend class="sr-only">Estilo de {{ e.label }}</legend>
+          <div class="style-grid">
+            {% for opt in e.options %}
+            <label class="style-tile">
+              <input class="style-radio" type="radio" name="style_{{ e.key }}" value="{{ opt.key }}"{{ ' checked' if opt.checked }}>
+              <img class="style-thumb" src="{{ opt.img_url }}" width="180" height="320" loading="lazy" alt="">
+              <span class="style-tile-name">{{ opt.name }}</span>
+              <span class="style-tile-line">{{ opt.line }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+      </details>
+    </div>
+    {% endfor %}
+    {% if picker_create %}
+    <label class="ai-choice is-disabled">
+      <input type="checkbox" disabled>
+      <span class="ai-choice-body">
+        <span class="ai-choice-title">Higgsfield</span>
+        <span class="ai-choice-meta">Pide un plan de pago</span>
+      </span>
+    </label>
+    {% endif %}
+  </div>
+  {% if picker_create %}
+  <p class="hint">Con Claude marcado, los otros dos solo entran si Claude falla.</p>
+  {% endif %}
+</fieldset>

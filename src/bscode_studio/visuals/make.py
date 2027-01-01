@@ -23,6 +23,7 @@ from bscode_studio.visuals.brief import (
 from bscode_studio.visuals.compose import clip_fitter, fit_brand
 from bscode_studio.visuals.gemini_cli import GeminiImages
 from bscode_studio.visuals.hf_space import HuggingFaceSpaces
+from bscode_studio.visuals.meter import spend
 from bscode_studio.visuals.spec import Engine, VisualBrief, VisualError
 from bscode_studio.visuals.store import (
     Visual,
@@ -35,6 +36,7 @@ from bscode_studio.visuals.store import (
 log = logging.getLogger(__name__)
 
 _GEMINI_FALLBACK_NOTE = "Gemini no pudo dibujar esta escena; la hizo Hugging Face."
+_STUDIO_CAMERA_NOTE = "La cámara la mueve el estudio."
 _SHEET_WIDTH = 360  # of each frame that is reviewed
 
 # Looks at a JPEG (one picture, or three moments of a clip) made from a brief.
@@ -94,7 +96,7 @@ class VisualMaker:
                 prepare=lambda img: fit_brand(img, self.brand),
             )
             shutil.rmtree(frames_dir(mdir, brief.beat_id), ignore_errors=True)
-            frames = self._animate(brief, mdir, tmp_dir, critic, notes) if use_hf else 0
+            frames, move = self._animate(brief, mdir, tmp_dir, critic, notes) if use_hf else (0, "")
 
         both = pic_engine is Engine.gemini and frames > 0
         return Visual(
@@ -104,6 +106,8 @@ class VisualMaker:
             motion=brief.motion,
             note=" ".join(notes),
             frames=frames,
+            style=brief.style,
+            move=move,
         )
 
     def _draw(
@@ -113,6 +117,7 @@ class VisualMaker:
         error = VisualError("No hay ningún motor disponible para esta escena.")
         if use_gemini:
             try:
+                spend(gemini_pictures=1)  # one that fails also spends quota
                 self.gemini.image(image_prompt(brief, self.brand), out)
                 return Engine.gemini
             except VisualError as exc:
@@ -120,6 +125,7 @@ class VisualMaker:
                 if use_hf:
                     notes.append(_GEMINI_FALLBACK_NOTE)
         if use_hf:
+            spend(hf_pictures=1)
             self.spaces.image(flux_prompt(brief), out)
             return Engine.huggingface
         raise error
@@ -131,14 +137,15 @@ class VisualMaker:
         tmp_dir: Path,
         critic: Critic | None,
         notes: list[str],
-    ) -> int:
-        """Frames written; 0 when the picture stays still. A clip is never asked for twice: the
-        free quota only covers a few a day."""
+    ) -> tuple[int, str]:
+        """Frames written and movement style; ``(0, "")`` when the picture stays still. A clip is
+        never asked for twice: the free quota only covers a few a day."""
         folder = frames_dir(mdir, brief.beat_id)
         try:
             clip = self.spaces.clip(
                 image_path(mdir, brief.beat_id), motion_prompt(brief), tmp_dir / "clip.mp4"
             )
+            spend(hf_clips=1)
             fit = clip_fitter(self.brand)
             frames = ingest_clip(clip, mdir, brief.beat_id, self.brand.bg, prepare=fit)
             moments = [folder / f"{n:04d}.jpg" for n in (1, (frames + 1) // 2, frames)]
@@ -147,9 +154,12 @@ class VisualMaker:
                 shutil.rmtree(folder, ignore_errors=True)
                 raise VisualError(f"el clip no quedó bien ({verdict.problem or 'se deforma'})")
         except VisualError as exc:
+            if brief.move == "camara":
+                notes.append(_STUDIO_CAMERA_NOTE)
+                return 0, brief.move
             notes.append(f"Sin movimiento: {exc}")
-            return 0
-        return frames
+            return 0, ""
+        return frames, brief.move
 
     def _fitted(self, raw: Path, tmp_dir: Path) -> Path:
         """``raw`` as it will be seen, without touching the picture the draft has."""

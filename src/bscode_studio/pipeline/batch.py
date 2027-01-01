@@ -21,6 +21,8 @@ from bscode_studio.ideas.local import fetch_local_new, set_local_status
 from bscode_studio.ideas.models import Idea
 from bscode_studio.learning.brief import ASKED
 from bscode_studio.learning.plan import guide, pick_ideas
+from bscode_studio.pipeline.choice import Choice, choice_in, save_choice
+from bscode_studio.pipeline.cost import billed
 from bscode_studio.pipeline.custom_scenes import _fallback_beat, resolve_custom_scenes
 from bscode_studio.pipeline.services import (
     CUSTOM_CODE,
@@ -33,10 +35,9 @@ from bscode_studio.pipeline.services import (
     load_storyboard,
     write_json,
 )
-from bscode_studio.pipeline.visuals import AI_EVENT, add_visuals, author_note, engines_in
+from bscode_studio.pipeline.visuals import add_visuals, author_note
 from bscode_studio.render.footage import normalize_footage, resolve_footage_path
 from bscode_studio.storyboard.schema import Storyboard
-from bscode_studio.visuals.spec import Engine
 
 log = logging.getLogger(__name__)
 
@@ -122,8 +123,8 @@ def run_batch(svc: Services, now: datetime) -> list[str]:
     return ids
 
 
-def open_draft(svc: Services, idea: Idea, engines: frozenset[Engine] = frozenset()) -> str:
-    """New ``authoring`` draft that takes ``idea``. With ``engines`` it will carry AI pictures.
+def open_draft(svc: Services, idea: Idea, choice: Choice | None = None) -> str:
+    """New ``authoring`` draft that takes ``idea``. With a ``choice`` it will carry AI pictures.
     Raises :class:`IdeaTaken` if another draft took the idea first."""
     with svc.session_factory() as session:
         draft = Draft(
@@ -144,8 +145,8 @@ def open_draft(svc: Services, idea: Idea, engines: frozenset[Engine] = frozenset
             "idea",
             {"title_hint": idea.title_hint, "keywords": idea.keywords, "language": idea.language},
         )
-        if engines:
-            record_event(session, draft.id, AI_EVENT, {"engines": sorted(engines)})
+        if choice is not None:
+            save_choice(session, draft.id, choice)
         set_idea_status(svc, session, draft, "selected")
         session.commit()
         return draft.id
@@ -269,6 +270,11 @@ def stored_scenes(
 def _author_draft(
     svc: Services, draft_id: str, idea: Idea, note: str | None, role: str = ASKED
 ) -> None:
+    with billed(svc, draft_id, "draft"):
+        _write_draft(svc, draft_id, idea, note, role)
+
+
+def _write_draft(svc: Services, draft_id: str, idea: Idea, note: str | None, role: str) -> None:
     idea = guide(svc.session_factory, svc.settings, draft_id, idea, svc.clock(), role)
     try:
         sb = svc.author.write_storyboard(idea, note=author_note(svc, draft_id, note))
@@ -517,9 +523,9 @@ def duplicate_draft(svc: Services, draft_id: str) -> str:
                 )
         record_event(session, new.id, "idea", dict(ev.payload) if ev else {})
         record_event(session, new.id, "duplicated_from", {"draft_id": draft_id})
-        engines = engines_in(session, draft_id)
-        if engines:
-            record_event(session, new.id, AI_EVENT, {"engines": sorted(engines)})
+        choice = choice_in(session, draft_id)
+        if choice.engines:
+            save_choice(session, new.id, choice)
         session.commit()
         new_id = new.id
     if footage_sb is not None:

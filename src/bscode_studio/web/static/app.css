@@ -2191,6 +2191,193 @@ details > summary {
   font-size: .88rem;
 }
 
+.engine-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.engine-group:has(> .ai-choice input[type="checkbox"]:not(:checked)) > .style-picker {
+  display: none;
+}
+.style-picker {
+  min-width: 0;
+}
+.style-picker-summary {
+  min-height: 44px;
+  gap: 6px;
+  padding: 0 4px;
+  font-size: .92rem;
+  color: var(--muted);
+  list-style: none;
+}
+.style-picker-summary::-webkit-details-marker { display: none; }
+.style-picker-summary::before {
+  content: "▸";
+  font-size: .82em;
+  color: var(--accent-tint);
+  transition: transform .16s var(--ease);
+}
+.style-picker[open] > .style-picker-summary::before {
+  transform: rotate(90deg);
+}
+.style-picker-summary [data-style-name] {
+  color: var(--accent-tint);
+}
+.style-grid-fieldset {
+  border: 0;
+  margin: 4px 0 6px;
+  padding: 0;
+  min-width: 0;
+}
+.style-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+@media (min-width: 480px) {
+  .style-grid {
+    grid-template-columns: repeat(auto-fill, minmax(max(120px, calc((100% - 32px) / 5)), 1fr));
+  }
+}
+.style-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--deep) 75%, transparent);
+  font-weight: 400;
+  cursor: pointer;
+  transition: border-color .16s var(--ease), background-color .16s var(--ease);
+}
+.style-tile:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+.style-tile:has(input:checked) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+.style-tile:has(:focus-visible),
+.look-option:has(:focus-visible) {
+  outline: 3px solid var(--accent-tint);
+  outline-offset: 2px;
+}
+.style-radio,
+.look-radio {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.style-radio:focus,
+.look-radio:focus {
+  border-color: transparent;
+  outline: none;
+}
+.style-radio:focus-visible,
+.look-radio:focus-visible {
+  outline: 3px solid var(--accent-tint);
+  outline-offset: 3px;
+}
+.style-thumb {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  max-height: 200px;
+  border-radius: 7px;
+  object-fit: cover;
+  background: var(--deep);
+  border: 1px solid var(--line);
+}
+@media (min-width: 720px) {
+  .style-thumb { max-height: none; }
+}
+.style-tile-name {
+  font-weight: 700;
+  font-size: .88rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.style-tile-line {
+  color: var(--muted);
+  font-size: .8rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.ai-style-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+}
+.ai-style-line {
+  margin: 0;
+  font-size: .92rem;
+  color: var(--muted);
+}
+.ai-restyle { margin: 0; }
+.ai-cost { margin: 14px 0 0; }
+
+.look-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.look-legend {
+  font-weight: 700;
+  font-size: .92rem;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.look-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.look-option {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--deep) 75%, transparent);
+  font-weight: 700;
+  font-size: .9rem;
+  cursor: pointer;
+  transition: border-color .16s var(--ease), background-color .16s var(--ease);
+}
+.look-option:has(input:checked) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-tint);
+}
+
 .plan-toggle {
   display: flex;
   flex-wrap: wrap;

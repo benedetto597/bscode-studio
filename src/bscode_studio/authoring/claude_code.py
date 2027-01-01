@@ -5,12 +5,13 @@ from __future__ import annotations
 import base64
 import json
 import subprocess
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from bscode_studio.authoring.base import (
     DEFAULT_BRAND_COLORS,
     AuthorError,
+    direction_prompt,
     lyrics_prompt,
     parse_storyboard,
     parse_world,
@@ -33,19 +34,25 @@ from bscode_studio.visuals.brief import (
     picture_review_schema,
     visual_plan_schema,
 )
-from bscode_studio.world.schema import World, world_json_schema
+from bscode_studio.visuals.direct import Direction, direction_schema
+from bscode_studio.visuals.meter import spend_tokens
+from bscode_studio.world.canvas import SPACE, Canvas, canvas_of
+from bscode_studio.world.schema import Scenery
 
 WORLD_TIMEOUT = 900  # a whole world is a long answer
-REVIEW_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {"good": {"type": "boolean"}, "world": world_json_schema()},
-    "required": ["good"],
-}
 SCENE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {"code": {"type": "string"}},
     "required": ["code"],
 }
+
+
+def _review_schema(canvas: Canvas) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {"good": {"type": "boolean"}, "world": canvas.schema()},
+        "required": ["good"],
+    }
 
 
 def _image_message(prompt: str, image: bytes) -> str:
@@ -127,6 +134,7 @@ class ClaudeCodeAuthor:
             raise AuthorError(f"claude stdout is not JSON: {exc}") from exc
         if not isinstance(envelope, dict):
             raise AuthorError("claude envelope is not an object")
+        spend_tokens(envelope.get("usage"))
         if envelope.get("is_error") or envelope.get("subtype", "success") != "success":
             detail = str(envelope.get("result") or envelope.get("subtype") or "")[:500]
             raise AuthorError(f"claude reported an error: {detail}")
@@ -174,16 +182,43 @@ class ClaudeCodeAuthor:
         return ArtBrief.model_validate(payload)
 
     def describe_visuals(
-        self, sb: Storyboard, beats: list[Beat], error: str | None = None
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        error: str | None = None,
+        styles: Sequence[str] = ("objeto_3d",),
+        moves: Sequence[str] = ("accion",),
+        hints: str = "",
     ) -> VisualPlan:
-        payload = self._call(visuals_prompt(sb, beats, error), visual_plan_schema())
+        prompt = visuals_prompt(sb, beats, error, styles, moves, hints)
+        payload = self._call(prompt, visual_plan_schema(styles, moves))
         return VisualPlan.model_validate(payload)
 
+    def choose_look(
+        self,
+        sb: Storyboard,
+        beats: list[Beat],
+        styles: Sequence[str],
+        looks: Sequence[str],
+        error: str | None = None,
+        hints: str = "",
+    ) -> Direction:
+        prompt = direction_prompt(sb, beats, styles, looks, error, hints)
+        payload = self._call(prompt, direction_schema(styles, looks))
+        return Direction.model_validate(payload)
+
     def review_picture(
-        self, image: bytes, subject: str, motion: str, narration: str, clip: bool
+        self,
+        image: bytes,
+        subject: str,
+        motion: str,
+        narration: str,
+        clip: bool,
+        look: str = "objeto_3d",
+        move: str = "accion",
     ) -> PictureReview:
         """``image``: a picture, or three moments of a clip side by side."""
-        prompt = picture_review_prompt(subject, motion, narration, clip)
+        prompt = picture_review_prompt(subject, motion, narration, clip, look, move)
         payload = self._call(prompt, picture_review_schema(), image=image)
         return PictureReview.model_validate(payload)
 
@@ -191,29 +226,31 @@ class ClaudeCodeAuthor:
         self,
         sb: Storyboard,
         beats: list[Beat],
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         error: str | None = None,
-    ) -> World:
+        canvas: Canvas = SPACE,
+    ) -> Scenery:
         payload = self._call(
-            world_prompt(sb, beats, error), world_json_schema(), timeout=WORLD_TIMEOUT
+            world_prompt(sb, beats, error, canvas), canvas.schema(), timeout=WORLD_TIMEOUT
         )
-        return parse_world(payload, check, sb, beats)
+        return parse_world(payload, check, sb, beats, canvas)
 
     def review_world(
         self,
         sb: Storyboard,
         beats: list[Beat],
-        world: World,
+        world: Scenery,
         sheet: bytes,
-        check: Callable[[World], list[str]],
+        check: Callable[[Scenery], list[str]],
         problems: list[str],
         request: str | None = None,
         error: str | None = None,
-    ) -> World | None:
-        """A better world after looking at its frames, or None when it is already good."""
+    ) -> Scenery | None:
+        """A better scenery after looking at its frames, or None when it is already good."""
+        canvas = canvas_of(world)
         payload = self._call(
             world_review_prompt(sb, beats, world, problems, request, error),
-            REVIEW_SCHEMA,
+            _review_schema(canvas),
             image=sheet,
             timeout=WORLD_TIMEOUT,
         )
@@ -222,4 +259,4 @@ class ClaudeCodeAuthor:
             if request:
                 raise AuthorError("claude did not change the world")
             return None
-        return parse_world(better, check, sb, beats)
+        return parse_world(better, check, sb, beats, canvas)

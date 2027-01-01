@@ -48,3 +48,5 @@ class VisualBrief:
     beat_id: str
     subject: str
     motion: str
+    style: str = "objeto_3d"  # keys of `recipes.PICTURES` and `recipes.CLIPS`
+    move: str = "accion"

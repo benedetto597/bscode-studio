@@ -464,6 +464,16 @@
     if (e.target && e.target.closest && e.target.closest("#publish-form")) {
       syncPublishForm();
     }
+    var input = e.target;
+    if (input && input.type === "radio" && input.closest) {
+      var picker = input.closest(".style-picker");
+      if (picker) {
+        var label = picker.querySelector("[data-style-name]");
+        var tile = input.closest("label");
+        var name = tile && tile.querySelector(".style-tile-name");
+        if (label && name) label.textContent = name.textContent.trim();
+      }
+    }
   });
 
   document.addEventListener("htmx:sendError", function () {

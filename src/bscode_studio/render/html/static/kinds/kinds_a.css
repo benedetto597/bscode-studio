@@ -173,6 +173,16 @@
     0 0 60px rgba(var(--accent-rgb), 0.35);
 }
 
+.kind-title_card .tc-key.wraps {
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+  text-align: center;
+  line-height: 1.06;
+  letter-spacing: -0.035em;
+}
+
 .kind-title_card .tc-post {
   font-family: var(--serif);
   font-style: italic;

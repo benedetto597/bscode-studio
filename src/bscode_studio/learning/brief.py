@@ -28,6 +28,8 @@ TRIAL_EVERY = 3
 
 # What the author can decide. The theme comes with the idea and the hour is Edgar's.
 AUTHOR_TRAITS = ("gancho", "largo_gancho", "segunda_escena", "guion", "patron")
+# What is decided after the script, when the style is automatic.
+STYLE_TRAITS = ("acabado", "clip")
 # In order of preference when several were tried equally little.
 EXPERIMENTS: tuple[Key, ...] = (
     *(
@@ -54,7 +56,7 @@ EXPERIMENTS: tuple[Key, ...] = (
     *(("gancho", kind) for kind in ("afirmacion", "pregunta", "por_que", "como")),
     *(("guion", size) for size in ("corto", "medio", "largo")),
 )
-_CONFIDENCE_EN = {HIGH: "high", MEDIUM: "medium", LOW: "low"}
+CONFIDENCE_EN = {HIGH: "high", MEDIUM: "medium", LOW: "low"}
 
 
 def next_role(recent: Sequence[str], share: float) -> str:
@@ -154,7 +156,7 @@ def _usable_hints(model: Model, experiment: Key | None) -> list[Effect]:
 def _guidance(model: Model, hints: Sequence[Effect], leak: Leak | None, test: Key | None) -> str:
     lines: list[str] = []
     for e in hints:
-        what, sure = describe_en(e.trait, e.value), f"({_CONFIDENCE_EN[e.level]} confidence)"
+        what, sure = describe_en(e.trait, e.value), f"({CONFIDENCE_EN[e.level]} confidence)"
         lines.append(
             f"- Prefer {what} {sure}."
             if e.lift > 0

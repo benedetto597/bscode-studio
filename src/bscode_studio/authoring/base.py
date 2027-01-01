@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from importlib import resources
 from string import Template
 from typing import Any, Protocol
@@ -16,8 +16,13 @@ from bscode_studio.storyboard import patterns
 from bscode_studio.storyboard.art import FILLABLE, catalog
 from bscode_studio.storyboard.drawn import pictured_object
 from bscode_studio.storyboard.schema import Beat, Storyboard
+from bscode_studio.visuals.direct import CATALOG, THREE_D, TWO_D
+from bscode_studio.visuals.recipes import CLIPS, PICTURES
+from bscode_studio.visuals.spec import Engine
+from bscode_studio.visuals.styles import style
+from bscode_studio.world.canvas import SPACE, Canvas, canvas_of
 from bscode_studio.world.kit import load_kit
-from bscode_studio.world.schema import World
+from bscode_studio.world.schema import Scenery
 
 MAX_HASHTAGS = 5
 MAX_ERROR_CHARS = 2000
@@ -145,7 +150,21 @@ def terminal_art_prompt(hint: str, error: str | None) -> str:
     )
 
 
-def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
+def _recipe_rules(keys: Sequence[str], recipes: Mapping[str, Any]) -> str:
+    if len(keys) == 1:
+        return recipes[keys[0]].think
+    lines = "\n".join(f"- `{key}`: {recipes[key].think}" for key in keys)
+    return f"Choose the one that explains this video best:\n{lines}"
+
+
+def visuals_prompt(
+    sb: Storyboard,
+    beats: list[Beat],
+    error: str | None,
+    styles: Sequence[str] = ("objeto_3d",),
+    moves: Sequence[str] = ("accion",),
+    hints: str = "",
+) -> str:
     scenes = [
         {
             "id": beat.id,
@@ -156,26 +175,81 @@ def visuals_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
         | ({"object": pictured} if (pictured := pictured_object(beat)) else {})
         for beat in beats
     ]
+    choices: list[str] = []
+    if len(styles) > 1:
+        choices.append("- style: the key of the look you chose, one for the whole video.")
+    if len(moves) > 1:
+        choices.append("- move: the key of the movement you chose, one for the whole video.")
     return render_prompt(
         load_template("visuals.md"),
         story=json.dumps(" ".join(b.narration_es for b in sb.beats), ensure_ascii=False),
         scenes_json=json.dumps(scenes, ensure_ascii=False, indent=2),
+        style_rules=_recipe_rules(styles, PICTURES),
+        move_rules=_recipe_rules(moves, CLIPS),
+        choices="\n".join(choices),
+        hints=hints,
         error=f"Your previous answer was rejected: {error}" if error else "",
     )
 
 
-def picture_review_prompt(subject: str, motion: str, narration: str, clip: bool) -> str:
+_LOOKS = {
+    THREE_D: "one 3D world on a table that the camera travels through; the same things stay in it",
+    TWO_D: "a flat illustration with pieces drawn for this video",
+    CATALOG: "the scene the studio already has for its kind: a diagram with ready-made drawings, "
+    "a comparison, a list, a big figure",
+}
+
+
+def direction_prompt(
+    sb: Storyboard,
+    beats: list[Beat],
+    styles: Sequence[str],
+    looks: Sequence[str],
+    error: str | None,
+    hints: str = "",
+) -> str:
+    chosen = {b.id for b in beats}
+    scenes = [
+        {
+            "id": beat.id,
+            "kind": beat.kind,
+            "headline": beat.on_screen_text,
+            "narration_es": beat.narration_es,
+        }
+        for beat in sb.beats
+        if beat.id in chosen
+    ]
+    return render_prompt(
+        load_template("direction.md"),
+        styles="\n".join(f"- `{s}`: {style(Engine.claude, s).fits}." for s in styles),
+        looks="\n".join(f"   - `{look}`: {_LOOKS[look]}." for look in looks),
+        hints=hints,
+        scenes_json=json.dumps(scenes, ensure_ascii=False, indent=1),
+        error=f"Your previous answer was rejected: {error}" if error else "",
+    )
+
+
+def picture_review_prompt(
+    subject: str,
+    motion: str,
+    narration: str,
+    clip: bool,
+    look: str = "objeto_3d",
+    move: str = "accion",
+) -> str:
     what = (
         "The image has three moments of one short clip, from left to right: start, middle, end."
         if clip
         else "The image is one picture."
     )
+    expect = f"{PICTURES[look].expect} {CLIPS[move].expect}" if clip else PICTURES[look].expect
     return render_prompt(
         load_template("picture_review.md"),
         what=what,
         subject=json.dumps(subject),
         motion_line=f"And this should happen: {json.dumps(motion)}" if clip else "",
         narration=json.dumps(narration, ensure_ascii=False),
+        expect=f"The style is right when: {expect}",
     )
 
 
@@ -204,25 +278,34 @@ def _kit_lines() -> str:
     return "\n".join(lines)
 
 
-def world_prompt(sb: Storyboard, beats: list[Beat], error: str | None) -> str:
+def _kit_fields(template: str) -> dict[str, Any]:
+    if "$kit" not in template:
+        return {}
+    return {"kit": _kit_lines(), "kit_size": len(load_kit())}
+
+
+def world_prompt(
+    sb: Storyboard, beats: list[Beat], error: str | None, canvas: Canvas = SPACE
+) -> str:
+    template = load_template(canvas.template)
     return render_prompt(
-        load_template("world.md"),
+        template,
         scenes_json=_world_scenes(sb, beats),
-        kit=_kit_lines(),
-        kit_size=len(load_kit()),
         error=f"Your previous answer was rejected: {error}" if error else "",
+        **_kit_fields(template),
     )
 
 
 def world_review_prompt(
     sb: Storyboard,
     beats: list[Beat],
-    world: World,
+    world: Scenery,
     problems: list[str],
     request: str | None,
     error: str | None,
 ) -> str:
     """``request``: what Edgar wants changed; then the answer must be a corrected world."""
+    canvas = canvas_of(world)
     notes = []
     if problems:
         notes.append("Measured on the frames:\n" + "\n".join(f"- {p}" for p in problems))
@@ -233,19 +316,17 @@ def world_review_prompt(
     if error:
         notes.append(f"Your previous answer was rejected: {error}")
     shown = [s.beat_id for s in world.shots]
-    rules = render_prompt(
-        load_template("world.md").split("## The table", 1)[1].split("Small example", 1)[0],
-        kit=_kit_lines(),
-        kit_size=len(load_kit()),
-    )
+    section = load_template(canvas.template).split(canvas.format, 1)[1].split("Small example", 1)[0]
+    rules = render_prompt(section, **_kit_fields(section))
     raw = world.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
     return render_prompt(
         load_template("world_review.md"),
+        medium=canvas.noun,
         order=", ".join(f"{b} (2)" for b in shown),
         scenes_json=_world_scenes(sb, beats),
         world_json=json.dumps(raw, ensure_ascii=False, separators=(",", ":")),
         problems="\n\n".join(notes),
-        rules=f"The format, for reference.\n\n## The table{rules}",
+        rules=f"The format, for reference.\n\n{canvas.format}{rules}",
     )
 
 
@@ -316,11 +397,15 @@ def parse_storyboard(raw: Any) -> Storyboard:
 
 
 def parse_world(
-    raw: Any, check: Callable[[World], list[str]], sb: Storyboard, beats: list[Beat]
-) -> World:
-    """Validate a world; ``check`` lists what else is wrong. Raises WorldRejected with both.
+    raw: Any,
+    check: Callable[[Scenery], list[str]],
+    sb: Storyboard,
+    beats: list[Beat],
+    canvas: Canvas = SPACE,
+) -> Scenery:
+    """Validate a world or mural; ``check`` lists what else is wrong. Raises WorldRejected.
 
-    A shot for a scene of ``sb`` that has no 3D view (code, the farewell) is left out."""
+    A shot for a scene of ``sb`` that is not drawn here (code, the farewell) is left out."""
     if not isinstance(raw, dict):
         raise AuthorError(f"world payload is {type(raw).__name__}, expected an object")
     spare = {b.id for b in sb.beats} - {b.id for b in beats}
@@ -330,7 +415,7 @@ def parse_world(
         ]
         raw = raw | {"shots": shots}
     try:
-        world = World.model_validate(raw)
+        world = canvas.model.model_validate(raw)
     except ValidationError as exc:
         problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()[:10]]
         raise WorldRejected("; ".join(problems)[:MAX_ERROR_CHARS], raw) from exc

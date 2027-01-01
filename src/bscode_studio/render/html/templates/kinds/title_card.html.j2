@@ -11,7 +11,7 @@
     {%- if ctx.pre %}
     <div class="tc-affix" style="font-size: {{ ctx.affix_size }}px; animation: {{ ctx.affix_anim }} {{ '%.4f'|format(ctx.hook_key.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_key.start) }}s both;">{{ ctx.pre }}</div>
     {%- endif %}
-    <div class="tc-key" style="font-size: {{ ctx.keyword_size }}px; animation: {{ ctx.key_anim }} {{ '%.4f'|format(ctx.hook_key.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_key.start) }}s both;">{{ ctx.keyword }}</div>
+    <div class="tc-key{% if ctx.wraps %} wraps{% endif %}" style="font-size: {{ ctx.keyword_size }}px; animation: {{ ctx.key_anim }} {{ '%.4f'|format(ctx.hook_key.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_key.start) }}s both;">{{ ctx.keyword }}</div>
     {%- if ctx.post %}
     <div class="tc-post" style="font-size: {{ ctx.post_size }}px; animation: {{ ctx.post_anim }} {{ '%.4f'|format(ctx.hook_post.dur) }}s var(--ease) {{ '%.4f'|format(ctx.hook_post.start) }}s both;">{{ ctx.post }}</div>
     {%- endif %}
