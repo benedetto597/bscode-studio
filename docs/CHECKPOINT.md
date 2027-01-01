@@ -4,7 +4,7 @@ Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpow
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
 
-## A style per engine in "Borrador con IA" (branch `feat/estilos-por-motor`, 2026-12-31)
+## A style per engine in "Borrador con IA" (merged to `main`, 2026-12-31)
 
 Spec `docs/superpowers/specs/2026-12-31-estilos-por-motor-design.md`. Claude wrote the contract, Automático, Mixto and the 2D engine; Gemini did the panel, the learning, the picture and clip styles and the 2D plumbing (T-0283, T-0284, T-0285, T-0290).
 
@@ -19,7 +19,7 @@ Spec `docs/superpowers/specs/2026-12-31-estilos-por-motor-design.md`. Claude wro
 - **Checked with real drafts** on a copy of the databases (2026-12-31): the seven looks of Claude and Gemini, Automático of Claude and a change of style. 4 to 8.5 minutes each; 103 to 132 thousand tokens with Claude, 44 to 87 thousand plus one picture with Gemini. The pages of the saved drafts are the same as in `main`, except four long titles that used to be cut and now take two lines.
 - **Not proven yet**: an accepted Hugging Face clip. Claude rejected the two real ones (ghost copies) and the free quota of the day ran out; both drafts came out with the fallback.
 
-Next step: with new quota, one real clip per movement; then merge, push and update the panel when Edgar says so.
+Next step: with new quota, one real clip per movement, and their thumbnails if they come out well.
 
 ## 3D dioramas by Claude and a larger catalogue (merged to `main`, 2026-12-31)
 
