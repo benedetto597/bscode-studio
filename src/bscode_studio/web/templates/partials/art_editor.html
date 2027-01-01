@@ -44,7 +44,7 @@
           </div>
         </div>
         {% if pieces|length > 1 %}
-        <div class="scene-actions">
+        <div class="scene-actions art-moves">
           {% for do, glyph, word in (('up', '↑', 'Subir'), ('down', '↓', 'Bajar'), ('remove', '×', 'Quitar')) %}
           {% if not (do == 'up' and p.number == 1) and not (do == 'down' and p.number == pieces|length) %}
           <button type="button" class="btn btn-quiet" hx-post="{{ url }}/items" hx-vals='{"do": "{{ do }}", "asset": "{{ p.id }}"}' aria-label="{{ word }} la pieza {{ p.number }}"><span aria-hidden="true">{{ glyph }}</span> {{ word }}</button>
@@ -86,7 +86,7 @@
     <label>Hashtags <small>hasta 5, separados por espacios</small>
       <input name="hashtags" autocomplete="off" autocapitalize="none" placeholder="#acuarela #retrato" value="{{ hashtags }}">
     </label>
-    <p class="caption-total">Texto y hashtags <output class="counter" data-count="caption hashtags" data-limit="2200"></output></p>
+    <p class="caption-total">Texto y hashtags <output class="counter" data-count="caption hashtags" data-limit="2200">{{ text_length }}/2200</output></p>
     {% if pieces|rejectattr('is_video')|list %}
     <details id="art-alt">
       <summary>Descripción para lectores de pantalla</summary>

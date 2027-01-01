@@ -438,6 +438,23 @@ def test_approve_shows_the_date_and_change_brings_it_back(panel, batch):
         assert s.scalars(select(ArtPublication)).all() == []
 
 
+def test_an_old_tab_does_not_take_the_approval_away(panel, batch):
+    piece = panel.photo(batch)
+    post_id = panel.post(piece)
+    url = f"/art/posts/{post_id}"
+    posts.set_text(panel.svc, post_id, "Una obra", [], {})
+    posts.approve_post(panel.svc, post_id)
+    for path, data in (
+        ("text", {"caption": "Otro texto"}),
+        ("plan", {"networks": ["instagram"], "when": ""}),
+        ("piece", {"asset": piece, "crop": "on"}),
+        ("prepare", {}),
+    ):
+        assert "Cambiar" in text(panel.send(f"{url}/{path}", data, 422).text)
+    row = panel.row(post_id)
+    assert row.state is ArtState.approved and row.caption == "Una obra"
+
+
 def test_a_failed_copy_says_why_and_can_be_repeated(panel, batch, monkeypatch):
     piece = panel.photo(batch)
     post_id = posts.create_post(panel.svc, batch, [piece])

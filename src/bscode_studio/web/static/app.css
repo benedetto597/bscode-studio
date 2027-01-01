@@ -2216,6 +2216,8 @@ details > summary {
 .art-caption { white-space: pre-wrap; overflow-wrap: anywhere; }
 .art-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 10px; }
 .art-actions .btn { flex: 1 1 200px; }
+.art-moves .btn { flex: 1 1 0; padding: 0 8px; }
+.art-card .pub-error { margin: 0 0 12px; }
 .art-grid, .art-files {
   list-style: none;
   margin: 0;
@@ -2235,6 +2237,7 @@ details > summary {
   border: 1px solid var(--line);
   background: var(--deep);
 }
+.art-files video:focus-within { outline: 3px solid var(--accent-tint); outline-offset: 2px; } /* its own controls */
 .art-files .hint { margin: 6px 0 0; }
 .art-pick {
   height: 100%;

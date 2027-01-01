@@ -317,6 +317,7 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
             for n, a in enumerate(assets, 1)
             if a.id not in mine
         ],
+        "text_length": len(posts.full_text(post)),
         "hashtags": " ".join(post.hashtags or ()),
         "sound_options": SOUND_OPTIONS,
         "sound_opts": {

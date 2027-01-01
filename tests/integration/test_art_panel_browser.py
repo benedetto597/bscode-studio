@@ -199,6 +199,24 @@ def test_what_he_types_is_never_lost(art, phone, pieces, tmp_path, monkeypatch):
     assert row(svc, post_id).caption == "Escribo mientras se prepara"
 
 
+def test_approve_does_not_forget_an_unsaved_cut(art, phone, pieces, tmp_path):
+    base, svc = art
+    batch, ids = fill_batch(svc, pieces, tmp_path)
+    post_id = ready_post(svc, batch, [ids[2]])
+    posts.set_text(svc, post_id, "Una obra", [], {})
+    phone.goto(f"{base}/art/posts/{post_id}")
+    phone.get_by_label("Hasta", exact=True).fill("0:03")
+    phone.get_by_role("button", name="Aprobar").click()
+    phone.get_by_text("Falta guardar este cambio").first.wait_for()
+    assert row(svc, post_id).state is ArtState.ready
+    phone.keyboard.press("Enter")  # it left him on the button that saves it
+    phone.locator("#art-video").get_by_text("Guardado").wait_for()
+    wait_ready(phone)
+    phone.get_by_role("button", name="Aprobar").click()
+    phone.get_by_text(f"Programada: {SUNDAY}").wait_for()
+    assert row(svc, post_id).trim_end == 3
+
+
 def test_reorder_with_the_keyboard(art, phone, pieces, tmp_path):
     base, svc = art
     batch, ids = fill_batch(svc, pieces, tmp_path)

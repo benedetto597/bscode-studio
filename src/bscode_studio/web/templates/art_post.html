@@ -15,7 +15,7 @@
 {% else %}
 <section class="card art-card">
   {{ head('Publicación', none, 'send') }}
-  <p><strong>Programada: {{ scheduled }}</strong></p>
+  {% if not started %}<p><strong>Programada: {{ scheduled }}</strong></p>{% endif %}
   {% if post.moved_from %}<p class="note"><span aria-hidden="true">⚠</span> Se movió de fecha porque el PC estaba apagado</p>{% endif %}
   <ul class="scene-list">
     {% for n in sent %}
