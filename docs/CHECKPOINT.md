@@ -1,5 +1,16 @@
 # Checkpoint — bscode-studio MVP
 
+## Art: proposals per batch and edited reels (branch `feat/arte-propuestas`)
+
+- Spec and plan: private docs repo, `2027-01-01-arte-propuestas-y-edit(-design).md` (11 tasks).
+- **Done, reviewed and in the branch**: 1 table and `edit` format, 2 `art/beats.py`, 3 `join_takes`,
+  4 `art/look.py`, `art/ask.py` and `answer()`.
+- **Now**: 5 `art/cuts.py` (gemini T-0301; tests `tests/unit/test_art_cuts.py`).
+- **Next**: 6 `art/edit.py` (versions and final file), 7 edit screen, 8 `art/propose.py`,
+  9 `art/plans.py`, 10 batch screen, 11 rehearsal, docs and two real edits with the owner.
+- How: Claude writes the tests in the branch first, Gemini implements, Claude reviews and merges
+  into this branch. `main`, push, `.env` and the panel need the owner's yes.
+
 Updated: 2026-12-31 · Branch: `main` (public, CI green) · Plan: `docs/superpowers/plans/2026-11-24-bscode-studio-mvp.md` · Spec: `docs/superpowers/specs/2026-11-23-bscode-studio-design.md`
 
 Execution mode: subagent-driven. The controller ledger lives at `.superpowers/sdd/2026-11-24-bscode-studio-mvp/progress.md` (git-ignored). It holds rulings R1–R16, deferred minor findings and per-task status. Task briefs and reports are in the same folder; `global-constraints.md` there is what subagents read.
