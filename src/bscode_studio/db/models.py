@@ -18,10 +18,12 @@ from sqlalchemy import (
     Enum,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -32,6 +34,7 @@ from bscode_studio.domain.enums import (
     DraftState,
     ExampleValidation,
     JobStatus,
+    PlanState,
     Platform,
     PubStatus,
 )
@@ -291,6 +294,30 @@ class ArtAsset(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
 
+class ArtPlan(Base):
+    """Proposed grouping of a batch's assets into art posts."""
+
+    __tablename__ = "art_plans"
+    __table_args__ = (
+        Index(
+            "uq_art_plan_thinking",
+            "batch_id",
+            unique=True,
+            sqlite_where=text("state = 'thinking'"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    batch_id: Mapped[str] = mapped_column(ForeignKey("art_batches.id"), index=True)
+    state: Mapped[PlanState] = mapped_column(enum_col(PlanState), default=PlanState.thinking)
+    source: Mapped[str] = mapped_column(String(8), default="")
+    hint: Mapped[str] = mapped_column(Text, default="")
+    options: Mapped[list[Any]] = mapped_column(JSON, default=list)
+    chosen: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+
+
 class ArtPost(Base):
     """Prepared artwork post built from one or more assets in a batch."""
 
@@ -312,6 +339,9 @@ class ArtPost(Base):
     error: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow, onupdate=utcnow)
+    format: Mapped[str | None] = mapped_column(String(8))
+    edit: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
+    plan_id: Mapped[str | None] = mapped_column(String(36))
 
 
 class ArtPostItem(Base):

@@ -18,7 +18,7 @@ from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
 from bscode_studio.art import posts, runner
-from bscode_studio.art.build import expected_copies, load_pieces, post_dir
+from bscode_studio.art.build import expected_copies, load_pieces, needs_song, post_dir
 from bscode_studio.art.calendar import Rhythm, save_rhythm
 from bscode_studio.art.intake import (
     MAX_VIDEO_BYTES,
@@ -115,13 +115,10 @@ def _prepare_drafts(request: Request, batch_id: str) -> None:
     """Queue the posts of the batch that lost their copies: this one and any that gave a piece."""
     svc = svc_of(request)
     with svc.session_factory() as session:
-        waiting = list(
-            session.scalars(
-                select(ArtPost.id).where(
-                    ArtPost.batch_id == batch_id, ArtPost.state == ArtState.draft
-                )
-            )
+        drafts = session.scalars(
+            select(ArtPost).where(ArtPost.batch_id == batch_id, ArtPost.state == ArtState.draft)
         )
+        waiting = [post.id for post in drafts if not needs_song(post)]
     for post_id in waiting:
         queue_of(request).submit("art", None, partial(posts.prepare_post, svc, post_id))
 
@@ -414,7 +411,7 @@ def asset_thumb(request: Request, asset: Asset):
 def post_file(request: Request, post: Post, name: str):
     svc = svc_of(request)
     with svc.session_factory() as session:
-        names = expected_copies(load_pieces(session, post.id))
+        names = expected_copies(post, load_pieces(session, post.id))
     path = post_dir(svc, post) / name
     if name not in names or not path.is_file():
         raise HTTPException(404)

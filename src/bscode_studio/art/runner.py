@@ -14,7 +14,14 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import func, select, update
 
 from bscode_studio.art.accounts import ArtNotConnected, art_client, mark_art_revoked
-from bscode_studio.art.build import copy_name, load_pieces, post_dir, post_format
+from bscode_studio.art.build import (
+    copy_name,
+    cover_at,
+    format_of,
+    load_pieces,
+    needs_song,
+    post_dir,
+)
 from bscode_studio.art.calendar import LATE_AFTER, is_late, load_rhythm, next_free
 from bscode_studio.art.facebook import publish_facebook
 from bscode_studio.art.instagram import publish_instagram
@@ -102,13 +109,12 @@ def recover_art(svc: Services) -> list[str]:
                 updated_at=now,
             )
         )
-        unfinished = list(
-            session.scalars(
-                select(ArtPost.id)
-                .where(ArtPost.state.in_((ArtState.draft, ArtState.preparing)))
-                .order_by(ArtPost.created_at)
-            )
+        pending = session.scalars(
+            select(ArtPost)
+            .where(ArtPost.state.in_((ArtState.draft, ArtState.preparing)))
+            .order_by(ArtPost.created_at)
         )
+        unfinished = [post.id for post in pending if not needs_song(post)]
         session.commit()
     return unfinished
 
@@ -340,23 +346,22 @@ def _material(svc: Services, claim: _Claim) -> _Material:
         if post is None:
             raise _NotOurs
         pieces = load_pieces(session, post.id)
-    files = _files(pieces, claim, post_dir(svc, post)) if pieces else []
+    files = _files(post, pieces, claim, post_dir(svc, post)) if pieces else []
     if not files or not all(f.path.is_file() for f in files):
         raise PublishError(MISSING_COPY, retryable=False)
-    cover = 1.0 if post.cover_second is None else post.cover_second
-    return _Material(post.account_key, files, full_text(post), cover)
+    return _Material(post.account_key, files, full_text(post), cover_at(post))
 
 
 def _files(
-    pieces: list[tuple[ArtPostItem, ArtAsset]], claim: _Claim, folder: Path
+    post: ArtPost, pieces: list[tuple[ArtPostItem, ArtAsset]], claim: _Claim, folder: Path
 ) -> list[ArtFile]:
     """Instagram takes everything; the Facebook album, the photos; a part, its own reel."""
-    reel = post_format([a.kind for _, a in pieces]) == "reel"
+    if format_of(post, pieces) == "reel":
+        item, asset = pieces[0]
+        return [ArtFile(asset.id, "video", folder / "final.mp4", item.alt_text)]
     files = []
     for position, (item, asset) in enumerate(pieces):
-        if reel:
-            name = "final.mp4"
-        elif claim.part != "main":
+        if claim.part != "main":
             if asset.id != claim.part:
                 continue
             name = copy_name(position, asset.kind, reel=True)

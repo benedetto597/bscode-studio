@@ -52,3 +52,8 @@ class ArtState(StrEnum):
     ready = "ready"
     approved = "approved"
     failed = "failed"
+
+
+class PlanState(StrEnum):
+    thinking = "thinking"
+    ready = "ready"

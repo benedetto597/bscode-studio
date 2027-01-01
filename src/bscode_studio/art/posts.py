@@ -26,6 +26,10 @@ from bscode_studio.art.build import (
     song_dir,
 )
 from bscode_studio.art.build import copy_name as copy_name
+from bscode_studio.art.build import cover_at as cover_at
+from bscode_studio.art.build import format_of as format_of
+from bscode_studio.art.build import is_edit as is_edit
+from bscode_studio.art.build import needs_song as needs_song
 from bscode_studio.art.build import post_dir as post_dir
 from bscode_studio.art.build import post_format as post_format
 from bscode_studio.art.calendar import load_rhythm, next_free
@@ -49,6 +53,7 @@ from bscode_studio.terminal_art.audio import AudioCut, check_audio
 from bscode_studio.terminal_art.fetch import check_link, fetch_link
 from bscode_studio.terminal_art.spec import TerminalArtError
 
+EDIT_MAX_PIECES = 10
 _ART_NETWORKS = (Platform.instagram, Platform.facebook)
 _DEFAULT_NETWORKS = [Platform.instagram.value, Platform.facebook.value]
 _SOUND_KINDS = frozenset({"video", "link", "file", "none"})
@@ -143,11 +148,19 @@ def _edit_post(
         shutil.rmtree(path, ignore_errors=True)
 
 
-def _validate_assets(session: Session, batch_id: str, asset_ids: list[str]) -> list[ArtAsset]:
+def _validate_assets(
+    session: Session, batch_id: str, asset_ids: list[str], *, edit: bool = False
+) -> list[ArtAsset]:
     if not asset_ids:
         raise ArtError("Elige al menos una pieza")
-    if len(asset_ids) > MAX_PIECES:
-        raise ArtError(f"Una publicación admite hasta {MAX_PIECES} piezas")
+    limit = EDIT_MAX_PIECES if edit else MAX_PIECES
+    if len(asset_ids) > limit:
+        msg = (
+            f"Un reel editado admite hasta {EDIT_MAX_PIECES} piezas"
+            if edit
+            else f"Una publicación admite hasta {MAX_PIECES} piezas"
+        )
+        raise ArtError(msg)
     if len(set(asset_ids)) != len(asset_ids):
         raise ArtError("No repitas la misma pieza en una publicación")
     found = {
@@ -158,7 +171,31 @@ def _validate_assets(session: Session, batch_id: str, asset_ids: list[str]) -> l
     }
     if len(found) != len(asset_ids):
         raise ArtError("Alguna pieza no existe o pertenece a otro lote")
-    return [found[aid] for aid in asset_ids]
+    assets = [found[aid] for aid in asset_ids]
+    if edit and not any(a.kind == "video" for a in assets):
+        raise ArtError("Un reel editado necesita al menos un video")
+    return assets
+
+
+def _reconcile_pieces(
+    svc: Services,
+    post: ArtPost,
+    pieces: list[tuple[ArtPostItem, ArtAsset]],
+    cleanup: list[Path],
+) -> None:
+    """Demote an edit left without video and keep sound consistent with the format."""
+    if is_edit(post) and not any(a.kind == "video" for _, a in pieces):
+        post.format = None
+        post.edit = {}
+    prev_sound = post.sound or {}
+    if format_of(post, pieces) != "reel":
+        if prev_sound.get("kind") in ("link", "file"):
+            post.sound = {"kind": "video", "dropped": True}
+            cleanup.append(song_dir(svc, post))
+        elif prev_sound.get("kind") != "video":
+            post.sound = {"kind": "video"}
+    elif prev_sound.get("dropped"):
+        post.sound = {"kind": "video"}
 
 
 def _steal_pieces(
@@ -198,10 +235,7 @@ def _steal_pieces(
         else:
             for pos, (rem_item, _) in enumerate(remaining):
                 rem_item.position = pos
-            if (other.sound or {}).get("dropped") and post_format(
-                [a.kind for _, a in remaining]
-            ) == "reel":
-                other.sound = {"kind": "video"}
+            _reconcile_pieces(svc, other, remaining, cleanup)
             _back_to_draft(other)
             other.updated_at = now
             cleanup.append(post_dir(svc, other))
@@ -228,15 +262,14 @@ def taken_days(svc: Services, account_key: str, *, without: str = "") -> set[dat
         return _taken_days_in(session, account_key, tz, without=without)
 
 
-def create_post(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
-    """Create a draft post with ``asset_ids`` in order, moving them out of other posts."""
+def _create_post(svc: Services, batch_id: str, asset_ids: list[str], *, edit: bool = False) -> str:
     cleanup: list[Path] = []
     now = svc.clock()
     with svc.session_factory() as session:
         batch = session.get(ArtBatch, batch_id)
         if batch is None:
             raise ArtError("Ese lote ya no existe")
-        _validate_assets(session, batch.id, asset_ids)
+        _validate_assets(session, batch.id, asset_ids, edit=edit)
         post = ArtPost(
             id=new_id(),
             batch_id=batch.id,
@@ -244,7 +277,9 @@ def create_post(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
             state=ArtState.draft,
             caption="",
             hashtags=[],
-            sound={"kind": "video"},
+            sound={} if edit else {"kind": "video"},
+            format="edit" if edit else None,
+            edit={},
             networks=list(_DEFAULT_NETWORKS),
             scheduled_at=None,
             created_at=now,
@@ -262,37 +297,46 @@ def create_post(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
     return post_id
 
 
+def create_post(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
+    """Create a draft post with ``asset_ids`` in order, moving them out of other posts."""
+    return _create_post(svc, batch_id, asset_ids)
+
+
+def create_edit(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
+    """Create a draft edited reel with ``asset_ids`` in order, waiting for a song."""
+    return _create_post(svc, batch_id, asset_ids, edit=True)
+
+
 def set_items(svc: Services, post_id: str, asset_ids: list[str]) -> None:
     """Replace the ordered pieces of a post, moving pieces from other posts if needed."""
     with _edit_post(svc, post_id) as (session, post, cleanup):
         assets = _validate_assets(session, post.batch_id, asset_ids)
+        if (
+            is_edit(post)
+            and any(a.kind == "video" for a in assets)
+            and len(assets) > EDIT_MAX_PIECES
+        ):
+            raise ArtError(f"Un reel editado admite hasta {EDIT_MAX_PIECES} piezas")
         old_items = list(session.scalars(select(ArtPostItem).where(ArtPostItem.post_id == post.id)))
         preserved = {i.asset_id: (i.alt_text, i.crop, i.facebook_reel) for i in old_items}
         _steal_pieces(svc, session, post.id, asset_ids, svc.clock(), cleanup)
         for item in old_items:
             session.delete(item)
         session.flush()
-        for pos, aid in enumerate(asset_ids):
-            alt_text, crop, fb_reel = preserved.get(aid, ("", False, False))
-            session.add(
-                ArtPostItem(
-                    post_id=post.id,
-                    asset_id=aid,
-                    position=pos,
-                    alt_text=alt_text,
-                    crop=crop,
-                    facebook_reel=fb_reel,
-                )
+        new_pieces: list[tuple[ArtPostItem, ArtAsset]] = []
+        for pos, asset in enumerate(assets):
+            alt_text, crop, fb_reel = preserved.get(asset.id, ("", False, False))
+            item = ArtPostItem(
+                post_id=post.id,
+                asset_id=asset.id,
+                position=pos,
+                alt_text=alt_text,
+                crop=crop,
+                facebook_reel=fb_reel,
             )
-        prev_sound = post.sound or {}
-        if post_format([a.kind for a in assets]) != "reel":
-            if prev_sound.get("kind") in ("link", "file"):
-                post.sound = {"kind": "video", "dropped": True}
-                cleanup.append(song_dir(svc, post))
-            elif prev_sound.get("kind") == "none":
-                post.sound = {"kind": "video"}
-        elif prev_sound.get("dropped"):
-            post.sound = {"kind": "video"}
+            session.add(item)
+            new_pieces.append((item, asset))
+        _reconcile_pieces(svc, post, new_pieces, cleanup)
 
 
 def set_text(
@@ -314,10 +358,12 @@ def set_sound(svc: Services, post_id: str, spec: SoundSpec, file: Path | None = 
     move_to: Path | None = None
     with _edit_post(svc, post_id) as (session, post, cleanup):
         pieces = load_pieces(session, post.id)
-        if post_format([a.kind for _, a in pieces]) != "reel":
+        if format_of(post, pieces) != "reel":
             raise ArtError("La música es solo para los reels")
         if spec.kind not in _SOUND_KINDS:
             raise ArtError("Elige una opción de sonido")
+        if is_edit(post) and spec.kind == "video":
+            raise ArtError("Elige una canción o «sin música»")
         start_sec = parse_start(spec.start)
         prev_sound = post.sound or {}
         prev_kind, prev_link = prev_sound.get("kind", "video"), prev_sound.get("link", "")
@@ -371,8 +417,17 @@ def set_video(
     """Set trim bounds and cover second for a reel post."""
     with _edit_post(svc, post_id) as (session, post, _cleanup):
         pieces = load_pieces(session, post.id)
-        if post_format([a.kind for _, a in pieces]) != "reel":
+        if format_of(post, pieces) != "reel":
             raise ArtError("El recorte y la portada son solo para los reels")
+        if is_edit(post):
+            if start is not None or end is not None:
+                raise ArtError("Un reel editado se corta con la lista de tramos")
+            if cover is not None and (
+                isinstance(cover, bool) or not math.isfinite(cover) or cover < 0
+            ):
+                raise ArtError("El segundo de portada debe ser mayor o igual a cero")
+            post.cover_second = None if cover is None else float(cover)
+            return
         for val in (start, end, cover):
             if val is not None and (isinstance(val, bool) or not math.isfinite(val)):
                 raise ArtError("El tramo elegido debe durar al menos 3 segundos")
@@ -432,9 +487,9 @@ def prepare_post(svc: Services, post_id: str, fetch: Callable[..., Path] = fetch
 
 
 def _publication_parts(
-    networks: list[Platform], pieces: list[tuple[ArtPostItem, ArtAsset]]
+    post: ArtPost, networks: list[Platform], pieces: list[tuple[ArtPostItem, ArtAsset]]
 ) -> list[tuple[Platform, str]]:
-    fmt = post_format([a.kind for _, a in pieces])
+    fmt = format_of(post, pieces)
     parts: list[tuple[Platform, str]] = []
     if Platform.instagram in networks:
         parts.append((Platform.instagram, "main"))
@@ -467,7 +522,7 @@ def approve_post(svc: Services, post_id: str) -> datetime:
         if not pieces:
             raise ArtError("La publicación no tiene piezas")
         folder = post_dir(svc, post)
-        if not all((folder / name).is_file() for name in expected_copies(pieces)):
+        if not all((folder / name).is_file() for name in expected_copies(post, pieces)):
             raise ArtError("Faltan las copias preparadas: vuelve a preparar la publicación")
         if not (post.caption or "").strip():
             raise ArtError("Falta el texto de la publicación")
@@ -482,7 +537,7 @@ def approve_post(svc: Services, post_id: str) -> datetime:
         networks = [Platform(n) for n in (post.networks or ()) if n in _DEFAULT_NETWORKS]
         if not networks:
             raise ArtError("Elige al menos una red para publicar")
-        parts = _publication_parts(networks, pieces)
+        parts = _publication_parts(post, networks, pieces)
         if not parts:
             raise ArtError(
                 "Facebook no admite carruseles solo de videos: "
@@ -559,8 +614,8 @@ def notices(svc: Services, post_id: str) -> list[str]:
     if not pieces:
         return []
     out: list[str] = []
-    fmt = post_format([a.kind for _, a in pieces])
-    if fmt == "reel":
+    fmt = format_of(post, pieces)
+    if fmt == "reel" and not is_edit(post):
         duration = float(pieces[0][1].duration or 0.0)
         begin = post.trim_start or 0.0
         chosen = min(post.trim_end or duration, duration) - begin

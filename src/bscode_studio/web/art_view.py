@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from bscode_studio.art import posts
 from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
-from bscode_studio.art.build import expected_copies, load_pieces, post_dir, post_format
+from bscode_studio.art.build import expected_copies, format_of, load_pieces, needs_song, post_dir
 from bscode_studio.art.calendar import load_rhythm, next_free
 from bscode_studio.art.intake import MAX_PIECES, batch_assets
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
@@ -109,8 +109,8 @@ def _post_chip(post: ArtPost, pubs: Sequence[ArtPublication]) -> Chip:
     return next(chip for status, chip in PUB_CHIPS.items() if status in found)
 
 
-def _format_label(pieces: Pieces) -> str:
-    kind = post_format([a.kind for _, a in pieces])
+def _format_label(post: ArtPost, pieces: Pieces) -> str:
+    kind = format_of(post, pieces)
     return {"photo": "Foto", "reel": "Reel"}.get(kind, f"Carrusel de {len(pieces)}")
 
 
@@ -133,7 +133,7 @@ def _post_card(svc: Services, session: Session, post: ArtPost) -> Card:
     return Card(
         href=f"/art/posts/{post.id}",
         thumb=pieces[0][1].id,
-        title=_format_label(pieces),
+        title=_format_label(post, pieces),
         detail=fmt_local(when, tz_of(svc)) or first_line,
         chip=_post_chip(post, pubs),
         note=MOVED if post.moved_from and when and post.state is ArtState.approved else "",
@@ -294,7 +294,7 @@ def _final_files(svc: Services, post: ArtPost, pieces: Pieces) -> list[FinalFile
         version = (folder / name).stat().st_mtime_ns
         return f"/art/posts/{post.id}/files/{name}?v={version}"
 
-    names = [n for n in expected_copies(pieces) if (folder / n).is_file()]
+    names = [n for n in expected_copies(post, pieces) if (folder / n).is_file()]
     if "final.mp4" in names:
         poster = url("cover.jpg") if "cover.jpg" in names else ""
         return [FinalFile(url("final.mp4"), True, "Reel", poster)]
@@ -333,9 +333,9 @@ def state_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
         "post": post,
         "url": f"/art/posts/{post.id}",
         "state_chip": _post_chip(post, pubs),
-        "waiting": post.state in (ArtState.draft, ArtState.preparing),
+        "waiting": post.state in (ArtState.draft, ArtState.preparing) and not needs_song(post),
         "editable": post.state is not ArtState.approved,
-        "is_reel": post_format([a.kind for _, a in pieces]) == "reel",
+        "is_reel": format_of(post, pieces) == "reel",
         "files": _final_files(svc, post, pieces) if done else [],
         "notices": posts.notices(svc, post.id),
         "cleaned": done and not post_dir(svc, post).is_dir(),
@@ -377,7 +377,7 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
     sound = post.sound or {}
     return {
         **state_ctx(svc, post),
-        "title": _format_label(pieces),
+        "title": _format_label(post, pieces),
         "batch": batch,
         "pieces": [
             Piece(

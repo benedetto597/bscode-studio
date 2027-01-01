@@ -46,6 +46,33 @@ def post_format(kinds: Sequence[str]) -> Literal["photo", "carousel", "reel"]:
     return "reel" if kinds[0] == "video" else "photo"
 
 
+def is_edit(post: ArtPost) -> bool:
+    """Whether ``post`` is an edited multi-clip reel."""
+    return post.format == "edit"
+
+
+def needs_song(post: ArtPost) -> bool:
+    """Whether an edited reel is still waiting for a song or explicit silence."""
+    return is_edit(post) and (post.sound or {}).get("kind") not in ("link", "file", "none")
+
+
+def format_of(
+    post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]
+) -> Literal["photo", "carousel", "reel"]:
+    """Publishing format of a post: edited reels always publish as a reel."""
+    if is_edit(post):
+        return "reel"
+    return post_format([a.kind for _, a in pieces])
+
+
+def cover_at(post: ArtPost) -> float:
+    """Second of the reel used as its cover image."""
+    if post.cover_second is not None:
+        return float(post.cover_second)
+    edit_cover = (post.edit or {}).get("cover")
+    return float(edit_cover) if edit_cover is not None else 1.0
+
+
 def post_dir(svc: Services, post: ArtPost) -> Path:
     """Prepared copies folder for a database-backed post."""
     return batch_dir(svc, post.batch_id) / "posts" / post.id
@@ -64,9 +91,9 @@ def copy_name(position: int, kind: str, *, reel: bool = False) -> str:
     return f"{prefix}-reel.mp4" if reel else f"{prefix}.mp4"
 
 
-def expected_copies(pieces: list[tuple[ArtPostItem, ArtAsset]]) -> list[str]:
+def expected_copies(post: ArtPost, pieces: list[tuple[ArtPostItem, ArtAsset]]) -> list[str]:
     """Filenames that must exist in ``post_dir`` once preparation finishes."""
-    if post_format([a.kind for _, a in pieces]) == "reel":
+    if format_of(post, pieces) == "reel":
         return ["final.mp4", "cover.jpg"]
     names: list[str] = []
     for pos, (item, asset) in enumerate(pieces):
@@ -157,7 +184,7 @@ def build_post(
     """Build publish-ready copies in a temp folder and swap them in if no edit raced."""
     with svc.session_factory() as session:
         post = session.get(ArtPost, post_id)
-        if post is None or post.state in (ArtState.ready, ArtState.approved):
+        if post is None or post.state in (ArtState.ready, ArtState.approved) or needs_song(post):
             return
         pieces = load_pieces(session, post.id)
         if not pieces:
@@ -166,7 +193,8 @@ def build_post(
         post.error = None
         post.updated_at = svc.clock()
         target, songs, sound = post_dir(svc, post), song_dir(svc, post), dict(post.sound or {})
-        trim_start, trim_end, cover_second = post.trim_start, post.trim_end, post.cover_second
+        trim_start, trim_end, cover = post.trim_start, post.trim_end, cover_at(post)
+        edit_post, fmt = is_edit(post), format_of(post, pieces)
         specs = [
             (pos, original_path(svc, a), a.kind, a.width, a.height, i.crop, i.facebook_reel)
             for pos, (i, a) in enumerate(pieces)
@@ -181,8 +209,9 @@ def build_post(
         posts_root.mkdir(parents=True, exist_ok=True)
         tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{db_post_id}-", dir=posts_root))
         work_dir = Path(tempfile.mkdtemp(prefix=f".work-{db_post_id}-", dir=posts_root))
-        fmt = post_format([row[2] for row in specs])
         if fmt == "reel":
+            if edit_post:
+                raise ArtError("Todavía no sé armar reels editados")
             _, src, _, _, _, crop, _ = specs[0]
             sound_kind = sound.get("kind", "video")
             audio_cut = (
@@ -200,8 +229,8 @@ def build_post(
                 span = fit_video(src, raw_video, REEL_SIZE, crop=crop, start=begin, end=trim_end)
                 fade = _REEL_FADE_OUT if audio_cut is not None else 0.0
                 mux(raw_video, tmp_dir / "final.mp4", span, audio_cut, fade_out=fade)
-            cover_at = max(0.0, min(1.0 if cover_second is None else float(cover_second), span))
-            video_frame(tmp_dir / "final.mp4", tmp_dir / "cover.jpg", cover_at)
+            cover_sec = max(0.0, min(cover, span))
+            video_frame(tmp_dir / "final.mp4", tmp_dir / "cover.jpg", cover_sec)
         else:
             ratio = frame_ratio(specs[0][3], specs[0][4])
             vid_size = frame_size(ratio, 1080)
