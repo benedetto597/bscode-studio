@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 
 from bscode_studio.art.accounts import ArtNotConnected, art_client, mark_art_revoked
 from bscode_studio.art.build import (
@@ -27,8 +27,8 @@ from bscode_studio.art.facebook import publish_facebook
 from bscode_studio.art.instagram import publish_instagram
 from bscode_studio.art.meta import ArtFile, ArtJob
 from bscode_studio.art.posts import full_text, taken_days
-from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem, ArtPublication
-from bscode_studio.domain.enums import ArtState, Platform, PubStatus
+from bscode_studio.db.models import ArtAsset, ArtPlan, ArtPost, ArtPostItem, ArtPublication
+from bscode_studio.domain.enums import ArtState, PlanState, Platform, PubStatus
 from bscode_studio.pipeline.services import Services
 from bscode_studio.publish.base import PublishError
 from bscode_studio.publish.meta_auth import MetaToken
@@ -109,6 +109,7 @@ def recover_art(svc: Services) -> list[str]:
                 updated_at=now,
             )
         )
+        session.execute(delete(ArtPlan).where(ArtPlan.state == PlanState.thinking))
         pending = session.scalars(
             select(ArtPost)
             .where(ArtPost.state.in_((ArtState.draft, ArtState.preparing)))

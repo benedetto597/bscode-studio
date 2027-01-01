@@ -58,7 +58,7 @@ from bscode_studio.terminal_art.spec import TerminalArtError
 
 EDIT_MAX_PIECES = 10
 _ART_NETWORKS = (Platform.instagram, Platform.facebook)
-_DEFAULT_NETWORKS = [Platform.instagram.value, Platform.facebook.value]
+DEFAULT_NETWORKS = (Platform.instagram.value, Platform.facebook.value)
 _SOUND_KINDS = frozenset({"video", "link", "file", "none"})
 _OPEN_STATUSES = (PubStatus.pending, PubStatus.failed)
 _EXT_RE = re.compile(r"^\.[a-z0-9]{1,8}$")
@@ -258,36 +258,58 @@ def taken_days(svc: Services, account_key: str, *, without: str = "") -> set[dat
         return _taken_days_in(session, account_key, tz, without=without)
 
 
-def _create_post(svc: Services, batch_id: str, asset_ids: list[str], *, edit: bool = False) -> str:
+def add_post(
+    svc: Services,
+    session: Session,
+    batch: ArtBatch,
+    asset_ids: list[str],
+    *,
+    edit: bool = False,
+    caption: str = "",
+    hashtags: Sequence[str] = (),
+    alt: dict[str, str] | None = None,
+    plan_id: str | None = None,
+    now: datetime | None = None,
+) -> tuple[ArtPost, list[Path]]:
+    """Add a draft post to an open session and return it with folders to delete after commit."""
     cleanup: list[Path] = []
-    now = svc.clock()
+    when = svc.clock() if now is None else now
+    assets = _validate_assets(session, batch.id, asset_ids, edit=edit)
+    if edit:
+        art_edit.check_material(assets)
+    post = ArtPost(
+        id=new_id(),
+        batch_id=batch.id,
+        account_key=batch.account_key,
+        state=ArtState.draft,
+        caption=caption,
+        hashtags=list(hashtags),
+        sound={} if edit else {"kind": "video"},
+        format="edit" if edit else None,
+        edit={},
+        networks=list(DEFAULT_NETWORKS),
+        scheduled_at=None,
+        plan_id=plan_id,
+        created_at=when,
+        updated_at=when,
+    )
+    session.add(post)
+    session.flush()
+    _steal_pieces(svc, session, post.id, asset_ids, when, cleanup)
+    alts = alt or {}
+    for pos, aid in enumerate(asset_ids):
+        session.add(
+            ArtPostItem(post_id=post.id, asset_id=aid, position=pos, alt_text=alts.get(aid, ""))
+        )
+    return post, cleanup
+
+
+def _create_post(svc: Services, batch_id: str, asset_ids: list[str], *, edit: bool = False) -> str:
     with svc.session_factory() as session:
         batch = session.get(ArtBatch, batch_id)
         if batch is None:
             raise ArtError("Ese lote ya no existe")
-        assets = _validate_assets(session, batch.id, asset_ids, edit=edit)
-        if edit:
-            art_edit.check_material(assets)
-        post = ArtPost(
-            id=new_id(),
-            batch_id=batch.id,
-            account_key=batch.account_key,
-            state=ArtState.draft,
-            caption="",
-            hashtags=[],
-            sound={} if edit else {"kind": "video"},
-            format="edit" if edit else None,
-            edit={},
-            networks=list(_DEFAULT_NETWORKS),
-            scheduled_at=None,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(post)
-        session.flush()
-        _steal_pieces(svc, session, post.id, asset_ids, now, cleanup)
-        for pos, aid in enumerate(asset_ids):
-            session.add(ArtPostItem(post_id=post.id, asset_id=aid, position=pos))
+        post, cleanup = add_post(svc, session, batch, asset_ids, edit=edit)
         session.commit()
         post_id = post.id
     for path in cleanup:
@@ -599,7 +621,7 @@ def approve_post(svc: Services, post_id: str) -> datetime:
             )
         if len(post.hashtags or ()) > _MAX_HASHTAGS:
             raise ArtError(f"Usa como máximo {_MAX_HASHTAGS} hashtags")
-        networks = [Platform(n) for n in (post.networks or ()) if n in _DEFAULT_NETWORKS]
+        networks = [Platform(n) for n in (post.networks or ()) if n in DEFAULT_NETWORKS]
         if not networks:
             raise ArtError("Elige al menos una red para publicar")
         parts = _publication_parts(post, networks, pieces)
@@ -654,19 +676,26 @@ def prepare_again(svc: Services, post_id: str) -> None:
         pass
 
 
+def remove_post(svc: Services, session: Session, post: ArtPost) -> list[Path]:
+    """Remove a post and its items in an open session and return folders to delete after commit."""
+    _revoke_approval(session, post)
+    folders = [post_dir(svc, post), song_dir(svc, post)]
+    session.execute(delete(ArtPostItem).where(ArtPostItem.post_id == post.id))
+    session.delete(post)
+    session.flush()
+    return folders
+
+
 def delete_post(svc: Services, post_id: str) -> None:
     """Delete a post, its rows, copies and song, keeping the untouched original assets."""
     with svc.session_factory() as session:
         post = session.get(ArtPost, post_id)
         if post is None:
             raise ArtError("Esa publicación ya no existe")
-        _revoke_approval(session, post)
-        copies, songs = post_dir(svc, post), song_dir(svc, post)
-        session.execute(delete(ArtPostItem).where(ArtPostItem.post_id == post.id))
-        session.delete(post)
+        folders = remove_post(svc, session, post)
         session.commit()
-    shutil.rmtree(copies, ignore_errors=True)
-    shutil.rmtree(songs, ignore_errors=True)
+    for folder in folders:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 def notices(svc: Services, post_id: str) -> list[str]:
