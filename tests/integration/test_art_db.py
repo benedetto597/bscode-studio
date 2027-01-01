@@ -1,4 +1,4 @@
-"""Migrations 0006 and 0007: only what art needs appears, and it matches the models."""
+"""Migrations 0006 to 0008: only what art needs appears, and it matches the models."""
 
 from __future__ import annotations
 
@@ -83,6 +83,18 @@ def test_migration_0007_keeps_the_posts_that_exist(engine):
         row = conn.execute(text("SELECT caption, format, edit, plan_id FROM art_posts")).one()
     assert tuple(row) == ("Hola", None, "{}", None)
     _alembic(engine, command.downgrade, "0006")
+    assert _schema(engine) == before
+
+
+def test_migration_0008_only_says_when_a_text_started(engine):
+    _alembic(engine, command.upgrade, "0007")
+    before = _schema(engine)
+    _alembic(engine, command.upgrade, "0008")
+    after = _schema(engine)
+    assert {t for t in after if after[t] != before.get(t)} == {"art_posts"}
+    columns = {c["name"]: c["nullable"] for c in inspect(engine).get_columns("art_posts")}
+    assert columns["writing_at"] is True
+    _alembic(engine, command.downgrade, "0007")
     assert _schema(engine) == before
 
 
