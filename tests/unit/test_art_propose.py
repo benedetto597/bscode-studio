@@ -310,7 +310,7 @@ def test_options_survive_the_database():
 def test_small_photos_are_marked_and_the_camera_is_explained():
     photos = [
         Source(1, "a", "photo", None, (3000, 4000)),
-        Source(2, "b", "photo", None, (900, 1200)),
+        Source(2, "b", "photo", None, (600, 800)),
     ]
     lines = format_pieces(photos).splitlines()
     assert lines[0].endswith("piece 1: photo") and "small" in lines[1]

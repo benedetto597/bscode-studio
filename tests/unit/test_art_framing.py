@@ -18,6 +18,7 @@ from bscode_studio.art.framing import (
     from_dict,
     is_empty,
     limits,
+    looks_the_same,
     scales,
     settle,
     windows,
@@ -41,7 +42,8 @@ def test_how_close_a_photo_lets_us_get():
     assert near == pytest.approx(MIN_WINDOW / 3000)
     assert far == pytest.approx(0.75)  # a 9:16 window as tall as the photo
     assert limits((1500, 6000))[1] == 1.0  # narrower than the screen: the whole width
-    assert limits((1000, 1333)) is None and limits((600, 800)) is None  # it would look blurry
+    assert limits((720, 1280)) == (0.75, 1.0)  # what is left of a photo sent by chat
+    assert limits((770, 1027)) is None and limits((600, 800)) is None  # it would look blurry
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -74,7 +76,7 @@ def test_a_small_photo_is_only_shown_whole():
         Framing("detail", Spot(0.5, 0.5, 0.3)),
         Framing("travel", Spot(0.2, 0.2, 0.3), Spot(0.8, 0.8, 0.3)),
     ):
-        assert settle(asked, (900, 1200), 3.0) == WHOLE
+        assert settle(asked, (600, 800), 3.0) == WHOLE
 
 
 def test_a_detail_comes_a_little_closer_to_the_same_place():
@@ -125,6 +127,20 @@ def _on_a_table() -> Image.Image:
     image.paste(texture(3, (500, 500)), (80, 100))
     image.paste(texture(4, (500, 500)), (900, 1400))
     return image
+
+
+def test_when_a_cut_changes_nothing():
+    chat = (720, 1280)
+    near, far = Spot(0.3, 0.4, 0.35), Spot(0.7, 0.65, 0.35)
+    one, other = Framing("detail", near), Framing("detail", far)
+    trip = Framing("travel", near, far)
+    assert looks_the_same(one, one, PHONE) and not looks_the_same(one, other, PHONE)
+    assert looks_the_same(one, trip, PHONE) and looks_the_same(trip, other, PHONE)
+    assert not looks_the_same(trip, one, PHONE) and not looks_the_same(other, trip, PHONE)
+    face, lips = Framing("detail", Spot(0.45, 0.57, 0.4)), Framing("detail", Spot(0.5, 0.5, 0.4))
+    assert looks_the_same(face, lips, chat) and not looks_the_same(face, lips, (6000, 10667))
+    for pair in ((WHOLE, one), (one, WHOLE), (WHOLE, WHOLE)):
+        assert not looks_the_same(*pair, PHONE)  # on paper it is another picture
 
 
 def test_bare_paper_is_not_a_detail():

@@ -24,8 +24,10 @@ from bscode_studio.art.look import Look, Shot
 
 PHOTO = Source(1, "p", "photo", None, (3000, 4000))
 OTHER = Source(2, "q", "photo", None, (4000, 3000))
-SMALL = Source(1, "s", "photo", None, (900, 1200))
+SMALL = Source(1, "s", "photo", None, (600, 800))
+CHAT = Source(1, "c", "photo", None, (720, 1280))  # what a chat leaves of a photo
 CLIP = Source(3, "v", "video", 20.0)
+ALL = (PHOTO, OTHER)
 FRAME = 1 / 30
 ZONE = {"x": 30, "y": 40, "width": 35}
 FAR = {"x": 70, "y": 65, "width": 35}
@@ -176,6 +178,65 @@ def test_the_prompt_explains_the_camera():
     assert "piece 1: photo, small" in ask(SMALL) and "small" not in ask(PHOTO)
     before = ask(PHOTO, before=[Cut("p", 0, 3, "la mano", framing=DETAIL)])
     assert "detail" in before and "30" in before and "40" in before
+
+
+def zone(x, y, width=40) -> dict:
+    return {"x": x, "y": y, "width": width}
+
+
+def test_views_that_would_look_the_same_become_one():
+    """Three details of a photo with no room to come closer: cutting between them looks broken."""
+    cuts = plan(
+        row("detail", 3, [zone(45, 57, 50)], cover=True),
+        row("travel", 7, [zone(30, 53), zone(56, 56)]),
+        row("detail", 3, [zone(62, 81)]),
+        row("detail", 4, [zone(24, 80)], finished=True),
+        row(beats=7),
+        sources=[CHAT],
+    )
+    assert views(cuts) == ["travel", "whole"]
+    assert cuts[0].framing == Framing("travel", Spot(0.3, 0.53, 0.4), Spot(0.56, 0.56, 0.4))
+    assert cuts[0].seconds == 8 and cuts[0].cover  # as long as a trip may be
+    assert sum(c.cover for c in cuts) == 1
+
+
+def test_a_closer_look_right_before_or_after_a_trip_is_part_of_it():
+    near = {**ZONE, "x": 33}
+    first = plan(row(beats=5), row("detail", 4, [near]), row("travel", 8, [ZONE, FAR]), row())
+    last = plan(row(beats=5), row("travel", 8, [ZONE, FAR]), row("detail", 4, [FAR]), row())
+    for cuts in (first, last):
+        assert views(cuts) == ["whole", "travel", "whole"]
+        assert cuts[1].framing == TRIP and cuts[1].seconds == 6
+    two = plan(row(), row("detail", 4, [ZONE]), row("detail", 6, [near]), row())
+    assert views(two) == ["whole", "detail", "whole"]
+    assert two[1].framing == DETAIL and two[1].seconds == 4  # as long as a detail may be
+
+
+def test_different_places_and_different_photos_stay_apart():
+    assert views(plan(*GOOD)) == ["whole", "detail", "travel", "whole"]
+    far = plan(row(), row("detail", 4, [ZONE]), row("detail", 4, [FAR]), row())
+    assert views(far) == ["whole", "detail", "detail", "whole"]
+    closer = plan(row("detail", 6, [zone(40, 50, 70)]), row("detail", 6, [zone(40, 50, 30)]), row())
+    assert views(closer) == ["detail", "detail", "whole"]  # same place, twice as close
+    both = plan(
+        row("detail", 6, [ZONE]), row("detail", 6, [ZONE], piece=2), row(piece=2), sources=ALL
+    )
+    assert views(both) == ["detail", "detail", "whole"]
+    unknown = Source(1, "n", "photo", None, None)
+    assert len(plan(*[row("detail", 5, [ZONE])] * 3, row(), sources=[unknown])) == 4
+
+
+def test_when_joining_leaves_too_little_claude_hears_why():
+    with pytest.raises(ValueError, match="too short.*piece 1: .*look the same"):
+        plan(row("detail", 8, [zone(45, 57)]), row("detail", 8, [zone(50, 50)]), sources=[CHAT])
+
+
+def test_claude_knows_how_close_each_photo_lets_it_get():
+    assert "piece 1: photo, closest width 18" in ask(PHOTO)
+    assert "piece 1: photo, closest width 75" in ask(CHAT)
+    assert "closest width" not in ask(SMALL).split("Rhythm")[0]
+    text = ask(CHAT).lower()
+    assert "look the same" in text and "closest width" in text.split("rhythm", 1)[1]
 
 
 # --- without Claude ----------------------------------------------------------------------

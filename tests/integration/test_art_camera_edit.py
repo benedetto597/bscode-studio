@@ -129,7 +129,7 @@ def test_the_rulers_are_around_the_photo(svc, batch, photo, tmp_path):
     import io
 
     video = add_asset(svc, batch, clip(tmp_path / "v.mp4", 9, tone=None))
-    ids = [photo(Image.new("RGB", (2000, 1000), (200, 30, 30))), video, photo(size=(900, 1200))]
+    ids = [photo(Image.new("RGB", (2000, 1000), (200, 30, 30))), video, photo(size=(600, 800))]
     with svc.session_factory() as session:
         look = edit_look(svc, [(n + 1, session.get(ArtAsset, i)) for n, i in enumerate(ids)])
     assert len(look.rulers) == 2  # only the photos
@@ -151,7 +151,7 @@ def test_without_claude_it_is_a_reel_too(svc, batch, photo, made, claude):
 
 
 def test_a_small_photo_says_so(svc, batch, photo, made):
-    post_id = posts.create_edit(svc, batch, [photo(size=(900, 1200))])
+    post_id = posts.create_edit(svc, batch, [photo(size=(600, 800))])
     posts.set_sound(svc, post_id, SoundSpec("none"))
     post = prepare(svc, post_id)
     assert views(svc, post_id) == ["whole"]
@@ -161,7 +161,7 @@ def test_a_small_photo_says_so(svc, batch, photo, made):
 
 def test_with_several_it_says_which_one_is_small(svc, batch, photo, made, claude):
     claude.plan = None
-    post_id = posts.create_edit(svc, batch, [photo(), photo(size=(900, 1200))])
+    post_id = posts.create_edit(svc, batch, [photo(), photo(size=(600, 800))])
     posts.set_sound(svc, post_id, SoundSpec("none"))
     notices = edit.edit_notices(prepare(svc, post_id), pieces(svc, post_id))
     assert "La pieza 2 es pequeña: no me acerqué para que no se vea borrosa" in notices
