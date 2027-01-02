@@ -5,7 +5,16 @@
 - `GET /busy` says what the panel is working on; `restart-panel.ps1` and `update-stable.ps1 -Restart` wait
   up to 15 minutes for it before they stop anything or change the code. `-Force` does not wait.
 
-## Art: a short batch page (`feat/arte-lote`, 2027-01-01)
+## Art: a camera over photos (`feat/arte-camara`, 2027-01-01, NOT in `main`)
+
+- Design and plan: private docs repo, `2027-01-01-arte-foto-con-camara(-design).md`. Approved by the owner.
+- A reel may be made only of photos. `art/framing.py` says where the camera looks, `art/prepare.py` films
+  it frame by frame, `art/cuts.py` asks Claude for the views and always ends on the whole work.
+- No migration: the framing of each cut lives in `art_posts.edit`.
+- Also fixed: photos inside an edit came out with a slight colour shift (bt601 numbers labelled bt709).
+- **Next**: the owner sees reels made with his own photos. `main`, push and the panel need his yes.
+
+## Art: a short batch page (merged to `main`, 2027-01-01)
 
 - Design: private docs repo, `2027-01-01-arte-lote-corto-design.md`. It comes from his first batch on the
   phone: three and a half screens long, empty texts from the buttons, no way to delete it, old styles.

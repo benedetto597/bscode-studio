@@ -16,7 +16,7 @@ Sin cuentas en `ART_ACCOUNTS`, el estudio se comporta como si la sección no exi
 | --- | --- |
 | Subir | Hasta 20 piezas por lote. Fotos JPG, PNG, WebP o HEIC de hasta 60 megapíxeles; videos MP4 o MOV de 3 segundos a 300 MB. Cada archivo viaja aparte: si uno falla, se reintenta solo ese. |
 | Propuestas | Al subir un lote, Claude mira las piezas y propone de una a tres formas de repartirlas, con textos y motivos. Se elige una con «Usar esta propuesta». |
-| Armar | O sin propuesta, en «Armarla yo»: «Juntar en una publicación», «Una por pieza» o «Hacer un reel editado». El texto y los hashtags llegan escritos. Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
+| Armar | O sin propuesta, en «Armarla yo»: «Juntar en una publicación», «Una por pieza», «Hacer un reel editado» o, con solo fotos marcadas, «Hacer un reel con movimiento». El texto y los hashtags llegan escritos. Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
 | Revisar | El estudio prepara los archivos finales y son esos los que se ven. La obra sale completa, con margen color papel, salvo que se marque «Recortar para llenar». |
 | Música | Solo en los reels: la del video, el link de una canción, un audio propio o ninguna. |
 | Aprobar | De una en una, o «Aprobar la lista» en la página del lote, para las fotos y carruseles que ya están. Los reels se aprueban en su página, después de oírlos. Toma el siguiente día libre según el ritmo de la cuenta (domingo, martes y jueves a las 19:00 si no se cambia), o la fecha que se elija. |
@@ -51,6 +51,23 @@ Sin cuentas en `ART_ACCOUNTS`, el estudio se comporta como si la sección no exi
 
 La obra no se altera: no hay filtros, ni velocidad cambiada, ni nada generado. Hacen falta al menos 9 segundos de material.
 
+### Foto con movimiento
+
+Un reel editado puede ser solo de fotos (de 1 a 10). La cámara se mueve sobre la foto y nada más cambia: sin filtros, sin recortes de la obra ni partes generadas.
+
+| Encuadre | Qué hace | Dura |
+| --- | --- | --- |
+| Obra completa | La foto entera sobre papel, creciendo muy despacio (6 %) | 1,5 a 4 s |
+| Detalle | Una zona a pantalla completa, con un acercamiento corto | 1 a 4 s |
+| Recorrido | La ventana viaja de una zona a otra, sin cortes | 3 a 8 s |
+
+- Claude elige los encuadres mirando cada foto con una regla de 0 a 100 en los bordes. Con una foto el reel dura de 9 a 15 segundos; con varias, hasta 30.
+- Siempre termina con la obra completa. Si Claude no lo hace, el estudio la añade; si se cambia el orden en «Tramos», manda ese orden.
+- Un encuadre nunca usa menos de 720 píxeles reales de ancho, y nunca cruza más de un cuarto de pantalla por segundo. Una foto muy pequeña sale solo completa, y el editor lo avisa.
+- Los detalles que caen sobre papel, mesa o pared se descartan.
+- Sin Claude: obra completa, recorrido entre las dos zonas con más detalle y obra completa.
+- Las fotos dentro de un edit con videos también se mueven.
+
 **Cuánto tarda y gasta** (ensayo del 2027-01-01, 5 videos y 3 fotos): una propuesta, de 25 a 28 segundos y unos 13 500 tokens de Claude; elegir los momentos de un edit, 19 segundos y unos 18 700 tokens.
 
 ## Reglas que conviene saber
@@ -66,4 +83,4 @@ La obra no se altera: no hay filtros, ni velocidad cambiada, ni nada generado. H
 
 ## Dónde está cada cosa
 
-`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
+`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `framing.py` la cámara sobre las fotos, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
