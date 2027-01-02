@@ -587,6 +587,41 @@ async def use_version(request: Request, post: Post):
     return _state(request, post.id, cuts_oob="locked")
 
 
+@router.post("/posts/{post_id}/life")
+async def change_life(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        raw = form_text(form, "on", 4)
+        if raw not in ("0", "1"):
+            raise ArtError("No entendí ese cambio")
+        posts.set_life(svc_of(request), post.id, raw == "1")
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id, cuts_oob="locked")
+
+
+def _parse_life_pieces(form: FormData) -> list[tuple[str, int]]:
+    selected: list[tuple[str, int]] = []
+    for raw in form.getlist("piece"):
+        if not isinstance(raw, str):
+            raise ArtError("No pude leer los trazos elegidos")
+        asset_id, sep, raw_idx = raw.partition(":")
+        if not sep or not asset_id or not raw_idx.isascii() or not raw_idx.isdigit():
+            raise ArtError("No pude leer los trazos elegidos")
+        selected.append((asset_id, int(raw_idx)))
+    return selected
+
+
+@router.post("/posts/{post_id}/life/adjust")
+async def adjust_life(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        strength = form_text(form, "strength", 20)
+        selected = _parse_life_pieces(form)
+        posts.adjust_life(svc_of(request), post.id, strength, selected)
+
+    await _edit(request, post, change, copies=True)
+    return _state(request, post.id, cuts_oob="locked")
+
+
 @router.post("/posts/{post_id}/video")
 async def change_video(request: Request, post: Post):
     def change(form: FormData, _folder: Path) -> None:

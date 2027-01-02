@@ -119,7 +119,7 @@ def test_a_wrong_adjustment_changes_nothing(panel, url, data):  # noqa: F811
     panel.send(f"{url}/life", {"on": "1"})
     panel.work()
     before = life(panel, url)
-    panel.send(f"{url}/life/adjust", data, status=400)
+    panel.send(f"{url}/life/adjust", data, status=422)
     assert life(panel, url) == before
 
 
@@ -144,7 +144,7 @@ def test_only_reels_with_photos_have_the_button(panel, batch, url):  # noqa: F81
     photo = panel.post(panel.photo(batch))
     for post_id in (only_video, photo):
         assert "Mover los trazos" not in panel.get(f"/art/posts/{post_id}")
-        panel.send(f"/art/posts/{post_id}/life", {"on": "1"}, status=400)
+        panel.send(f"/art/posts/{post_id}/life", {"on": "1"}, status=422)
 
 
 @pytest.mark.browser
@@ -167,11 +167,14 @@ def test_it_works_on_a_phone(art, phone, tmp_path, monkeypatch, width):  # noqa:
     assert not phone.get_by_role("button", name="Aplicar ajustes").is_visible()
     fold.press("Enter")
     phone.get_by_label("humo").uncheck()
-    phone.get_by_label("Suave").check()
+    phone.get_by_label("Suave", exact=True).check()
     assert phone.evaluate("() => document.documentElement.scrollWidth") <= width
+    for row in phone.locator("#art-state .art-life label").all():
+        assert row.bounding_box()["height"] >= 44
     phone.screenshot(path=str(tmp_path / f"life-{width}.png"), full_page=True)
     phone.get_by_role("button", name="Aplicar ajustes").press("Enter")
-    phone.get_by_text("Se mueven: mechón larguísimo que cae por el hombro").wait_for()
+    moving = "Se mueven: mechón larguísimo que cae por el hombro"
+    phone.get_by_text(moving, exact=True).wait_for()
     wait_ready(phone)
     phone.get_by_role("button", name="Dejar quieta la obra").press("Enter")
     phone.get_by_role("button", name="Mover los trazos").wait_for()

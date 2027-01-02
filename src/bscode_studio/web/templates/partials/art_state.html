@@ -4,7 +4,11 @@
   {{ head('Así salió' if state_chip.label == 'Publicada' else 'Así va a salir', none, 'image', 'red' if post.error else 'blue') }}
   <p>{{ chip(state_chip) }}</p>
   {% if waiting %}
+  {% if life and life.thinking %}
+  <p class="hint">Claude está mirando qué puede moverse. Tarda 1 o 2 minutos; puedes salir de esta página.</p>
+  {% else %}
   <p class="hint">{{ ('Estoy armando el reel. Puedes seguir escribiendo.' if photos_only else 'Estoy armando el edit. Puedes seguir escribiendo.') if is_edit else 'Estoy preparando los archivos finales. Puedes seguir escribiendo.' }}</p>
+  {% endif %}
   <div class="progress indeterminate" aria-hidden="true"><span></span></div>
   {% elif needs_song %}
   <p class="hint">{{ 'Pon la canción para armar el reel' if photos_only else 'Pon la canción para armar el edit' }}</p>
@@ -32,6 +36,47 @@
   {% if is_reel and editable %}
   <button type="button" class="btn" data-cover>Usar este cuadro como portada</button>
   {% endif %}
+  {% endif %}
+  {% if editable and not waiting and life %}
+  <div class="art-life">
+    {% if life.on and life.rows %}
+    <p class="art-life-line">Se mueven: {{ life.moving }}</p>
+    <button type="button" class="btn" hx-post="{{ url }}/life" hx-vals='{"on": "0"}'>Dejar quieta la obra</button>
+    <details class="art-fold art-life-fold">
+      <summary class="art-fold-head"><span class="art-fold-label">Ajustar</span></summary>
+      <div class="art-fold-body">
+        <form class="stack art-life-form" hx-post="{{ url }}/life/adjust">
+          <fieldset class="ai-fieldset">
+            <legend>Qué se mueve</legend>
+            <div class="ai-choices">
+              {% for row in life.rows %}
+              <label class="ai-choice art-life-row">
+                <input type="checkbox" name="piece" value="{{ row.value }}"{% if row.on %} checked{% endif %}>
+                <span class="art-life-name">{{ row.name }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <fieldset class="ai-fieldset">
+            <legend>Cuánto se mueve</legend>
+            <div class="ai-choices">
+              {% for value, label in life_strengths %}
+              <label class="ai-choice art-life-row">
+                <input class="ai-radio" type="radio" name="strength" value="{{ value }}"{% if life.strength == value %} checked{% endif %}>
+                <span class="art-life-name">{{ label }}</span>
+              </label>
+              {% endfor %}
+            </div>
+          </fieldset>
+          <button class="btn" type="submit">Aplicar ajustes</button>
+        </form>
+      </div>
+    </details>
+    {% else %}
+    <button type="button" class="btn" hx-post="{{ url }}/life" hx-vals='{"on": "1"}'>Mover los trazos</button>
+    <p class="hint">Claude elige qué se mueve; tu dibujo no cambia. Tarda 1 o 2 minutos.</p>
+    {% endif %}
+  </div>
   {% endif %}
   {% if editable %}
   {% for notice in notices %}

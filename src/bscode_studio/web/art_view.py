@@ -29,6 +29,7 @@ from bscode_studio.art.build import (
 from bscode_studio.art.calendar import load_rhythm, next_free
 from bscode_studio.art.cuts import Cut, Source, cut_limits
 from bscode_studio.art.intake import MAX_PIECES, batch_assets
+from bscode_studio.art.life import STRENGTHS
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
 from bscode_studio.lyrics.fragment import clock
@@ -47,6 +48,11 @@ SOUND_OPTIONS = (
     ("none", "Sin sonido"),
 )
 EDIT_SOUND_OPTIONS = SOUND_OPTIONS[1:]
+LIFE_STRENGTHS = (
+    ("soft", "Suave"),
+    ("normal", "Normal"),
+    ("strong", "Fuerte"),
+)
 
 
 @dataclass(frozen=True)
@@ -184,6 +190,22 @@ class EditCuts:
     total: str
     step: str
     rows: list[CutRow]
+
+
+@dataclass(frozen=True)
+class LifeRow:
+    value: str
+    name: str
+    on: bool
+
+
+@dataclass(frozen=True)
+class LifeView:
+    on: bool
+    thinking: bool
+    moving: str
+    strength: str
+    rows: list[LifeRow]
 
 
 def _post_chip(post: ArtPost, pubs: Sequence[ArtPublication]) -> Chip:
@@ -778,6 +800,75 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
     )
 
 
+def _lower_first(text: str) -> str:
+    return text[0].lower() + text[1:] if text else ""
+
+
+def _upper_first(text: str) -> str:
+    return text[0].upper() + text[1:] if text else ""
+
+
+def _life_view(post: ArtPost, pieces: Pieces) -> LifeView | None:
+    if not is_edit(post):
+        return None
+    edit = post.edit or {}
+    if edit.get("current") is None:
+        return None
+    photo_pieces = [
+        (num, asset) for num, (_, asset) in enumerate(pieces, 1) if asset.kind == "photo"
+    ]
+    if not photo_pieces:
+        return None
+
+    raw_life = edit.get("life")
+    life = raw_life if isinstance(raw_life, dict) else {}
+    on = bool(life.get("on"))
+    raw_photos = life.get("photos")
+    photos = raw_photos if isinstance(raw_photos, dict) else {}
+    raw_strength = life.get("strength")
+    strength = raw_strength if raw_strength in STRENGTHS else "normal"
+
+    photo_ids = {asset.id for _, asset in photo_pieces}
+    seconds_by_photo: dict[str, float] = {}
+    for cut in edit.get("cuts") or ():
+        aid = cut.get("asset_id")
+        if aid in photo_ids:
+            seconds_by_photo[aid] = seconds_by_photo.get(aid, 0.0) + float(cut.get("seconds", 0.0))
+    top_photos = sorted(seconds_by_photo, key=seconds_by_photo.__getitem__, reverse=True)[:3]
+    thinking = on and (any(aid not in photos for aid in top_photos) if top_photos else not photos)
+
+    with_strokes: list[tuple[int, str, list[dict[str, Any]]]] = []
+    for num, asset in photo_pieces:
+        entry = photos.get(asset.id)
+        strokes = entry.get("strokes") if isinstance(entry, dict) else None
+        if isinstance(strokes, list) and strokes:
+            with_strokes.append((num, asset.id, strokes))
+
+    many = len(with_strokes) > 1
+    rows: list[LifeRow] = []
+    moving_names: list[str] = []
+    for num, asset_id, strokes in with_strokes:
+        for idx, stroke in enumerate(strokes):
+            if not isinstance(stroke, dict):
+                continue
+            raw_name = str(stroke.get("name") or "").strip()
+            stroke_on = bool(stroke.get("on", True))
+            label = _upper_first(raw_name)
+            if many:
+                label = f"{label}, pieza {num}"
+            rows.append(LifeRow(value=f"{asset_id}:{idx}", name=label, on=stroke_on))
+            if stroke_on and raw_name:
+                moving_names.append(_lower_first(raw_name))
+
+    return LifeView(
+        on=on,
+        thinking=thinking,
+        moving=join_es(moving_names),
+        strength=strength,
+        rows=rows,
+    )
+
+
 def state_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
     """What ``#art-state`` needs (plus the current cuts of an edit)."""
     with svc.session_factory() as session:
@@ -796,6 +887,8 @@ def state_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
         "is_edit": edit_post,
         "photos_only": edit_post and only_photos(pieces),
         "cuts": _edit_cuts(post, pieces) if edit_post else None,
+        "life": _life_view(post, pieces) if edit_post else None,
+        "life_strengths": LIFE_STRENGTHS,
         "files": _final_files(svc, post, pieces) if done else [],
         "notices": posts.notices(svc, post.id),
         "cleaned": done and not post_dir(svc, post).is_dir(),
