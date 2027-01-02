@@ -1,5 +1,5 @@
 {# Upload form. Without `batch`, the first file creates one; with it, the pieces are added to it. #}
-<form id="art-upload" class="card stack" data-done="Ver el lote"
+<form id="art-upload" class="{{ 'stack' if batch else 'card stack' }}" data-done="Ver el lote"
       {% if batch %}data-batch="/art/batches/{{ batch.id }}"{% if not posts %} data-propose{% endif %}{% else %}data-create="/art/{{ key }}/batches"{% endif %}>
   {% if not batch %}
   <label>Nota <small>opcional, para reconocer el lote</small>

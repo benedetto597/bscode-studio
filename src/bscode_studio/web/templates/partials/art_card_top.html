@@ -1,0 +1,11 @@
+{% from "partials/art_macros.html" import compact_row %}
+<div id="art-card-top-{{ card.id }}"
+     {% if card.writing %}hx-get="/art/posts/{{ card.id }}/card?part=text" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML transition:false" hx-sync="this:drop"{% endif %}>
+  {{ compact_row(card.thumb, card.count, card.kind_short, card.kind_sr, card.when, card.caption, card.hashtags, card.href) }}
+  {% if card.writing %}
+  <div class="art-card-foot art-card-progress">
+    <p class="hint art-card-msg">Escribiendo el texto y los hashtags</p>
+    <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+  </div>
+  {% endif %}
+</div>

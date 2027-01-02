@@ -182,6 +182,14 @@ def test_the_rhythm_is_folded_and_says_what_it_is(panel):  # noqa: F811
 # --- on the phone ------
 
 HEIGHT = "() => document.documentElement.scrollHeight"
+WIDER = "() => document.documentElement.scrollWidth - innerWidth"
+LONG_TAGS = [
+    "#arte",
+    "#artista",
+    "#ilustracionbotanica",
+    "#acuarelasobrepapel",
+    "#artistsoninstagram",
+]
 LINES = """() => [...document.querySelectorAll('.art-clamp')]
   .filter(e => e.checkVisibility())
   .map(e => Math.round(e.clientHeight / parseFloat(getComputedStyle(e).lineHeight)))"""
@@ -191,9 +199,13 @@ LINES = """() => [...document.querySelectorAll('.art-clamp')]
 def test_a_batch_fits_in_two_screens(art, phone, pieces, tmp_path):  # noqa: F811
     base, svc = art
     lot, _ = fill_batch(svc, [*pieces, *pieces], tmp_path)
-    saved_plan(svc, lot, proposals())
+    options = proposals()
+    for made in (p for o in options for p in o["posts"]):
+        made["hashtags"] = LONG_TAGS
+    saved_plan(svc, lot, options)
     phone.goto(f"{base}/art/batches/{lot}")
     phone.wait_for_load_state("networkidle")
+    assert phone.evaluate(WIDER) <= 0  # five real hashtags do not push the card out
     assert phone.evaluate(HEIGHT) <= 1400  # it was 2900
     lines = phone.evaluate(LINES)
     assert lines and max(lines) <= 2
@@ -211,7 +223,7 @@ def test_what_he_types_in_a_card_survives_the_others(art, phone, pieces, tmp_pat
     base, svc = art
     quick_edits(monkeypatch)
     lot, ids = fill_batch(svc, [*pieces, *pieces], tmp_path)
-    edit = posts.create_edit(svc, lot, [ids[2]])
+    edit = posts.create_edit(svc, lot, [ids[1], ids[2], ids[5]])
     photo = posts.create_post(svc, lot, [ids[0]])
     posts.set_text(svc, photo, "Una obra", [], {})
     phone.goto(f"{base}/art/batches/{lot}")

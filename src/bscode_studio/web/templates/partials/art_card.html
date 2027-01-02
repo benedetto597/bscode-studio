@@ -1,0 +1,53 @@
+{% from "partials/art_macros.html" import chip, compact_row %}
+<article id="art-card-{{ card.id }}" class="art-post-card"
+         {% if card.poll %}hx-get="/art/posts/{{ card.id }}/card" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML transition:false" hx-sync="this:drop"{% endif %}>
+  {% if card.needs_song and card.writing %}
+  {% include "partials/art_card_top.html" %}
+  {% else %}
+  {{ compact_row(card.thumb, card.count, card.kind_short, card.kind_sr, card.when, card.caption, card.hashtags, card.href) }}
+  {% endif %}
+  {% if card.state == 'song' %}
+  <form class="art-card-song" hx-post="/art/posts/{{ card.id }}/card" hx-target="#art-card-{{ card.id }}" hx-swap="outerHTML transition:false" hx-sync="this:drop">
+    <div class="art-card-song-row">
+      <label class="sr-only" for="art-song-{{ card.id }}">Falta la canción: link de la canción</label>
+      <input id="art-song-{{ card.id }}" name="sound_link" type="text" inputmode="url" placeholder="Pega el link de la canción" autocomplete="off">
+      <button class="btn art-song-btn" type="submit">Armar</button>
+    </div>
+    <details class="art-card-start">
+      <summary>Empezar en otro momento</summary>
+      <label class="art-card-start-field">Desde <small>ej.: 0:15</small>
+        <input name="sound_start" maxlength="12" placeholder="0:00" autocomplete="off">
+      </label>
+    </details>
+  </form>
+  {% elif card.state == 'writing' %}
+  <div class="art-card-foot art-card-progress">
+    <p class="hint art-card-msg">Escribiendo el texto y los hashtags</p>
+    <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+  </div>
+  {% elif card.state == 'preparing' %}
+  <div class="art-card-foot art-card-progress">
+    {{ chip(card.chip) }}
+    <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+  </div>
+  {% elif card.state == 'review_video' %}
+  <div class="art-card-foot">
+    <a class="btn art-card-cta" href="{{ card.href }}">Ver y aprobar</a>
+  </div>
+  {% elif card.state == 'failed' %}
+  <div class="art-card-foot art-card-failed">
+    <div class="art-card-failed-head">
+      {{ chip(card.chip) }}
+      <a class="art-card-review" href="{{ card.href }}">Revisar</a>
+    </div>
+    {% if card.error %}<p class="pub-error"><span aria-hidden="true">⚠</span> <span>{{ card.error }}</span></p>{% endif %}
+  </div>
+  {% elif card.chip %}
+  <div class="art-card-foot">
+    {{ chip(card.chip) }}
+  </div>
+  {% endif %}
+</article>
+{% if oob_bar %}
+{% with oob=true %}{% include "partials/art_approve_bar.html" %}{% endwith %}
+{% endif %}

@@ -1,6 +1,5 @@
-{% from "partials/art_macros.html" import head, cards %}
-<section id="art-posts" class="group">
-  {{ head('Publicaciones', 'revisa y aprueba cada una', 'send') }}
+<section id="art-posts" class="group art-posts-sec">
+  <h2 class="art-sec-title">Tus publicaciones</h2>
   {% if approve_result %}
   <div class="notice art-approve-result" role="status">
     <p>{{ approve_result.headline }}</p>
@@ -9,15 +8,10 @@
     {% endfor %}
   </div>
   {% endif %}
-  {% if approve_ready %}
-  <div class="art-actions art-approve-bar">
-    <button type="button" class="btn btn-primary"
-            hx-post="/art/batches/{{ batch_id }}/approve-ready"
-            hx-target="#art-posts"
-            hx-swap="outerHTML"
-            hx-sync="this:drop"
-            data-confirm="{{ approve_ready.confirm }}">{{ approve_ready.label }}</button>
+  <div class="art-post-list">
+    {% for card in posts %}
+    {% include "partials/art_card.html" %}
+    {% endfor %}
   </div>
-  {% endif %}
-  {{ cards(posts) }}
+  {% include "partials/art_approve_bar.html" %}
 </section>

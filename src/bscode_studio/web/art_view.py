@@ -18,6 +18,7 @@ from bscode_studio.art.build import (
     expected_copies,
     format_of,
     is_edit,
+    kind_label,
     load_pieces,
     needs_song,
     post_dir,
@@ -56,6 +57,10 @@ class Chip:
 _NEEDS_SONG = Chip("Falta la canción", "accent", "♪")
 _PREPARING = Chip("Preparando…", "accent", "◌")
 _FAILED = Chip("Con error", "warn", "⚠")
+_CARD_READY = Chip("Lista para aprobar", "ok", "✓")
+_CARD_NO_TEXT = Chip("Falta el texto", "warn", "⚠")
+_CARD_PREPARING = Chip("Preparando", "accent", "◌")
+_CARD_EDITING = Chip("Armando el edit", "accent", "◌")
 POST_CHIPS = {
     ArtState.draft: _PREPARING,
     ArtState.preparing: _PREPARING,
@@ -82,6 +87,34 @@ class Card:
     note: str = ""
     delete_url: str = ""
     delete_confirm: str = ""
+
+
+@dataclass(frozen=True)
+class BatchCard:
+    """One post card in the batch page, with its compact row and one state or action."""
+
+    id: str
+    href: str
+    thumb: str
+    count: int
+    kind_short: str
+    kind_sr: str
+    when: str
+    caption: str
+    hashtags: str
+    state: str
+    writing: bool
+    needs_song: bool
+    chip: Chip | None = None
+    error: str = ""
+    poll: bool = False
+
+
+def kind_parts(kind: str, count: int) -> tuple[str, str]:
+    """Visible kind name and screen-reader count suffix (e.g. ``('Carrusel', ' de 3')``)."""
+    if kind == "carousel":
+        return "Carrusel", f" de {count}"
+    return kind_label(kind, count), ""
 
 
 @dataclass(frozen=True)
@@ -279,6 +312,8 @@ def account_ctx(svc: Services, key: str) -> dict[str, Any]:
             )
         calendar = _calendar(svc, session, key)
         rhythm = load_rhythm(svc.settings.data_dir, key)
+        rhythm_days = join_es([DAYS[n].lower() for n in sorted(set(rhythm.days))])
+        rhythm_summary = f"{rhythm_days}, {rhythm.time}" if rhythm_days else rhythm.time
         return {
             "key": key,
             "failed": calendar["failed"],
@@ -286,6 +321,7 @@ def account_ctx(svc: Services, key: str) -> dict[str, Any]:
             "published": calendar["published"][:RECENT],
             "days": [(n, day, n in rhythm.days) for n, day in enumerate(DAYS)],
             "time": rhythm.time,
+            "rhythm_summary": rhythm_summary,
             "accounts": [a.key for a in accounts],
             "can_publish": art_token_usable(account, load_art_token(svc.settings.secrets_dir, key)),
             "review": [_post_card(svc, session, p) for p in review],
@@ -308,15 +344,21 @@ class ApproveResult:
 def _approve_ready_info(
     svc: Services, session: Session, batch: ArtBatch, made: Sequence[ArtPost]
 ) -> ApproveReady | None:
+    now = svc.clock()
     ready: list[tuple[ArtPost, str]] = []
     for post in made:
-        if post.state is not ArtState.ready or is_edit(post) or not (post.caption or "").strip():
+        if (
+            post.state is not ArtState.ready
+            or is_edit(post)
+            or write.is_writing(post, now)
+            or not (post.caption or "").strip()
+        ):
             continue
         pieces = load_pieces(session, post.id)
         if not pieces or format_of(post, pieces) not in ("photo", "carousel"):
             continue
         ready.append((post, post_label(post, pieces)))
-    if len(ready) < 2:
+    if not ready:
         return None
     tz = tz_of(svc)
     need_auto = sum(1 for post, _ in ready if post.scheduled_at is None)
@@ -325,10 +367,121 @@ def _approve_ready_info(
         f"{label}, {fmt_local(post.scheduled_at or next(auto), tz)}" for post, label in ready
     ]
     count = len(ready)
+    if count == 1:
+        return ApproveReady(
+            label="Aprobar la lista",
+            confirm=f"¿Aprobar 1 publicación? Saldrá: {entries[0]}",
+        )
     return ApproveReady(
         label=f"Aprobar las listas ({count})",
         confirm=f"¿Aprobar {count} publicaciones? Saldrán: {'; '.join(entries)}",
     )
+
+
+def _build_batch_card(
+    post: ArtPost,
+    pieces: Pieces,
+    pubs: Sequence[ArtPublication],
+    when: str,
+    now: datetime,
+) -> BatchCard:
+    edit_post = is_edit(post)
+    fmt = format_of(post, pieces)
+    kind = "edit" if edit_post else fmt
+    kind_short, kind_sr = kind_parts(kind, len(pieces))
+    caption = (post.caption or "").strip()
+    hashtags = " ".join(post.hashtags or ())
+    writing = write.is_writing(post, now)
+    wait_song = needs_song(post)
+
+    chip: Chip | None = None
+    error = ""
+    poll = False
+    if post.state is ArtState.approved:
+        state = "approved"
+        chip = _post_chip(post, pubs)
+    elif post.state is ArtState.failed:
+        state = "failed"
+        chip = _FAILED
+        error = post.error or ""
+    elif wait_song:
+        state = "song"
+    elif writing:
+        state = "writing"
+        poll = True
+    elif post.state in (ArtState.draft, ArtState.preparing):
+        state = "preparing"
+        chip = _CARD_EDITING if edit_post else _CARD_PREPARING
+        poll = True
+    elif not caption:
+        state = "no_text"
+        chip = _CARD_NO_TEXT
+    elif fmt == "reel":
+        state = "review_video"
+    else:
+        state = "ready"
+        chip = _CARD_READY
+
+    return BatchCard(
+        id=post.id,
+        href=f"/art/posts/{post.id}",
+        thumb=pieces[0][1].id if pieces else "",
+        count=len(pieces),
+        kind_short=kind_short,
+        kind_sr=kind_sr,
+        when=when,
+        caption=caption,
+        hashtags=hashtags,
+        state=state,
+        writing=writing,
+        needs_song=wait_song,
+        chip=chip,
+        error=error,
+        poll=poll,
+    )
+
+
+def _batch_cards(
+    svc: Services, session: Session, batch: ArtBatch, made: Sequence[ArtPost]
+) -> list[BatchCard]:
+    tz = tz_of(svc)
+    now = svc.clock()
+    need_auto = sum(
+        1 for post in made if post.state is not ArtState.approved and post.scheduled_at is None
+    )
+    auto = iter(plans.suggested_dates(svc, batch.account_key, need_auto))
+    cards: list[BatchCard] = []
+    for post in made:
+        pieces, pubs = load_pieces(session, post.id), _pubs(session, post.id)
+        if post.state is ArtState.approved:
+            dt = min((p.published_at or p.scheduled_at for p in pubs), default=None)
+        elif post.scheduled_at is not None:
+            dt = post.scheduled_at
+        else:
+            dt = next(auto)
+        cards.append(_build_batch_card(post, pieces, pubs, fmt_local(dt, tz), now))
+    return cards
+
+
+def card_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
+    """One post card of a batch plus the approve bar state for OOB replacement."""
+    with svc.session_factory() as session:
+        batch = session.get(ArtBatch, post.batch_id)
+        if batch is None:
+            raise LookupError(post.batch_id)
+        made = list(
+            session.scalars(
+                select(ArtPost).where(ArtPost.batch_id == batch.id).order_by(ArtPost.created_at)
+            )
+        )
+        cards = _batch_cards(svc, session, batch, made)
+        card = next(c for c in cards if c.id == post.id)
+        approve_ready = _approve_ready_info(svc, session, batch, made)
+    return {
+        "batch_id": batch.id,
+        "card": card,
+        "approve_ready": approve_ready,
+    }
 
 
 def batch_posts_ctx(
@@ -345,7 +498,7 @@ def batch_posts_ctx(
                 select(ArtPost).where(ArtPost.batch_id == batch.id).order_by(ArtPost.created_at)
             )
         )
-        cards = [_post_card(svc, session, p) for p in made]
+        cards = _batch_cards(svc, session, batch, made)
         approve_ready = _approve_ready_info(svc, session, batch, made)
     result = None
     if approved is not None:
@@ -366,6 +519,7 @@ def batch_posts_ctx(
 
 def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
     title = batch_title(svc, batch)
+    heading = batch.note or title
     with svc.session_factory() as session:
         assets = batch_assets(session, batch.id)
         number = {a.id: n for n, a in enumerate(assets, 1)}
@@ -389,9 +543,17 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
             if a.id not in used
         ]
         delete_confirm = art_batches.delete_question(session, batch, title)
+    count_text = f"{len(assets)} pieza{'s' if len(assets) != 1 else ''}"
+    if batch.note:
+        date_text = fmt_local(batch.created_at, tz_of(svc)).partition(",")[0].capitalize()
+        meta = f"{date_text} · {count_text}"
+    else:
+        meta = count_text
     return {
         "batch": batch,
         "title": title,
+        "heading": heading,
+        "meta": meta,
         "free": free,
         "has_free_video": any(p.is_video for p in free),
         "room": MAX_PIECES - len(assets),

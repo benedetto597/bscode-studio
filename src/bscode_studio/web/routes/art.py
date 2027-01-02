@@ -7,7 +7,7 @@ import math
 import re
 import shutil
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Annotated
@@ -180,6 +180,21 @@ def _state(request: Request, post_id: str, *, cuts_oob: str = "") -> Response:
     )
 
 
+def _queue_texts_and_prepare(request: Request, batch_id: str, to_write: Sequence[str]) -> None:
+    """Queue text writing before preparing copies so newly created posts never stay empty."""
+    svc = svc_of(request)
+    for post_id in to_write:
+        queue_of(request).submit("art", None, partial(write.write_text, svc, post_id))
+    _prepare_drafts(request, batch_id)
+
+
+def _render_card(request: Request, post_id: str, *, part: str = "") -> Response:
+    ctx = art_view.card_ctx(svc_of(request), _post(request, post_id))
+    if part == "text":
+        return render(request, "partials/art_card_top.html", **ctx)
+    return render(request, "partials/art_card.html", **ctx, oob_bar=True)
+
+
 def _refresh() -> Response:
     return Response(headers={"HX-Refresh": "true"})
 
@@ -298,10 +313,28 @@ async def use_plan(request: Request, plan: Plan):
             raise ArtError("Esa propuesta ya no existe") from exc
         confirm = form_text(form, "confirm", 5) == "1"
         try:
-            plans.apply_option(svc, plan.id, index, confirm=confirm)
+            created_ids = plans.apply_option(svc, plan.id, index, confirm=confirm)
         except plans.NeedsConfirm as exc:
             return exc.lost
-        _prepare_drafts(request, plan.batch_id)
+        now = svc.clock()
+        to_write: list[str] = []
+        if created_ids:
+            with svc.session_factory() as session:
+                rows = session.scalars(select(ArtPost).where(ArtPost.id.in_(created_ids)))
+                by_id = {row.id: row for row in rows}
+                for post_id in created_ids:
+                    row = by_id.get(post_id)
+                    if (
+                        row is not None
+                        and not (row.caption or "").strip()
+                        and not write.is_writing(row, now)
+                    ):
+                        row.writing_at = now
+                        row.updated_at = now
+                        to_write.append(post_id)
+                if to_write:
+                    session.commit()
+        _queue_texts_and_prepare(request, plan.batch_id, to_write)
         return None
 
     lost = await _with_form(request, apply)
@@ -380,9 +413,7 @@ async def new_posts(request: Request, batch: Batch):
                 make_one([piece], one_each=True)
             target = url
 
-        for post_id in to_write:
-            queue_of(request).submit("art", None, partial(write.write_text, svc, post_id))
-        _prepare_drafts(request, batch.id)
+        _queue_texts_and_prepare(request, batch.id, to_write)
         return target
 
     return _go(await _with_form(request, create))
@@ -394,6 +425,24 @@ async def new_posts(request: Request, batch: Batch):
 @router.get("/posts/{post_id}")
 def post_page(request: Request, post: Post):
     return render(request, "art_post.html", nav="art", **art_view.post_ctx(svc_of(request), post))
+
+
+@router.get("/posts/{post_id}/card")
+def post_card(request: Request, post: Post, part: str = ""):
+    return _render_card(request, post.id, part=part)
+
+
+@router.post("/posts/{post_id}/card")
+async def post_card_song(request: Request, post: Post):
+    def change(form: FormData, _folder: Path) -> None:
+        link = form_text(form, "sound_link")
+        if not link:
+            raise ArtError("Pega el link de la canción")
+        spec = posts.SoundSpec("link", link, form_text(form, "sound_start"))
+        posts.set_sound(svc_of(request), post.id, spec)
+
+    await _edit(request, post, change, copies=True)
+    return _render_card(request, post.id)
 
 
 @router.get("/posts/{post_id}/state")

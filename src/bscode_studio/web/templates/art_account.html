@@ -67,18 +67,26 @@
 <p class="empty">Empieza con las fotos y los videos de una obra. Después eliges cuáles van juntos y cuáles aparte.</p>
 {% endif %}
 
-<form id="art-rhythm" class="card art-card" hx-post="/art/{{ key }}/rhythm" hx-swap="none">
-  {{ head('Ritmo', 'cada publicación toma el siguiente día libre', 'clock') }}
-  <fieldset class="ai-fieldset">
-    <legend>Días</legend>
-    <div class="tt-toggles">
-      {% for n, day, on in days %}
-      <label class="tt-check"><input type="checkbox" name="days" value="{{ n }}"{{ ' checked' if on }}> <span>{{ day }}</span></label>
-      {% endfor %}
-    </div>
-  </fieldset>
-  <label>Hora <input name="time" type="time" required value="{{ time }}"></label>
-  <button class="btn" type="submit">Guardar ritmo</button>
-  <p class="hint">No cambia la fecha de lo que ya aprobaste.</p>
-</form>
+<details class="art-fold group">
+  <summary class="art-fold-head">
+    <span class="art-fold-label">Ritmo</span>
+    <span class="art-fold-detail">{{ rhythm_summary }}</span>
+  </summary>
+  <div class="art-fold-body">
+    <form id="art-rhythm" class="stack" hx-post="/art/{{ key }}/rhythm" hx-swap="none">
+      <p class="hint">Cada publicación toma el siguiente día libre</p>
+      <fieldset class="ai-fieldset">
+        <legend>Días</legend>
+        <div class="tt-toggles">
+          {% for n, day, on in days %}
+          <label class="tt-check"><input type="checkbox" name="days" value="{{ n }}"{{ ' checked' if on }}> <span>{{ day }}</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+      <label>Hora <input name="time" type="time" required value="{{ time }}"></label>
+      <button class="btn" type="submit">Guardar ritmo</button>
+      <p class="hint art-rhythm-hint">No cambia la fecha de lo que ya aprobaste.</p>
+    </form>
+  </div>
+</details>
 {% endblock %}

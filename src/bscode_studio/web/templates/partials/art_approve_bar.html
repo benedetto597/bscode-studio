@@ -1,0 +1,10 @@
+<div id="art-approve-bar" class="art-approve-bar"{% if oob %} hx-swap-oob="true"{% endif %}>
+  {%- if approve_ready -%}
+  <button type="button" class="btn btn-primary art-approve-btn"
+          hx-post="/art/batches/{{ batch_id }}/approve-ready"
+          hx-target="#art-posts"
+          hx-swap="outerHTML"
+          hx-sync="this:drop"
+          data-confirm="{{ approve_ready.confirm }}">{{ approve_ready.label }}</button>
+  {%- endif -%}
+</div>

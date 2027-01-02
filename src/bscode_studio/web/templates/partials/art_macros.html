@@ -20,6 +20,24 @@
 <img class="thumb thumb-sq {{ extra }}" src="/art/assets/{{ asset_id }}/thumb" alt="" loading="lazy">
 {% endmacro %}
 
+{% macro compact_row(thumb_id, count, kind_short, kind_sr, when, caption, hashtags, href='') %}
+{%- set tag = 'a' if href else 'div' -%}
+<{{ tag }} class="art-compact{{ ' art-compact-link' if href }}"{% if href %} href="{{ href }}"{% endif %}>
+  <span class="art-cover{{ ' is-stack' if count > 1 }}">
+    {% if thumb_id %}<img class="art-cover-img" src="/art/assets/{{ thumb_id }}/thumb" alt="" loading="lazy">{% endif %}
+    {% if count > 1 %}<span class="art-cover-count" aria-hidden="true">{{ count }}</span>{% endif %}
+  </span>
+  <span class="art-compact-body">
+    <span class="art-compact-top">
+      <span class="art-compact-kind">{{ kind_short }}{% if kind_sr %}<span class="sr-only">{{ kind_sr }}</span>{% endif %}</span>
+      {% if when %}<span class="art-compact-when">{{ when }}</span>{% endif %}
+    </span>
+    {% if caption %}<span class="art-compact-cap art-clamp">{{ caption }}</span>{% endif %}
+    {% if hashtags %}<span class="art-compact-tags">{{ hashtags }}</span>{% endif %}
+  </span>
+</{{ tag }}>
+{% endmacro %}
+
 {% macro row(c) %}
 <a class="draft-row art-row" href="{{ c.href }}">
   {{ thumb(c.thumb) }}

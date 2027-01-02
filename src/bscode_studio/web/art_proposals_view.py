@@ -12,12 +12,11 @@ from sqlalchemy import literal_column, select
 from sqlalchemy.orm import Session
 
 from bscode_studio.art import plans, propose, texts
-from bscode_studio.art.build import kind_label
 from bscode_studio.art.intake import batch_assets
 from bscode_studio.db.models import ArtBatch, ArtPlan
 from bscode_studio.domain.enums import PlanState
 from bscode_studio.pipeline.services import Services
-from bscode_studio.web.art_view import _NEEDS_SONG, Chip, _piece_label
+from bscode_studio.web.art_view import _NEEDS_SONG, Chip, kind_parts
 from bscode_studio.web.common import fmt_local, tz_of
 
 _YEAR_ONLY_RE = re.compile(r"(?:19|20)\d{2}")
@@ -29,7 +28,10 @@ _FALLBACK_ONLY = (
 
 @dataclass(frozen=True)
 class ProposedPost:
-    kind_label: str
+    kind_short: str
+    kind_sr: str
+    thumb: str
+    count: int
     thumbs: list[str]
     caption: str
     hashtags: str
@@ -41,13 +43,6 @@ class ProposedPost:
 
 
 @dataclass(frozen=True)
-class UnusedPiece:
-    asset_id: str
-    label: str
-    why: str
-
-
-@dataclass(frozen=True)
 class ProposalOption:
     index: int
     title: str
@@ -56,7 +51,7 @@ class ProposalOption:
     checked: bool
     summary: str
     posts: list[ProposedPost]
-    unused: list[UnusedPiece]
+    unused: list[str]
 
 
 @dataclass(frozen=True)
@@ -93,6 +88,14 @@ def _option_summary(drafts: Sequence[propose.Draft]) -> str:
 def _note_lacks_details(note: str) -> bool:
     found = texts.invented(note or "", "")
     return not any(not _YEAR_ONLY_RE.fullmatch(item) for item in found)
+
+
+def _unused_line(number: int, why: str) -> str:
+    reason = (why or "").strip().rstrip(".")
+    if not reason:
+        return f"No uso la pieza {number}"
+    reason = reason[0].lower() + reason[1:]
+    return f"No uso la pieza {number}: {reason}"
 
 
 def _pick_plan(session: Session, batch_id: str) -> tuple[ArtPlan | None, str]:
@@ -169,10 +172,15 @@ def build_proposals(svc: Services, session: Session, batch: ArtBatch) -> Proposa
                 if draft.removed
                 else ""
             )
+            thumbs = [by_num[n].id for n in draft.pieces if n in by_num]
+            kind_short, kind_sr = kind_parts(draft.kind, len(draft.pieces))
             proposed_posts.append(
                 ProposedPost(
-                    kind_label=kind_label(draft.kind, len(draft.pieces)),
-                    thumbs=[by_num[n].id for n in draft.pieces if n in by_num],
+                    kind_short=kind_short,
+                    kind_sr=kind_sr,
+                    thumb=thumbs[0] if thumbs else "",
+                    count=len(draft.pieces),
+                    thumbs=thumbs,
                     caption=draft.caption,
                     hashtags=" ".join(draft.hashtags),
                     why=draft.why,
@@ -182,11 +190,7 @@ def build_proposals(svc: Services, session: Session, batch: ArtBatch) -> Proposa
                     removed=removed,
                 )
             )
-        unused = [
-            UnusedPiece(by_num[n].id, _piece_label(n, by_num[n]), why)
-            for n, why in sorted(opt.unused.items())
-            if n in by_num
-        ]
+        unused = [_unused_line(n, why) for n, why in sorted(opt.unused.items()) if n in by_num]
         options.append(
             ProposalOption(
                 index=idx,

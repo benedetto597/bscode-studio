@@ -1,61 +1,69 @@
 {% extends "base.html" %}
-{% from "partials/art_macros.html" import head, thumb %}
-{% block title %}{{ title }} · BSCode Studio{% endblock %}
+{% from "partials/art_macros.html" import thumb %}
+{% block title %}{{ heading }} · BSCode Studio{% endblock %}
 {% block head %}<script src="{{ static_url('art.js') }}" defer></script>{% endblock %}
 
-{% macro free_form() %}
-{% if free %}
-<form id="art-free" class="group" hx-post="/art/batches/{{ batch.id }}/posts" hx-swap="none" hx-sync="this:drop">
-  {{ head('Sin usar', 'marca las que van juntas', 'image') }}
-  <ul class="art-grid">
-    {% for p in free %}
-    <li>
-      <label class="art-pick">
-        {{ thumb(p.id, 'art-pick-img') }}
-        <span class="art-pick-row"><input type="checkbox" name="asset" value="{{ p.id }}"{% if p.is_video %} data-video{% endif %}><span>{{ p.label }}</span></span>
-        {% if p.hint %}<span class="note">{{ p.hint }}</span>{% endif %}
-      </label>
-    </li>
-    {% endfor %}
-  </ul>
-  <div class="art-actions">
-    <button class="btn {{ 'btn-primary' if not proposals }}" type="submit" name="mode" value="one">Juntar en una publicación</button>
-    <button class="btn" type="submit" name="mode" value="each">Una por pieza</button>
-    {% if has_free_video %}
-    <button class="btn art-edit-btn" type="submit" name="mode" value="edit">Hacer un reel editado</button>
-    {% endif %}
-  </div>
-  <p class="hint">«Una por pieza» usa las marcadas; si no marcas ninguna, todas.</p>
-</form>
-{% endif %}
-{% endmacro %}
-
 {% block main %}
-<div class="draft-head">
+<div class="art-batch-head">
   {% with back_url='/art/' ~ batch.account_key, back_text=batch.account_key %}{% include "partials/art_back.html" %}{% endwith %}
-  <h1>{{ title }}</h1>
-  {% if batch.note %}<p class="lede art-note">{{ batch.note }}</p>{% endif %}
+  <h1>{{ heading }}</h1>
+  <p class="art-batch-meta">{{ meta }}</p>
 </div>
 
-{% if proposals and proposals.in_use %}
-  {% if posts %}{% include "partials/art_posts.html" %}{% endif %}
-  {{ free_form() }}
-  {% include "partials/art_proposals.html" %}
-{% else %}
-  {% include "partials/art_proposals.html" %}
-  {{ free_form() }}
-  {% if posts %}{% include "partials/art_posts.html" %}{% endif %}
+{% if posts %}{% include "partials/art_posts.html" %}{% endif %}
+{% include "partials/art_proposals.html" %}
+
+{% if free or room > 0 %}
+<div class="art-folds">
+  {% if free %}
+  <details class="art-fold">
+    <summary class="art-fold-head">
+      <span class="art-fold-label">{{ 'Piezas sin usar' if posts else 'Armarla yo' }}</span>
+      <span class="art-fold-detail">{{ free|length if posts else (free|length ~ ' pieza' ~ ('s' if free|length != 1 else '')) }}</span>
+    </summary>
+    <div class="art-fold-body">
+      <form id="art-free" hx-post="/art/batches/{{ batch.id }}/posts" hx-swap="none" hx-sync="this:drop">
+        <p class="hint art-free-hint">Marca las que van juntas</p>
+        <ul class="art-grid">
+          {% for p in free %}
+          <li>
+            <label class="art-pick">
+              {{ thumb(p.id, 'art-pick-img') }}
+              <span class="art-pick-row"><input type="checkbox" name="asset" value="{{ p.id }}"{% if p.is_video %} data-video{% endif %}><span>{{ p.label }}</span></span>
+              {% if p.hint %}<span class="note">{{ p.hint }}</span>{% endif %}
+            </label>
+          </li>
+          {% endfor %}
+        </ul>
+        <div class="art-actions">
+          <button class="btn {{ 'btn-primary' if not proposals }}" type="submit" name="mode" value="one">Juntar en una publicación</button>
+          <button class="btn" type="submit" name="mode" value="each">Una por pieza</button>
+          {% if has_free_video %}
+          <button class="btn art-edit-btn" type="submit" name="mode" value="edit">Hacer un reel editado</button>
+          {% endif %}
+        </div>
+        <p class="hint">«Una por pieza» usa las marcadas; si no marcas ninguna, todas.</p>
+      </form>
+    </div>
+  </details>
+  {% endif %}
+
+  {% if room > 0 %}
+  <details class="art-fold">
+    <summary class="art-fold-head">
+      <span class="art-fold-label">Añadir piezas</span>
+      <span class="art-fold-detail">caben {{ room }} más</span>
+    </summary>
+    <div class="art-fold-body">
+      {% include "partials/art_upload.html" %}
+    </div>
+  </details>
+  {% endif %}
+</div>
 {% endif %}
 
-{% if room > 0 %}
-<section class="group">
-  {{ head('Añadir piezas', 'caben ' ~ room ~ ' más', 'upload') }}
-  {% include "partials/art_upload.html" %}
-</section>
-{% endif %}
-
-<div class="art-actions">
-  <button type="button" class="btn btn-danger" hx-post="/art/batches/{{ batch.id }}/delete" hx-swap="none"
+<div class="art-delete-row">
+  <button type="button" class="btn art-delete-btn" hx-post="/art/batches/{{ batch.id }}/delete" hx-swap="none"
           data-confirm="{{ delete_confirm }}" data-confirm-danger>Eliminar lote</button>
 </div>
 {% endblock %}
