@@ -1,0 +1,37 @@
+{% from "partials/art_macros.html" import head %}
+{% if writing %}
+<section id="art-text" class="card art-card" hx-get="{{ url }}/text" hx-trigger="every 2s" hx-target="this" hx-swap="outerHTML transition:false" hx-sync="this:drop">
+  {{ head('Texto', 'se guarda solo', 'text') }}
+  <p class="hint">Escribiendo el texto y los hashtags</p>
+  <div class="progress indeterminate" aria-hidden="true"><span></span></div>
+</section>
+{% else %}
+<form id="art-text" class="card art-card" data-saves hx-post="{{ url }}/text" hx-trigger="input delay:1s, change, submit" hx-swap="none">
+  {{ head('Texto', 'se guarda solo', 'text') }}
+  {% if can_suggest %}
+  <div class="art-actions">
+    <button type="button" class="btn" hx-post="{{ url }}/suggest" hx-target="#art-text" hx-swap="outerHTML">Sugerir texto</button>
+  </div>
+  {% endif %}
+  <div class="art-field">
+    <label for="art-caption">Texto</label>
+    <textarea id="art-caption" name="caption" rows="6">
+{{ post.caption }}</textarea>
+  </div>
+  <label>Hashtags <small>hasta 5, separados por espacios</small>
+    <input name="hashtags" autocomplete="off" autocapitalize="none" placeholder="#acuarela #retrato" value="{{ hashtags }}">
+  </label>
+  <p class="caption-total">Texto y hashtags <output class="counter" data-count="caption hashtags" data-limit="2200">{{ text_length }}/2200</output></p>
+  {% if pieces|rejectattr('is_video')|list %}
+  <details id="art-alt">
+    <summary>Descripción para lectores de pantalla</summary>
+    {% for p in pieces if not p.is_video %}
+    <label>Qué se ve en la pieza {{ p.number }} <small>opcional</small>
+      <input name="alt_{{ p.id }}" maxlength="1000" autocomplete="off" value="{{ p.alt }}">
+    </label>
+    {% endfor %}
+  </details>
+  {% endif %}
+  <p class="hint art-saved" data-saved></p>
+</form>
+{% endif %}

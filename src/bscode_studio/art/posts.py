@@ -41,6 +41,7 @@ from bscode_studio.art.prepare import fit_photo as fit_photo
 from bscode_studio.art.prepare import fit_video as fit_video
 from bscode_studio.art.prepare import video_frame as video_frame
 from bscode_studio.art.texts import clean_hashtags
+from bscode_studio.art.write import is_writing
 from bscode_studio.db.models import (
     ArtAsset,
     ArtBatch,
@@ -269,6 +270,7 @@ def add_post(
     hashtags: Sequence[str] = (),
     alt: dict[str, str] | None = None,
     plan_id: str | None = None,
+    writing_at: datetime | None = None,
     now: datetime | None = None,
 ) -> tuple[ArtPost, list[Path]]:
     """Add a draft post to an open session and return it with folders to delete after commit."""
@@ -290,6 +292,7 @@ def add_post(
         networks=list(DEFAULT_NETWORKS),
         scheduled_at=None,
         plan_id=plan_id,
+        writing_at=writing_at,
         created_at=when,
         updated_at=when,
     )
@@ -304,12 +307,32 @@ def add_post(
     return post, cleanup
 
 
-def _create_post(svc: Services, batch_id: str, asset_ids: list[str], *, edit: bool = False) -> str:
+def _create_post(
+    svc: Services,
+    batch_id: str,
+    asset_ids: list[str],
+    *,
+    edit: bool = False,
+    caption: str = "",
+    hashtags: Sequence[str] = (),
+    alt: dict[str, str] | None = None,
+    writing_at: datetime | None = None,
+) -> str:
     with svc.session_factory() as session:
         batch = session.get(ArtBatch, batch_id)
         if batch is None:
             raise ArtError("Ese lote ya no existe")
-        post, cleanup = add_post(svc, session, batch, asset_ids, edit=edit)
+        post, cleanup = add_post(
+            svc,
+            session,
+            batch,
+            asset_ids,
+            edit=edit,
+            caption=caption,
+            hashtags=hashtags,
+            alt=alt,
+            writing_at=writing_at,
+        )
         session.commit()
         post_id = post.id
     for path in cleanup:
@@ -317,14 +340,49 @@ def _create_post(svc: Services, batch_id: str, asset_ids: list[str], *, edit: bo
     return post_id
 
 
-def create_post(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
+def create_post(
+    svc: Services,
+    batch_id: str,
+    asset_ids: list[str],
+    *,
+    caption: str = "",
+    hashtags: Sequence[str] = (),
+    alt: dict[str, str] | None = None,
+    writing_at: datetime | None = None,
+) -> str:
     """Create a draft post with ``asset_ids`` in order, moving them out of other posts."""
-    return _create_post(svc, batch_id, asset_ids)
+    return _create_post(
+        svc,
+        batch_id,
+        asset_ids,
+        caption=caption,
+        hashtags=hashtags,
+        alt=alt,
+        writing_at=writing_at,
+    )
 
 
-def create_edit(svc: Services, batch_id: str, asset_ids: list[str]) -> str:
+def create_edit(
+    svc: Services,
+    batch_id: str,
+    asset_ids: list[str],
+    *,
+    caption: str = "",
+    hashtags: Sequence[str] = (),
+    alt: dict[str, str] | None = None,
+    writing_at: datetime | None = None,
+) -> str:
     """Create a draft edited reel with ``asset_ids`` in order, waiting for a song."""
-    return _create_post(svc, batch_id, asset_ids, edit=True)
+    return _create_post(
+        svc,
+        batch_id,
+        asset_ids,
+        edit=True,
+        caption=caption,
+        hashtags=hashtags,
+        alt=alt,
+        writing_at=writing_at,
+    )
 
 
 def set_items(svc: Services, post_id: str, asset_ids: list[str]) -> None:
@@ -366,6 +424,7 @@ def set_text(
     with _edit_post(svc, post_id, keep_copies=True) as (session, post, _cleanup):
         post.caption = clean_caption
         post.hashtags = clean_tags
+        post.writing_at = None
         for item in session.scalars(select(ArtPostItem).where(ArtPostItem.post_id == post.id)):
             if item.asset_id in alt:
                 item.alt_text = (alt[item.asset_id] or "").strip()
@@ -612,6 +671,8 @@ def approve_post(svc: Services, post_id: str) -> datetime:
         if not all((folder / name).is_file() for name in expected_copies(post, pieces)):
             raise ArtError("Faltan las copias preparadas: vuelve a preparar la publicación")
         if not (post.caption or "").strip():
+            if is_writing(post, now):
+                raise ArtError("Todavía estoy escribiendo el texto")
             raise ArtError("Falta el texto de la publicación")
         utf16_len = len(full_text(post).encode("utf-16-le")) // 2
         if utf16_len > _MAX_TEXT_UTF16:

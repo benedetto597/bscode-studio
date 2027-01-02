@@ -39,7 +39,7 @@ def _schema(engine) -> dict:
     return {
         table: (
             [(c["name"], str(c["type"]), c["nullable"]) for c in found.get_columns(table)],
-            sorted(str(i) for i in found.get_indexes(table)),
+            sorted((i["name"], *i["column_names"], i["unique"]) for i in found.get_indexes(table)),
         )
         for table in found.get_table_names()
     }

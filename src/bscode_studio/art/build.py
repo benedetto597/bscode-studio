@@ -23,7 +23,7 @@ from bscode_studio.art.prepare import (
     frame_ratio,
     frame_size,
 )
-from bscode_studio.db.models import ArtAsset, ArtPost, ArtPostItem, ArtPublication
+from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState, PubStatus
 from bscode_studio.files import put_in_place
 from bscode_studio.lyrics.fragment import parse_clock
@@ -289,15 +289,16 @@ def build_post(
             for pos, (i, a) in enumerate(pieces)
         ]
         db_post_id = post.id
+        batch_id = post.batch_id
         session.commit()
 
     tmp_dir: Path | None = None
     work_dir: Path | None = None
     try:
-        posts_root = target.parent
-        posts_root.mkdir(parents=True, exist_ok=True)
-        tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{db_post_id}-", dir=posts_root))
-        work_dir = Path(tempfile.mkdtemp(prefix=f".work-{db_post_id}-", dir=posts_root))
+        tmp_root = svc.settings.data_dir / "tmp"
+        tmp_root.mkdir(parents=True, exist_ok=True)
+        tmp_dir = Path(tempfile.mkdtemp(prefix=f".tmp-{db_post_id}-", dir=tmp_root))
+        work_dir = Path(tempfile.mkdtemp(prefix=f".work-{db_post_id}-", dir=tmp_root))
         if edit_post:
             if not _build_edit(
                 svc,
@@ -364,6 +365,10 @@ def build_post(
     except (ArtError, TerminalArtError, FFmpegError) as exc:
         _mark_failed(svc, db_post_id, str(exc) or "No se pudo preparar la publicación")
     except Exception:
+        with svc.session_factory() as session:
+            post_exists = session.get(ArtPost, db_post_id) is not None
+        if not post_exists:
+            return
         _mark_failed(svc, db_post_id, "No se pudo preparar la publicación")
         raise
     finally:
@@ -371,6 +376,14 @@ def build_post(
             shutil.rmtree(tmp_dir, ignore_errors=True)
         if work_dir is not None:
             shutil.rmtree(work_dir, ignore_errors=True)
+        with svc.session_factory() as session:
+            batch_exists = session.get(ArtBatch, batch_id) is not None
+            post_exists = batch_exists and session.get(ArtPost, db_post_id) is not None
+        if not batch_exists:
+            shutil.rmtree(batch_dir(svc, batch_id), ignore_errors=True)
+        elif not post_exists:
+            shutil.rmtree(target, ignore_errors=True)
+            shutil.rmtree(songs, ignore_errors=True)
 
 
 def clean_copies(svc: Services, now: datetime) -> int:

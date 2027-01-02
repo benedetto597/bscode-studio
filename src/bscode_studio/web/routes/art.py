@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
-from bscode_studio.art import plans, posts, runner
+from bscode_studio.art import batches, plans, posts, runner, write
 from bscode_studio.art.build import expected_copies, load_pieces, needs_song, post_dir
 from bscode_studio.art.calendar import Rhythm, save_rhythm
 from bscode_studio.art.intake import (
@@ -29,6 +29,7 @@ from bscode_studio.art.intake import (
     create_batch,
     thumbnail,
 )
+from bscode_studio.art.propose import Kind
 from bscode_studio.db.models import (
     ArtAsset,
     ArtBatch,
@@ -322,28 +323,65 @@ def approve_ready(request: Request, batch: Batch):
     )
 
 
+@router.post("/batches/{batch_id}/delete")
+def delete_batch(request: Request, batch: Batch):
+    batches.delete_batch(svc_of(request), batch.id)
+    return _go(f"/art/{batch.account_key}")
+
+
 @router.post("/batches/{batch_id}/posts")
 async def new_posts(request: Request, batch: Batch):
     svc, url = svc_of(request), f"/art/batches/{batch.id}"
 
     def create(form: FormData, _folder: Path) -> str:
         with svc.session_factory() as session:
-            order = {a.id: n for n, a in enumerate(batch_assets(session, batch.id))}
+            assets = batch_assets(session, batch.id)
+            order = {a.id: n for n, a in enumerate(assets)}
+            by_id = {a.id: a for a in assets}
+            by_num = {n + 1: a.id for n, a in enumerate(assets)}
             used = set(session.scalars(select(ArtPostItem.asset_id)))
         chosen = {v for v in form.getlist("asset") if isinstance(v, str)}
         pieces = sorted(chosen, key=lambda i: order.get(i, len(order)))
         mode = form_text(form, "mode")
+        to_write: list[str] = []
+
+        def make_one(asset_ids: list[str], *, edit: bool = False, one_each: bool = False) -> str:
+            draft = None
+            if asset_ids and all(aid in by_id for aid in asset_ids):
+                kind: Kind = (
+                    "edit" if edit else posts.post_format([by_id[aid].kind for aid in asset_ids])
+                )
+                with svc.session_factory() as session:
+                    draft = write.suggested(session, batch.id, asset_ids, kind, one_each=one_each)
+            maker = posts.create_edit if edit else posts.create_post
+            if draft is not None:
+                alt = {by_num[n]: txt for n, txt in draft.alt.items() if n in by_num}
+                return maker(
+                    svc,
+                    batch.id,
+                    asset_ids,
+                    caption=draft.caption,
+                    hashtags=draft.hashtags,
+                    alt=alt,
+                )
+            post_id = maker(svc, batch.id, asset_ids, writing_at=svc.clock())
+            to_write.append(post_id)
+            return post_id
+
         if mode == "one":
-            target = f"/art/posts/{posts.create_post(svc, batch.id, pieces)}"
+            target = f"/art/posts/{make_one(pieces)}"
         elif mode == "edit":
-            target = f"/art/posts/{posts.create_edit(svc, batch.id, pieces)}"
+            target = f"/art/posts/{make_one(pieces, edit=True)}"
         else:
             pieces = pieces or [i for i in order if i not in used]
             if not pieces:
                 raise ArtError("No quedan piezas sin usar")
             for piece in pieces:
-                posts.create_post(svc, batch.id, [piece])
+                make_one([piece], one_each=True)
             target = url
+
+        for post_id in to_write:
+            queue_of(request).submit("art", None, partial(write.write_text, svc, post_id))
         _prepare_drafts(request, batch.id)
         return target
 
@@ -361,6 +399,38 @@ def post_page(request: Request, post: Post):
 @router.get("/posts/{post_id}/state")
 def post_state(request: Request, post: Post):
     return _state(request, post.id, cuts_oob="ready")
+
+
+@router.get("/posts/{post_id}/text")
+def post_text(request: Request, post: Post):
+    return render(request, "partials/art_text.html", **art_view.text_ctx(svc_of(request), post))
+
+
+@router.post("/posts/{post_id}/suggest")
+def suggest_text(request: Request, post: Post):
+    svc = svc_of(request)
+    if post.state is ArtState.approved:
+        raise ArtError(APPROVED)
+    now = svc.clock()
+    should_submit = False
+    with svc.session_factory() as session:
+        current = session.get(ArtPost, post.id)
+        if current is None:
+            raise HTTPException(404)
+        if current.state is ArtState.approved:
+            raise ArtError(APPROVED)
+        if (current.caption or "").strip():
+            raise ArtError("Esta publicación ya tiene texto")
+        if not write.is_writing(current, now):
+            current.writing_at = now
+            current.updated_at = now
+            session.commit()
+            should_submit = True
+    if should_submit:
+        queue_of(request).submit("art", None, partial(write.write_text, svc, post.id))
+    return render(
+        request, "partials/art_text.html", **art_view.text_ctx(svc, _post(request, post.id))
+    )
 
 
 def _rearranged(ids: list[str], do: str, asset_id: str) -> list[str]:

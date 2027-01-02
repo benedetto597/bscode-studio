@@ -342,6 +342,7 @@ class ArtPost(Base):
     format: Mapped[str | None] = mapped_column(String(8))
     edit: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, server_default="{}")
     plan_id: Mapped[str | None] = mapped_column(String(36))
+    writing_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
 
 class ArtPostItem(Base):

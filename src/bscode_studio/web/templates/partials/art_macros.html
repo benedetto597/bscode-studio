@@ -57,6 +57,13 @@
   {% for c in items %}
   <li class="draft-card">
     {{ row(c) }}
+    {% if c.delete_url %}
+    <div class="quick-actions">
+      <button type="button" class="btn btn-danger" hx-post="{{ c.delete_url }}" hx-swap="none"
+              aria-label="Eliminar «{{ c.title }}»"
+              data-confirm="{{ c.delete_confirm }}" data-confirm-danger>Eliminar</button>
+    </div>
+    {% endif %}
   </li>
   {% endfor %}
 </ul>

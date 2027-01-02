@@ -53,4 +53,9 @@
   {% include "partials/art_upload.html" %}
 </section>
 {% endif %}
+
+<div class="art-actions">
+  <button type="button" class="btn btn-danger" hx-post="/art/batches/{{ batch.id }}/delete" hx-swap="none"
+          data-confirm="{{ delete_confirm }}" data-confirm-danger>Eliminar lote</button>
+</div>
 {% endblock %}

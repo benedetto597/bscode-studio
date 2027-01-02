@@ -64,7 +64,7 @@ def test_marked_pieces_become_an_edit_that_waits_for_its_song(panel, batch, clau
     assert "Subir la pieza" not in page and "Quitar la pieza 1" in page  # the cuts have the order
     card = text(panel.get(f"/art/batches/{batch}"))
     assert "Reel editado" in card and "Falta la canción" in card
-    assert claude.calls == 0
+    assert panel.row(url.rsplit("/", 1)[1]).edit == {}  # nothing is cut before the song
     refused = panel.send(f"/art/batches/{batch}/posts", {"asset": [other], "mode": "edit"}, 422)
     assert "necesita al menos un video" in text(refused.text)
 

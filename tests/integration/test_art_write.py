@@ -130,7 +130,7 @@ def test_other_pieces_get_their_own_text(panel, full, claude):  # noqa: F811
 
 
 def test_an_edit_gets_its_text_before_its_song(panel, full, claude):  # noqa: F811
-    (edit,) = make(panel, full, "edit", 1, 2)
+    (edit,) = make(panel, full, "edit", 1, 2, 3)
     panel.work()
     (edit,) = made(panel, full)
     assert edit.caption == "De la línea al color" and edit.state is ArtState.draft

@@ -39,6 +39,7 @@ from bscode_studio.art.propose import (
     parse_options,
     proposal_prompt,
     proposal_schema,
+    recent_captions,
     to_json,
 )
 from bscode_studio.authoring.base import AuthorError
@@ -56,7 +57,6 @@ from bscode_studio.domain.enums import ArtState, PlanState, Platform
 from bscode_studio.pipeline.services import Services
 
 _MAX_HINT = 200
-_RECENT_CAPTIONS = 20
 
 
 class NeedsConfirm(ArtError):
@@ -140,29 +140,6 @@ def start_plan(svc: Services, batch_id: str, hint: str = "") -> tuple[str, bool]
             raise
 
 
-def _recent_captions(session: Session, account_key: str) -> list[str]:
-    rows = session.scalars(
-        select(SocialPost.caption_short)
-        .where(
-            SocialPost.account_key == account_key,
-            SocialPost.caption_short.is_not(None),
-            SocialPost.caption_short != "",
-        )
-        .order_by(SocialPost.published_at.desc(), SocialPost.fetched_at.desc())
-    )
-    seen: set[str] = set()
-    out: list[str] = []
-    for raw in rows:
-        text = raw.strip()
-        if not text or text in seen:
-            continue
-        seen.add(text)
-        out.append(text)
-        if len(out) >= _RECENT_CAPTIONS:
-            break
-    return out
-
-
 def _account_results(session: Session, account_key: str, now: datetime) -> Results | None:
     rows = session.execute(
         select(ArtPost, SocialPost)
@@ -210,7 +187,7 @@ def _load_context(svc: Services, plan_id: str) -> _PlanContext | None:
             Source(piece=n, asset_id=a.id, kind=a.kind, duration=a.duration)  # type: ignore[arg-type]
             for n, a in numbered
         ]
-        samples = _recent_captions(session, batch.account_key)
+        samples = recent_captions(session, batch.account_key)
         results = _account_results(session, batch.account_key, svc.clock())
         return _PlanContext(
             note=batch.note or "",
@@ -276,6 +253,10 @@ def think(svc: Services, plan_id: str) -> None:
             except AuthorError:
                 pass
     except Exception:
+        with svc.session_factory() as session:
+            plan_exists = session.get(ArtPlan, plan_id) is not None
+        if not plan_exists:
+            return
         _save_plan(svc, ctx, plan_id, fallback, "rules")
         raise
     _save_plan(svc, ctx, plan_id, options, source)

@@ -10,7 +10,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from bscode_studio.art import plans, posts
+from bscode_studio.art import batches as art_batches
+from bscode_studio.art import plans, posts, write
 from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
 from bscode_studio.art.build import (
     cover_at,
@@ -79,6 +80,8 @@ class Card:
     detail: str
     chip: Chip | None = None
     note: str = ""
+    delete_url: str = ""
+    delete_confirm: str = ""
 
 
 @dataclass(frozen=True)
@@ -270,6 +273,8 @@ def account_ctx(svc: Services, key: str) -> dict[str, Any]:
                     thumb=assets[0].id,
                     title=batch.note or title,
                     detail=f"{title}, {count}" if batch.note else count,
+                    delete_url=f"/art/batches/{batch.id}/delete",
+                    delete_confirm=art_batches.delete_question(session, batch, title),
                 )
             )
         calendar = _calendar(svc, session, key)
@@ -360,6 +365,7 @@ def batch_posts_ctx(
 
 
 def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
+    title = batch_title(svc, batch)
     with svc.session_factory() as session:
         assets = batch_assets(session, batch.id)
         number = {a.id: n for n, a in enumerate(assets, 1)}
@@ -382,12 +388,14 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
             for a in assets
             if a.id not in used
         ]
+        delete_confirm = art_batches.delete_question(session, batch, title)
     return {
         "batch": batch,
-        "title": batch_title(svc, batch),
+        "title": title,
         "free": free,
         "has_free_video": any(p.is_video for p in free),
         "room": MAX_PIECES - len(assets),
+        "delete_confirm": delete_confirm,
         **batch_posts_ctx(svc, batch),
     }
 
@@ -558,6 +566,39 @@ def _automatic(svc: Services, post: ArtPost) -> datetime:
     return next_free(svc.clock(), taken, rhythm, tz_of(svc))
 
 
+def _piece_views(pieces: Pieces) -> list[Piece]:
+    return [
+        Piece(
+            a.id,
+            n,
+            _piece_label(n, a),
+            is_video=a.kind == "video",
+            alt=i.alt_text,
+            crop=i.crop,
+            facebook_reel=i.facebook_reel,
+        )
+        for n, (i, a) in enumerate(pieces, 1)
+    ]
+
+
+def text_ctx(svc: Services, post: ArtPost, *, pieces: Pieces | None = None) -> dict[str, Any]:
+    """What ``#art-text`` needs: either the writing spinner or the text form."""
+    if pieces is None:
+        with svc.session_factory() as session:
+            pieces = load_pieces(session, post.id)
+    writing = write.is_writing(post, svc.clock())
+    hashtags = " ".join(post.hashtags or ())
+    return {
+        "post": post,
+        "url": f"/art/posts/{post.id}",
+        "writing": writing,
+        "can_suggest": not writing and not (post.caption or "").strip() and not hashtags,
+        "pieces": _piece_views(pieces),
+        "text_length": len(posts.full_text(post)),
+        "hashtags": hashtags,
+    }
+
+
 def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
     tz = tz_of(svc)
     with svc.session_factory() as session:
@@ -578,20 +619,9 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
     state = state_ctx(svc, post)
     return {
         **state,
+        **text_ctx(svc, post, pieces=pieces),
         "title": post_label(post, pieces),
         "batch": batch,
-        "pieces": [
-            Piece(
-                a.id,
-                n,
-                _piece_label(n, a),
-                is_video=a.kind == "video",
-                alt=i.alt_text,
-                crop=i.crop,
-                facebook_reel=i.facebook_reel,
-            )
-            for n, (i, a) in enumerate(pieces, 1)
-        ],
         "others": [
             Piece(
                 a.id,
@@ -602,8 +632,6 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
             for n, a in enumerate(assets, 1)
             if a.id not in mine
         ],
-        "text_length": len(posts.full_text(post)),
-        "hashtags": " ".join(post.hashtags or ()),
         "sound_options": EDIT_SOUND_OPTIONS if edit_post else SOUND_OPTIONS,
         "sound_opts": {
             "sound": sound.get("kind", "link" if edit_post else "video"),

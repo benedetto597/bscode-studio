@@ -84,29 +84,7 @@
     {% endif %}
   </section>
 
-  <form id="art-text" class="card art-card" data-saves hx-post="{{ url }}/text" hx-trigger="input delay:1s, change, submit" hx-swap="none">
-    {{ head('Texto', 'se guarda solo', 'text') }}
-    <div class="art-field">
-      <label for="art-caption">Texto</label>
-      <textarea id="art-caption" name="caption" rows="6">
-{{ post.caption }}</textarea>
-    </div>
-    <label>Hashtags <small>hasta 5, separados por espacios</small>
-      <input name="hashtags" autocomplete="off" autocapitalize="none" placeholder="#acuarela #retrato" value="{{ hashtags }}">
-    </label>
-    <p class="caption-total">Texto y hashtags <output class="counter" data-count="caption hashtags" data-limit="2200">{{ text_length }}/2200</output></p>
-    {% if pieces|rejectattr('is_video')|list %}
-    <details id="art-alt">
-      <summary>Descripción para lectores de pantalla</summary>
-      {% for p in pieces if not p.is_video %}
-      <label>Qué se ve en la pieza {{ p.number }} <small>opcional</small>
-        <input name="alt_{{ p.id }}" maxlength="1000" autocomplete="off" value="{{ p.alt }}">
-      </label>
-      {% endfor %}
-    </details>
-    {% endif %}
-    <p class="hint art-saved" data-saved></p>
-  </form>
+  {% include "partials/art_text.html" %}
 
   <form id="art-plan" class="card art-card" data-saves hx-post="{{ url }}/plan" hx-trigger="change, submit">
     {{ head('Cuándo y dónde', 'se guarda solo', 'clock') }}
