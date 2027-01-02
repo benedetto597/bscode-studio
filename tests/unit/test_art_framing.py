@@ -15,6 +15,7 @@ from bscode_studio.art.framing import (
     Framing,
     Spot,
     busiest,
+    extend,
     from_dict,
     is_empty,
     limits,
@@ -166,3 +167,21 @@ def test_what_is_saved_and_read_again():
     assert from_dict(None) == WHOLE  # an edit saved before this existed
     assert from_dict({"view": "spin"}) == WHOLE
     assert from_dict({"view": "detail", "a": None}) == WHOLE
+
+
+@pytest.mark.parametrize("side", ["top", "left"])
+def test_the_added_paper_has_no_streaks(side):
+    """On a grainy photo the edge pixels were repeated outwards as thin lines."""
+    grain = np.random.default_rng(5).normal(0, 9, (900, 600, 1))
+    photo = Image.fromarray(np.clip(205 + grain, 0, 255).astype(np.uint8).repeat(3, axis=2))
+    added = 120
+    box = (0, -added, 600, 900) if side == "top" else (-added, 0, 600, 900)
+    look = np.asarray(extend(photo, box).convert("L")).astype(float)
+    look = look if side == "top" else look.T
+    outside = look[added - 20 : added - 2]
+    bumps = outside - outside.mean(axis=1, keepdims=True)
+    lines = np.corrcoef(bumps[0], bumps[8])[0, 1]  # a streak is the same in every row
+    assert abs(lines) < 0.5
+    assert abs(outside.mean() - 205) < 4  # still the color of the paper
+    kept = np.asarray(photo.convert("L")).astype(float)
+    assert (look[added:] == (kept if side == "top" else kept.T)).all()  # the photo is not touched
