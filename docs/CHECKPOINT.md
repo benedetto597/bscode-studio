@@ -4,8 +4,16 @@
 
 - `GET /busy` says what the panel is working on; `restart-panel.ps1` and `update-stable.ps1 -Restart` wait
   up to 15 minutes for it before they stop anything or change the code. `-Force` does not wait.
-- **Next, in `feat/arte-lote`**: a shorter batch page, delete a batch, suggested texts for every way of
-  making a post, and styles that a phone never keeps old.
+
+## Art: a short batch page (`feat/arte-lote`, 2027-01-01)
+
+- Design: private docs repo, `2027-01-01-arte-lote-corto-design.md`. It comes from his first batch on the
+  phone: three and a half screens long, empty texts from the buttons, no way to delete it, old styles.
+- **Done**: `art/batches.py` (delete), `art/write.py` and migration `0008` (a text for every post),
+  `static_url` and `no-cache` (a phone never keeps old styles), the batch page with one question,
+  cards that refresh by themselves and the song in the card.
+- **Rehearsed** on a copy of the real database and batch with the real Claude.
+- **Next**: his opinion on the page and on his first two edits; then the photo with a camera move.
 
 ## Art: proposals per batch and edited reels (merged to `main`, 2027-01-01)
 

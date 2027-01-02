@@ -16,24 +16,36 @@ Sin cuentas en `ART_ACCOUNTS`, el estudio se comporta como si la sección no exi
 | --- | --- |
 | Subir | Hasta 20 piezas por lote. Fotos JPG, PNG, WebP o HEIC de hasta 60 megapíxeles; videos MP4 o MOV de 3 segundos a 300 MB. Cada archivo viaja aparte: si uno falla, se reintenta solo ese. |
 | Propuestas | Al subir un lote, Claude mira las piezas y propone de una a tres formas de repartirlas, con textos y motivos. Se elige una con «Usar esta propuesta». |
-| Armar | O sin propuesta: «Juntar en una publicación», «Una por pieza» o «Hacer un reel editado». Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
+| Armar | O sin propuesta, en «Armarla yo»: «Juntar en una publicación», «Una por pieza» o «Hacer un reel editado». El texto y los hashtags llegan escritos. Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
 | Revisar | El estudio prepara los archivos finales y son esos los que se ven. La obra sale completa, con margen color papel, salvo que se marque «Recortar para llenar». |
 | Música | Solo en los reels: la del video, el link de una canción, un audio propio o ninguna. |
-| Aprobar | De una en una, o «Aprobar las listas» para las fotos y carruseles que ya tienen texto. Toma el siguiente día libre según el ritmo de la cuenta (domingo, martes y jueves a las 19:00 si no se cambia), o la fecha que se elija. |
+| Aprobar | De una en una, o «Aprobar la lista» en la página del lote, para las fotos y carruseles que ya están. Los reels se aprueban en su página, después de oírlos. Toma el siguiente día libre según el ritmo de la cuenta (domingo, martes y jueves a las 19:00 si no se cambia), o la fecha que se elija. |
 
 ## Propuestas de un lote
 
 - Claude recibe una hoja con miniaturas y cuadros de los videos, la nota del lote y los resultados de las publicaciones anteriores de la cuenta. Nunca decide fechas ni publica.
 - «Basado en» dice si el motivo viene de los datos de la cuenta, y de cuántas publicaciones, o de un criterio general.
 - Los textos no pueden inventar técnica, medidas ni año: si la nota del lote no los dice, el estudio quita la frase y lo avisa. Para que aparezcan, van en la nota.
-- Las piezas casi iguales o que no aportan quedan en «Sin usar», con su motivo.
+- Las piezas casi iguales o que no aportan no se usan, y la propuesta dice por qué.
 - Cambiar de propuesta reemplaza las publicaciones que salieron de la anterior. Si alguna tiene cambios propios, primero pregunta. Cuando ya hay una aprobada en el lote, ninguna se reemplaza: solo se reparten las piezas libres.
-- Si Claude no responde, queda «Una por pieza», sin textos, y se puede volver a pedir.
+- Si Claude no responde, queda «Una por pieza», con un texto sencillo sacado de la nota, y se puede volver a pedir.
+
+## Textos sugeridos
+
+- Ninguna publicación empieza en blanco. Si las piezas son las de una propuesta, usa ese texto; si no, Claude mira las piezas y lo escribe (en el ensayo del 2027-01-01, de 11 a 28 segundos y entre 11 000 y 22 000 tokens).
+- Lo que se escribe mientras tanto gana: el texto sugerido nunca lo reemplaza.
+- Si el panel se reinicia a medias, el editor ofrece «Sugerir texto».
+
+## Eliminar un lote
+
+- «Eliminar lote» está al final de su página, y «Eliminar» en la lista de lotes. Antes de borrar dice cuántas piezas y publicaciones se van, y cuáles ya no saldrán.
+- Borra del panel los originales, las copias, los textos y lo programado, y no se puede deshacer. Lo ya publicado sigue en Instagram y Facebook.
+- Mientras algo del lote se está publicando, no deja: hay que esperar a que termine.
 
 ## Reel editado
 
 1. Se marcan los clips y las fotos de una obra y se pulsa «Hacer un reel editado», o se usa una propuesta que lo incluya.
-2. Se pone la canción. Hasta entonces dice «Falta la canción».
+2. Se pone la canción: el link se puede pegar en la misma página del lote. Hasta entonces dice «Falta la canción».
 3. Claude mira cuadros de los clips y elige los momentos y su orden. El estudio encuentra el pulso de la canción y pone cada corte en un golpe; lo normal es un reel de 15 a 30 segundos. Si la canción no tiene un pulso claro, corta por tiempo y lo avisa.
 4. En «Tramos» se alarga, acorta, mueve o quita cada uno. «Otra versión» le pide a Claude otra selección, con una indicación si se quiere; las versiones anteriores se pueden volver a usar.
 
@@ -50,7 +62,7 @@ La obra no se altera: no hay filtros, ni velocidad cambiada, ni nada generado. H
 - **Sin permiso**: lo aprobado espera y sale cuando se autoriza la cuenta.
 - **Nada se publica dos veces**: cada paso queda anotado antes de darlo, y si la conexión se corta justo al publicar, primero se busca la publicación en la cuenta.
 - **Derechos**: Meta puede silenciar un reel con una canción comercial. El aviso aparece en la publicación.
-- **Espacio**: las copias preparadas se borran 30 días después de publicar en todas las redes. Los originales no se borran nunca y entran en el respaldo.
+- **Espacio**: las copias preparadas se borran 30 días después de publicar en todas las redes. Los originales se quedan hasta que se elimine el lote, y entran en el respaldo.
 
 ## Dónde está cada cosa
 
