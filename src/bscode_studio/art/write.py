@@ -38,11 +38,18 @@ from bscode_studio.pipeline.services import Services
 WRITING_TIMEOUT = timedelta(minutes=3)
 DEFAULT_CAPTION = "Un poco de lo que estoy creando 🎨"
 DEFAULT_HASHTAGS = ("#arte", "#art", "#artista")
-_KIND_WORDS: dict[Kind, str] = {
+_KIND_WORDS: dict[str, str] = {
     "photo": "one photo",
     "carousel": "a carousel, in the order of the pieces below",
     "reel": "a reel with one clip",
-    "edit": "a reel that cuts these pieces to the beat of a song",
+    "edit": (
+        "a reel that cuts these pieces to the beat of a song"
+        " — it is a video, so do not invite to swipe"
+    ),
+    "photo_edit": (
+        "a reel where the camera moves over the photos with a song"
+        " — it is a video, so do not invite to swipe"
+    ),
 }
 
 
@@ -175,9 +182,14 @@ def text_prompt(
 ) -> str:
     """Render the single-post text prompt from ``art_text.md``."""
     extras = prompt_sections(note=note, samples=samples, error=error)
+    kind_key = (
+        "photo_edit"
+        if kind == "edit" and sources and all(s.kind == "photo" for s in sources)
+        else kind
+    )
     return render_prompt(
         load_template("art_text.md"),
-        kind=_KIND_WORDS[kind],
+        kind=_KIND_WORDS[kind_key],
         pieces=format_pieces(sources),
         extras=extras,
     ).strip()
@@ -233,7 +245,13 @@ def _load_context(svc: Services, post_id: str) -> _WriteContext | None:
         if not numbered:
             return None
         sources = [
-            Source(piece=n, asset_id=a.id, kind=a.kind, duration=a.duration)  # type: ignore[arg-type]
+            Source(
+                piece=n,
+                asset_id=a.id,
+                kind=a.kind,
+                duration=a.duration,
+                size=(a.width, a.height) if a.width and a.height else None,
+            )
             for n, a in numbered
         ]
         kind: Kind = "edit" if is_edit(post) else format_of(post, pieces)

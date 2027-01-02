@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from bscode_studio.art.cuts import MIN_MATERIAL, Source, material
+from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.look import Look
 from bscode_studio.art.texts import clean_hashtags, invented, without_invented
 from bscode_studio.authoring.base import load_template, render_prompt
@@ -230,11 +231,15 @@ def recent_captions(session: Session, account_key: str) -> list[str]:
 
 
 def format_pieces(sources: Sequence[Source]) -> str:
-    """Bullet list describing each piece's number, kind, and duration."""
+    """Bullet list describing each piece's number, kind, and size or duration."""
     lines: list[str] = []
     for src in sources:
         if src.kind == "photo" or src.duration is None:
-            lines.append(f"- piece {src.piece}: photo")
+            small = (
+                src.kind == "photo" and src.size is not None and framing_limits(src.size) is None
+            )
+            suffix = ", small" if small else ""
+            lines.append(f"- piece {src.piece}: photo{suffix}")
         else:
             lines.append(f"- piece {src.piece}: video, {src.duration:.1f} s")
     return "\n".join(lines)
@@ -339,11 +344,13 @@ def _check_kind(kind: Kind, post_sources: Sequence[Source]) -> None:
     elif kind == "edit":
         if not (1 <= count <= _MAX_EDIT):
             raise ValueError(f"edit needs 1 to {_MAX_EDIT} pieces")
-        if not any(s.kind == "video" for s in post_sources):
-            raise ValueError("edit needs at least one video")
         if round(material(post_sources), 1) < MIN_MATERIAL:
             raise ValueError(f"edit needs at least {MIN_MATERIAL:g} s of material")
-        if count == 1 and (post_sources[0].duration or 0.0) <= LONG_CLIP:
+        if (
+            count == 1
+            and post_sources[0].kind == "video"
+            and (post_sources[0].duration or 0.0) <= LONG_CLIP
+        ):
             raise ValueError(f"single-piece edit needs a clip longer than {LONG_CLIP:g} s")
 
 

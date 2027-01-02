@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+import logging
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from typing import Any
 
+from PIL import Image
 from sqlalchemy import update
 
 from bscode_studio.art.ask import ask_claude
@@ -25,8 +27,9 @@ from bscode_studio.art.cuts import (
     place,
     rule_cuts,
 )
-from bscode_studio.art.framing import from_dict
-from bscode_studio.art.intake import ArtError
+from bscode_studio.art.framing import Spot, busiest, from_dict, is_empty
+from bscode_studio.art.framing import limits as framing_limits
+from bscode_studio.art.intake import ArtError, open_photo, original_path
 from bscode_studio.art.look import edit_look
 from bscode_studio.authoring.base import AuthorError
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem
@@ -34,8 +37,11 @@ from bscode_studio.domain.enums import ArtState
 from bscode_studio.pipeline.services import Services
 from bscode_studio.terminal_art.audio import AudioCut, check_audio
 
+log = logging.getLogger(__name__)
+
 KEEP_VERSIONS = 5
 _EPS = 1e-6
+_EMPTY_SIDE = 400
 
 
 def _sources(pieces: Sequence[tuple[ArtPostItem, ArtAsset] | ArtAsset]) -> list[Source]:
@@ -186,6 +192,53 @@ def drop_pieces(post: ArtPost, kept: set[str]) -> None:
     post.edit = new_edit
 
 
+def _photo_tools(
+    svc: Services,
+    pieces: Sequence[tuple[ArtPostItem, ArtAsset]],
+    *,
+    need_spots: bool,
+) -> tuple[Callable[[str, Spot], bool], Callable[[], dict[str, list[Spot]]]]:
+    """Lazy per-version photo readers: open each photo at most once and keep only a small copy."""
+    photos = {asset.id: asset for _, asset in pieces if asset.kind == "photo"}
+    reduced: dict[str, Image.Image | None] = {}
+    spots: dict[str, list[Spot]] = {}
+
+    def _open(asset_id: str) -> Image.Image | None:
+        asset = photos.get(asset_id)
+        if asset is None:
+            return None
+        path = original_path(svc, asset)
+        try:
+            return open_photo(path)
+        except (ArtError, OSError) as exc:
+            log.warning("skipping unreadable photo %s: %s", path.name, exc)
+            return None
+
+    def check_empty(asset_id: str, spot: Spot) -> bool:
+        if asset_id not in reduced:
+            image = _open(asset_id)
+            if image is None:
+                reduced[asset_id] = None
+                spots[asset_id] = []
+            else:
+                if need_spots:
+                    spots[asset_id] = busiest(image, 2)
+                image.thumbnail((_EMPTY_SIDE, _EMPTY_SIDE), Image.Resampling.BOX)
+                reduced[asset_id] = image
+        small = reduced[asset_id]
+        return False if small is None else is_empty(small, spot)
+
+    def photo_spots() -> dict[str, list[Spot]]:
+        for asset_id in photos:
+            if asset_id in spots:
+                continue
+            image = _open(asset_id)
+            spots[asset_id] = [] if image is None else busiest(image, 2)
+        return spots
+
+    return check_empty, photo_spots
+
+
 def _think_version(
     svc: Services,
     edit_state: dict[str, Any],
@@ -203,6 +256,7 @@ def _think_version(
         [_cut_from_dict(c) for c in edit_state.get("cuts") or ()] if current_ver is not None else []
     )
     look = edit_look(svc, [(pos + 1, asset) for pos, (_, asset) in enumerate(pieces)])
+    check_empty, photo_spots = _photo_tools(svc, pieces, need_spots=(current_ver is None))
     plan: EditPlan | None = None
     if look.sheets:
         try:
@@ -220,8 +274,8 @@ def _think_version(
                     before=before,
                 ),
                 edit_schema(sources),
-                look.sheets,
-                lambda raw: parse_plan(raw, sources, pulse, room),
+                [*look.sheets, *look.rulers],
+                lambda raw: parse_plan(raw, sources, pulse, room, empty=check_empty),
             )
         except AuthorError:
             plan = None
@@ -230,7 +284,9 @@ def _think_version(
         return add_version(edit_state, plan.cuts, by="claude", hint=hint, why=plan.why)
     if current_ver is not None:
         return {**edit_state, "ask": None, "unanswered": True}
-    return add_version(edit_state, rule_cuts(sources, look.shots, room), by="rules")
+    return add_version(
+        edit_state, rule_cuts(sources, look.shots, room, spots=photo_spots()), by="rules"
+    )
 
 
 def ensure_cuts(
@@ -290,19 +346,38 @@ def ensure_cuts(
     return placed
 
 
-def _format_unused(nums: Sequence[int]) -> str:
+def _format_numbers(nums: Sequence[int]) -> str:
     if len(nums) == 1:
-        return f"No usé la pieza {nums[0]}"
+        return str(nums[0])
     head = ", ".join(str(n) for n in nums[:-1])
-    return f"No usé las piezas {head} y {nums[-1]}"
+    return f"{head} y {nums[-1]}"
+
+
+def _format_unused(nums: Sequence[int]) -> str:
+    listed = _format_numbers(nums)
+    if len(nums) == 1:
+        return f"No usé la pieza {listed}"
+    return f"No usé las piezas {listed}"
+
+
+def _format_small(nums: Sequence[int], *, single_piece: bool) -> str:
+    if single_piece:
+        return "La foto es pequeña: no me acerqué para que no se vea borrosa"
+    listed = _format_numbers(nums)
+    if len(nums) == 1:
+        return f"La pieza {listed} es pequeña: no me acerqué para que no se vea borrosa"
+    return f"Las piezas {listed} son pequeñas: no me acerqué para que no se vean borrosas"
 
 
 def edit_notices(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) -> list[str]:
-    """Return user-facing Spanish notices about an edited reel's beat, source, or unused pieces."""
+    """Return user-facing Spanish notices about an edited reel's beat, source, or pieces."""
     edit = post.edit or {}
     current_ver = _find_version(edit)
     if current_ver is None:
         return []
+
+    photos_only = bool(pieces) and all(asset.kind == "photo" for _, asset in pieces)
+    noun = "reel" if photos_only else "edit"
 
     out: list[str] = []
     pulse = edit.get("pulse")
@@ -315,16 +390,28 @@ def edit_notices(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) 
         out.append("No encontré un ritmo claro en esta canción: corté por tiempo")
     if current_ver.get("by") == "rules":
         out.append(
-            "Este edit salió sin Claude, con reglas fijas. Pide «Otra versión» para reintentar"
+            f"Este {noun} salió sin Claude, con reglas fijas. Pide «Otra versión» para reintentar"
         )
     if edit.get("unanswered"):
         out.append(
-            "Claude no respondió: dejé el edit como estaba. Pide «Otra versión» para reintentar"
+            f"Claude no respondió: dejé el {noun} como estaba. Pide «Otra versión» para reintentar"
         )
     if edit.get("shortened"):
-        out.append("La canción se acaba antes: acorté el edit")
+        out.append(f"La canción se acaba antes: acorté el {noun}")
 
     used = {c.get("asset_id") for c in edit.get("cuts") or ()}
+    small = [
+        pos + 1
+        for pos, (_, asset) in enumerate(pieces)
+        if asset.id in used
+        and asset.kind == "photo"
+        and asset.width
+        and asset.height
+        and framing_limits((asset.width, asset.height)) is None
+    ]
+    if small:
+        out.append(_format_small(small, single_piece=(len(pieces) == 1)))
+
     unused = [pos + 1 for pos, (_, asset) in enumerate(pieces) if asset.id not in used]
     if unused:
         out.append(_format_unused(unused))

@@ -184,7 +184,13 @@ def _load_context(svc: Services, plan_id: str) -> _PlanContext | None:
             if a.similar_to and a.similar_to in open_num and open_num[a.similar_to] != n
         }
         sources = [
-            Source(piece=n, asset_id=a.id, kind=a.kind, duration=a.duration)  # type: ignore[arg-type]
+            Source(
+                piece=n,
+                asset_id=a.id,
+                kind=a.kind,
+                duration=a.duration,
+                size=(a.width, a.height) if a.width and a.height else None,
+            )
             for n, a in numbered
         ]
         samples = recent_captions(session, batch.account_key)
