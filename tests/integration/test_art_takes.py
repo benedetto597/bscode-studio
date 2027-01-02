@@ -80,7 +80,9 @@ def _whole(image: Image.Image, width: int, height: int) -> None:
     """The artwork is complete, centered and with its margins of paper."""
     away = np.abs(np.asarray(image, np.int16) - np.array(PAPER_RGB)).max(axis=2) > 25
     rows, cols = np.flatnonzero(away.any(axis=1)), np.flatnonzero(away.any(axis=0))
-    inner = image.crop((cols[0], rows[0], cols[-1] + 1, rows[-1] + 1))
+    # Plain ints: Pillow 13.1 does not take the ones of NumPy.
+    box = (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+    inner = image.crop(box)
     assert inner.width / inner.height == pytest.approx(width / height, rel=0.03)
     x, y = inner.width // 20, inner.height // 20
     spots = ((x, y), (-x, y), (x, -y), (-x, -y))

@@ -59,7 +59,9 @@ def _inside(image: Image.Image) -> Image.Image:
     """The part that is not paper margin."""
     away = np.abs(np.asarray(image, np.int16) - np.array(PAPER_RGB)).max(axis=2) > 25
     rows, cols = np.flatnonzero(away.any(axis=1)), np.flatnonzero(away.any(axis=0))
-    return image.crop((cols[0], rows[0], cols[-1] + 1, rows[-1] + 1))
+    # Plain ints: Pillow 13.1 does not take the ones of NumPy.
+    box = (int(cols[0]), int(rows[0]), int(cols[-1]) + 1, int(rows[-1]) + 1)
+    return image.crop(box)
 
 
 def _corners(image: Image.Image) -> list[tuple[int, ...]]:
