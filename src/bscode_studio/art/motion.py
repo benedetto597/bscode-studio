@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import math
-from bisect import bisect_left
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -25,7 +24,7 @@ _PULSE_OFFSET = 0.13
 _PULSE_PEAK_PHASE = 0.2
 _PULSE_SECOND_PHASE = 0.48
 _PULSE_SIGMA = 0.09
-_MIN_BEAT_GAP = 0.5
+_MIN_PULSE_GAP = 0.6  # seconds
 _TURN_PERIOD = 2.667
 _TWINKLE_TURN_PERIOD = 2.667
 _DRIFT_CYCLE = 1.8
@@ -213,31 +212,16 @@ def _pulse_wave(phase: float) -> float:
 
 
 def _pulse_factor(second: float, index: int, beats: Sequence[float]) -> float:
-    """Heartbeat waveform at ``second``, free-running or synced to ``beats``."""
-    if not beats:
-        phase = ((second + _PULSE_OFFSET * index) % _PULSE_CYCLE) / _PULSE_CYCLE
-        return _pulse_wave(phase)
+    """Heartbeat waveform at ``second``, free-running or synced to ``beats``.
 
-    used: list[float] = []
-    for raw in beats:
-        beat = float(raw)
-        if not math.isfinite(beat):
-            continue
-        if not used or beat - used[-1] >= _MIN_BEAT_GAP:
-            used.append(beat)
-    if not used:
-        phase = ((second + _PULSE_OFFSET * index) % _PULSE_CYCLE) / _PULSE_CYCLE
-        return _pulse_wave(phase)
-
-    lo = bisect_left(used, second - 1.4)
-    hi = bisect_left(used, second + 0.6)
-    best = 0.0
-    for idx in range(max(0, lo - 1), min(len(used), hi + 1)):
-        phase = (second - used[idx]) / _PULSE_CYCLE + _PULSE_PEAK_PHASE
-        val = _pulse_wave(phase)
-        if val > best:
-            best = val
-    return best
+    A heart is never faster than ``_MIN_PULSE_GAP``: quick songs get every second or third beat."""
+    if len(beats) < 2:
+        return _pulse_wave(((second + _PULSE_OFFSET * index) % _PULSE_CYCLE) / _PULSE_CYCLE)
+    gap = (beats[-1] - beats[0]) / (len(beats) - 1)
+    step = max(1, math.ceil(_MIN_PULSE_GAP / max(gap, 0.05)))
+    near = (b for b in beats[::step] if second - 1.4 < b < second + 0.6)
+    phases = ((second - beat) / _PULSE_CYCLE + _PULSE_PEAK_PHASE for beat in near)
+    return max(map(_pulse_wave, phases), default=0.0)
 
 
 def _grad_p997(field: np.ndarray) -> float:

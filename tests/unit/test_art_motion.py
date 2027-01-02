@@ -164,6 +164,20 @@ def test_the_heart_follows_the_song(photo):
         assert red(beat + 0.08) > 1.04 * red(beat + 0.8)
 
 
+def test_a_quick_song_gets_a_steady_heart(photo):
+    """At 120 beats per minute it beats once a second, never in uneven jumps."""
+    motion = Motion(photo, Life((HEART,)))
+    jitter = (0.01, -0.01, 0.008, -0.012)
+    beats = tuple(n * 0.5 + jitter[n % 4] for n in range(12))
+    still = np.asarray(photo).astype(int)
+
+    def size(second: float) -> float:
+        return float(abs(whole(photo, motion, second, beats=beats) - still).sum())
+
+    strong, weak = [size(n + 0.01) for n in (1, 2, 3, 4)], [size(n + 0.72) for n in (1, 2, 3, 4)]
+    assert min(strong) > 3 * max(weak)
+
+
 @pytest.mark.parametrize(
     "outline",
     [(), ((0.1, 0.1), (0.2, 0.2)), ((0.3, 0.3),) * 5, ((1.4, 1.4), (1.6, 1.4), (1.5, 1.7))],
