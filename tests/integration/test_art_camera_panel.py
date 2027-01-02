@@ -82,7 +82,7 @@ def test_each_cut_says_how_it_looks_at_the_work(panel, ready):  # noqa: F811
     names = ("Obra completa", "Detalle", "Recorrido", "Obra completa")
     limits = (("1.5", "4"), ("1", "4"), ("3", "8"), ("1.5", "4"))
     for one, name, (low, high), frames in zip(rows, names, limits, (1, 1, 2, 1), strict=True):
-        assert name in one and "Pieza 1" not in one  # there is only one
+        assert one.count(name) == 1 and "pieza 1" not in one.lower()  # there is only one
         assert f'data-min="{low}"' in one and f'data-max="{high}"' in one
         assert len(FRAME.findall(one)) == frames
         for url in FRAME.findall(one):

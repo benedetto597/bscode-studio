@@ -24,7 +24,7 @@ How to direct the camera over photos:
 - Always end with the complete whole work.
 
 Output JSON fields:
-- why: one short Spanish sentence explaining the edit.
+- why: one short Latin American Spanish sentence explaining the edit.
 - cuts: list of cuts with piece, start (seconds, 0 for photos), beats (integer >= 1), view ("whole", "detail", or "travel"; videos always use "whole"), zones (0 to 2 items `{x, y, width}` in percent for photo detail/travel; empty `[]` for videos and "whole"), shows and why (each in Spanish, up to 8 words), finished (true if it shows the finished work), and cover (true on exactly one cut, the best cover frame).
 - Never invent technique, size, client, or date.
 $extras

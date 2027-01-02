@@ -23,7 +23,7 @@
           {% endif %}
           <div class="scene-info">
             <p class="scene-title">{{ c.title }}</p>
-            <p class="hint art-cut-meta"><span>{{ c.detail }}</span> · <output class="art-cut-sec" aria-live="off">{{ c.seconds_label }}</output></p>
+            <p class="hint art-cut-meta">{% if c.detail %}<span>{{ c.detail }}</span> · {% endif %}<output class="art-cut-sec" aria-live="off">{{ c.seconds_label }}</output></p>
           </div>
         </div>
         <div class="scene-actions art-cut-actions">

@@ -712,7 +712,9 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
             view = settled.view if settled is not None else "whole"
             view_name = _VIEW_LABELS[view]
             title = shows or view_name
-            detail = f"{view_name}, pieza {piece_num}" if many else view_name
+            said = "" if title == view_name else view_name  # not twice
+            piece = f"pieza {piece_num}" if many else ""
+            detail = ", ".join(part for part in (said, piece) if part).capitalize()
             if settled is not None and settled.view == "detail" and settled.a is not None:
                 frames: tuple[str, ...] = (_frame_url(asset.id, settled.a),)
             elif (

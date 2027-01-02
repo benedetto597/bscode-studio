@@ -20,7 +20,7 @@ Reasoning and texts:
 - `title`: up to 8 Spanish words.
 - `why`: one short Spanish sentence.
 - `basis`: `"general"` for general judgement; `"data"` only when his numbers below support it, citing how many cases in `why`. Without numbers, `basis` is always `"general"`.
-- Write `caption`, `hashtags`, and `alt` in Spanish, in the voice of his previous texts: natural and short, with a first line that invites to look, without promises or clichés. An `edit` is a video, so its caption never says "desliza".
+- Write `caption`, `hashtags`, and `alt` in Latin American Spanish (talk to people as "tú"; never words of Spain, such as "jersey" or "vosotros"), in the voice of his previous texts: natural and short, with a first line that invites to look, without promises or clichés. An `edit` is a video, so its caption never says "desliza".
 - Up to 5 hashtags; total caption plus hashtags within 2200 characters.
 - `alt` (in `pieces`): describe what is seen in each photo in one Spanish sentence (empty string for videos).
 - Mention technique, size, client, or date ONLY if his note states them; never invent them.

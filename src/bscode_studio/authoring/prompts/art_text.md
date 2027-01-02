@@ -8,7 +8,7 @@ Pieces:
 $pieces
 
 Rules for the texts:
-- Write `caption`, `hashtags`, and `alts` in Spanish, in the voice of his previous texts: natural and short, with a first line that invites to look, without promises or clichés.
+- Write `caption`, `hashtags`, and `alts` in Latin American Spanish (talk to people as "tú"; never words of Spain, such as "jersey" or "vosotros"), in the voice of his previous texts: natural and short, with a first line that invites to look, without promises or clichés.
 - Up to 5 hashtags; total caption plus hashtags within 2200 characters.
 - `alts`: for every photo shown, describe what is seen in one Spanish sentence (empty string for videos).
 - Mention technique, size, client, or date ONLY if his note states them; never invent them.

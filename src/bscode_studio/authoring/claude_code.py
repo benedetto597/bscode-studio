@@ -116,10 +116,17 @@ class ClaudeCodeAuthor:
         schema: dict[str, Any],
         image: bytes | Sequence[bytes] | None = None,
         timeout: int | None = None,
+        *,
+        alone: bool = False,
     ) -> Any:
-        """``image`` (one or more JPEGs) travels inside the message, with no file tool enabled."""
+        """``image`` (one or more JPEGs) travels inside the message, with no file tool enabled.
+
+        ``alone`` leaves out the personal notes and settings of whoever owns this computer.
+        """
         pictures = _normalize_images(image)
         argv, message = self._argv(schema), prompt
+        if alone:
+            argv += ["--setting-sources", ""]
         timeout = max(self.timeout, timeout or 0)
         if pictures:
             argv[2:2] = ["--input-format", "stream-json", "--verbose"]
@@ -277,5 +284,8 @@ class ClaudeCodeAuthor:
         return parse_world(better, check, sb, beats, canvas)
 
     def answer(self, prompt: str, schema: dict[str, Any], images: Sequence[bytes] = ()) -> Any:
-        """Answer one structured question, optionally looking at JPEG ``images``."""
-        return self._call(prompt, schema, image=images or None)
+        """Answer one structured question, optionally looking at JPEG ``images``.
+
+        Its texts are published, so it only knows what ``prompt`` says.
+        """
+        return self._call(prompt, schema, image=images or None, alone=True)

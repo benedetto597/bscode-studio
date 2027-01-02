@@ -92,6 +92,16 @@ def test_claude_author_builds_argv_and_parses_envelope():
     assert sb.beats[0].kind == "title_card"
 
 
+def test_what_is_published_never_reads_the_notes_of_this_computer():
+    for pictures in ((), (b"\xff\xd8\xff",)):
+        runner = FakeRunner(stdout=envelope(structured_output={"ok": True}))
+        answer = ClaudeCodeAuthor("claude", runner=runner).answer(
+            "hi", {"type": "object"}, pictures
+        )
+        argv = runner.calls[0].args[0]
+        assert answer == {"ok": True} and argv[argv.index("--setting-sources") + 1] == ""
+
+
 def test_claude_author_timeout_and_nonzero_raise_author_error():
     timeout = FakeRunner(exc=subprocess.TimeoutExpired(cmd="claude", timeout=300))
     with pytest.raises(AuthorError, match="timed out"):

@@ -12,6 +12,10 @@
   it frame by frame, `art/cuts.py` asks Claude for the views and always ends on the whole work.
 - No migration: the framing of each cut lives in `art_posts.edit`.
 - Also fixed: photos inside an edit came out with a slight colour shift (bt601 numbers labelled bt709).
+- **Rehearsed** (2027-01-01) with painted pictures and the real Claude in a temporary studio: a 14 s reel takes
+  53 s in all; a proposal for two photos, 17 s.
+- Claude gets the art questions without the personal notes of this computer (`ClaudeCodeAuthor.answer`):
+  they reached a hashtag in the rehearsal. The calls for Shorts still carry them.
 - **Next**: the owner sees reels made with his own photos. `main`, push and the panel need his yes.
 
 ## Art: a short batch page (merged to `main`, 2027-01-01)
