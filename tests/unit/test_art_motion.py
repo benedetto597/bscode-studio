@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -151,6 +152,20 @@ def test_strength_and_gain_change_how_much_it_moves(photo):
     assert total(1.0, 0.5) < total(1.0)
     off = Stroke(STAR.name, STAR.move, STAR.outline, STAR.anchor, STAR.toward, on=False)
     assert Motion(photo, Life((off,))).moving == ()
+
+
+@pytest.mark.parametrize("stroke", [HAIR, HEART], ids=lambda s: s.move)
+def test_strength_also_counts_for_a_piece_at_its_limit(photo, stroke):
+    """The brake holds a piece back at the normal strength; softer must still be softer."""
+
+    def bend(strength: float, gain: float = 1.0) -> float:
+        life = Life((replace(stroke, gain=gain),), still=(FACE,))
+        return Motion(photo, life, strength=strength).stretch
+
+    normal = bend(1.0)
+    assert bend(0.6) == pytest.approx(0.6 * normal, rel=0.1)
+    assert bend(1.0, 0.5) == pytest.approx(0.5 * normal, rel=0.1)
+    assert bend(1.5) > 1.2 * normal
 
 
 def test_the_heart_follows_the_song(photo):

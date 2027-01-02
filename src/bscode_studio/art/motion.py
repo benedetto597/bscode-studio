@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw, ImageFilter
 Move = Literal["sway", "pulse", "twinkle", "fall", "rise", "turn"]
 Point = tuple[float, float]  # shares of the photo, 0..1 from its top left corner
 
-MAX_STRETCH = 0.65
+MAX_STRETCH = 0.85  # of a displacement, per pixel; at 1 the picture would fold
+_NORMAL_STRETCH = 0.65  # what a piece reaches at the normal strength
 
 _ATTACHED_MOVES = frozenset({"sway", "pulse", "turn"})
 _LOOSE_MOVES = frozenset({"twinkle", "fall", "rise"})
@@ -435,11 +436,10 @@ def _build_attached(
         length=length,
         normal=normal,
         far=far,
-        scale=base_scale,
+        scale=1.0,
         stretch=0.0,
     )
-    brake, stretch = _compute_brake(candidate)
-    return replace(candidate, scale=base_scale * brake, stretch=stretch)
+    return _braked(candidate, base_scale)
 
 
 def _measure_stretch(piece: _AttachedPiece) -> float:
@@ -459,22 +459,17 @@ def _measure_stretch(piece: _AttachedPiece) -> float:
     return worst
 
 
-def _compute_brake(piece: _AttachedPiece) -> tuple[float, float]:
-    """Compute brake multiplier and resulting stretch so stretch <= MAX_STRETCH."""
-    worst = _measure_stretch(piece)
-    if worst <= MAX_STRETCH:
-        return 1.0, worst
+def _braked(piece: _AttachedPiece, wanted: float) -> _AttachedPiece:
+    """``piece``, measured at scale 1, moving ``wanted`` times its normal movement.
 
-    brake = MAX_STRETCH / worst
-    if piece.move != "turn":
-        return brake, worst * brake
-
-    # Rotation is mildly nonlinear in angle; re-measure to guarantee <= MAX_STRETCH.
-    actual = _measure_stretch(replace(piece, scale=piece.scale * brake))
-    if actual > MAX_STRETCH:
-        brake *= MAX_STRETCH / actual
-        actual = MAX_STRETCH
-    return brake, actual
+    The brake comes first: a piece at its limit is still softer or stronger when he asks."""
+    raw = _measure_stretch(piece)
+    scale = wanted * (_NORMAL_STRETCH / raw if raw > _NORMAL_STRETCH else 1.0)
+    moved = replace(piece, scale=scale)
+    stretch = _measure_stretch(moved) if piece.move == "turn" else raw * abs(scale)
+    if stretch > MAX_STRETCH:
+        moved, stretch = replace(piece, scale=scale * MAX_STRETCH / stretch), MAX_STRETCH
+    return replace(moved, stretch=stretch)
 
 
 def _build_loose(
