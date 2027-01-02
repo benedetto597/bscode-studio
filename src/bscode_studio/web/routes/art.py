@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import re
@@ -15,12 +16,14 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from PIL import Image
 from sqlalchemy import select
 from starlette.datastructures import FormData, UploadFile
 
 from bscode_studio.art import batches, plans, posts, runner, write
 from bscode_studio.art.build import expected_copies, load_pieces, needs_song, post_dir
 from bscode_studio.art.calendar import Rhythm, save_rhythm
+from bscode_studio.art.framing import Spot
 from bscode_studio.art.intake import (
     MAX_VIDEO_BYTES,
     ArtError,
@@ -675,6 +678,44 @@ def asset_thumb(request: Request, asset: Asset):
     except ArtError as exc:
         raise HTTPException(404) from exc
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": THUMB_CACHE})
+
+
+def _parse_spot(x: str | None, y: str | None, w: str | None) -> Spot | None:
+    if x is None and y is None and w is None:
+        return None
+    if x is None or y is None or w is None:
+        raise HTTPException(404)
+    try:
+        fx, fy, fw = float(x), float(y), float(w)
+    except ValueError as exc:
+        raise HTTPException(404) from exc
+    if not all(math.isfinite(v) for v in (fx, fy, fw)):
+        raise HTTPException(404)
+    if not (0.0 <= fx <= 1.0 and 0.0 <= fy <= 1.0 and 0.0 < fw <= 1.0):
+        raise HTTPException(404)
+    return Spot(fx, fy, fw)
+
+
+@router.get("/assets/{asset_id}/frame")
+def asset_frame(
+    request: Request,
+    asset: Asset,
+    x: str | None = None,
+    y: str | None = None,
+    w: str | None = None,
+):
+    if asset.kind != "photo":
+        raise HTTPException(404)
+    spot = _parse_spot(x, y, w)
+    try:
+        path = thumbnail(svc_of(request), asset)
+    except ArtError as exc:
+        raise HTTPException(404) from exc
+    with Image.open(path) as img:
+        canvas = art_view.draw_frame(img, spot)
+    buf = io.BytesIO()
+    canvas.save(buf, format="JPEG", quality=82)
+    return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": THUMB_CACHE})
 
 
 @router.get("/posts/{post_id}/files/{name}")

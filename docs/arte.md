@@ -17,7 +17,7 @@ Sin cuentas en `ART_ACCOUNTS`, el estudio se comporta como si la sección no exi
 | Subir | Hasta 20 piezas por lote. Fotos JPG, PNG, WebP o HEIC de hasta 60 megapíxeles; videos MP4 o MOV de 3 segundos a 300 MB. Cada archivo viaja aparte: si uno falla, se reintenta solo ese. |
 | Propuestas | Al subir un lote, Claude mira las piezas y propone de una a tres formas de repartirlas, con textos y motivos. Se elige una con «Usar esta propuesta». |
 | Armar | O sin propuesta, en «Armarla yo»: «Juntar en una publicación», «Una por pieza», «Hacer un reel editado» o, con solo fotos marcadas, «Hacer un reel con movimiento». El texto y los hashtags llegan escritos. Una foto es una publicación de foto, un video es un reel y varias piezas son un carrusel. |
-| Revisar | El estudio prepara los archivos finales y son esos los que se ven. La obra sale completa, con margen color papel, salvo que se marque «Recortar para llenar». |
+| Revisar | El estudio prepara los archivos finales y son esos los que se ven. La obra sale completa, con margen color papel, salvo que se marque «Recortar para llenar». En un reel, las fotos las encuadra la cámara. |
 | Música | Solo en los reels: la del video, el link de una canción, un audio propio o ninguna. |
 | Aprobar | De una en una, o «Aprobar la lista» en la página del lote, para las fotos y carruseles que ya están. Los reels se aprueban en su página, después de oírlos. Toma el siguiente día libre según el ritmo de la cuenta (domingo, martes y jueves a las 19:00 si no se cambia), o la fecha que se elija. |
 

@@ -18,7 +18,10 @@ PUSH = 0.92
 _ASPECT = 9.0 / 16.0
 _FPS = 30
 _ANALYSIS_SIDE = 400
+_COLOR_SIDE = 64
 _EMPTY_P90 = 3.0
+_EMPTY_LIGHT = 24.0  # a shadow on bare paper changes its light less than this...
+_EMPTY_COLOR = 6.0  # ...and hardly its color; a soft wash does one of the two
 _VIEWS = frozenset({"whole", "detail", "travel"})
 
 View = Literal["whole", "detail", "travel"]
@@ -252,26 +255,44 @@ def _detail_map(image: Image.Image) -> np.ndarray:
     return np.hypot(gx, gy)
 
 
-def _patch_is_empty(contrast: np.ndarray, size: tuple[int, int], spot: Spot) -> bool:
+def _patch(values: np.ndarray, size: tuple[int, int], spot: Spot) -> np.ndarray | None:
+    """The part of a small map of the photo that ``spot`` shows, or None if it shows nothing."""
     width, height = size
-    mh, mw = contrast.shape
+    mh, mw = values.shape[:2]
     if width <= 0 or height <= 0 or not _spot_is_finite(spot) or spot.width <= 0:
-        return True
+        return None
     win_w = spot.width * width
     win_h = win_w / _ASPECT
     left = max(0, int(math.floor((spot.x * width - win_w / 2.0) / width * mw)))
     right = min(mw, max(left + 1, int(math.ceil((spot.x * width + win_w / 2.0) / width * mw))))
     top = max(0, int(math.floor((spot.y * height - win_h / 2.0) / height * mh)))
     bottom = min(mh, max(top + 1, int(math.ceil((spot.y * height + win_h / 2.0) / height * mh))))
-    patch = contrast[top:bottom, left:right]
-    if patch.size == 0:
+    patch = values[top:bottom, left:right]
+    return patch if patch.size else None
+
+
+def _patch_is_empty(contrast: np.ndarray, size: tuple[int, int], spot: Spot) -> bool:
+    patch = _patch(contrast, size, spot)
+    return patch is None or float(np.percentile(patch, 90)) < _EMPTY_P90
+
+
+def _is_one_color(image: Image.Image, spot: Spot) -> bool:
+    """Whether ``spot`` is a single color, whatever the light on it."""
+    small = image.convert("RGB").resize((_COLOR_SIDE, _COLOR_SIDE), Image.Resampling.BOX)
+    patch = _patch(np.asarray(small.convert("YCbCr"), dtype=np.float32), image.size, spot)
+    if patch is None:
         return True
-    return float(np.percentile(patch, 90)) < _EMPTY_P90
+    low, high = np.percentile(patch.reshape(-1, 3), (5, 95), axis=0)
+    light, *color = (high - low).tolist()
+    return light < _EMPTY_LIGHT and max(color) < _EMPTY_COLOR
 
 
 def is_empty(image: Image.Image, spot: Spot) -> bool:
-    """Return whether ``spot`` shows almost nothing (bare paper, flat wall, or grain)."""
-    return _patch_is_empty(_detail_map(image), image.size, spot)
+    """Return whether ``spot`` shows almost nothing (bare paper, flat wall, or grain).
+
+    A soft watercolor has hardly any contrast, but its color changes: that is not empty.
+    """
+    return _patch_is_empty(_detail_map(image), image.size, spot) and _is_one_color(image, spot)
 
 
 def busiest(image: Image.Image, count: int = 2) -> list[Spot]:

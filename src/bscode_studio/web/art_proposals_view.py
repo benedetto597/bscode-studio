@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from bscode_studio.art import plans, propose, texts
 from bscode_studio.art.intake import batch_assets
-from bscode_studio.db.models import ArtBatch, ArtPlan
+from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPlan
 from bscode_studio.domain.enums import PlanState
 from bscode_studio.pipeline.services import Services
 from bscode_studio.web.art_view import _NEEDS_SONG, Chip, kind_parts
@@ -67,10 +67,18 @@ class ProposalsView:
     options: list[ProposalOption] = ()  # type: ignore[assignment]
 
 
-def _option_summary(drafts: Sequence[propose.Draft]) -> str:
+def _draft_photos_only(draft: propose.Draft, by_num: Mapping[int, ArtAsset]) -> bool:
+    draft_assets = [by_num[n] for n in draft.pieces if n in by_num]
+    return bool(draft_assets) and all(a.kind == "photo" for a in draft_assets)
+
+
+def _option_summary(drafts: Sequence[propose.Draft], by_num: Mapping[int, ArtAsset]) -> str:
     counts: Counter[tuple[str, int]] = Counter()
     for draft in drafts:
-        key = (draft.kind, len(draft.pieces) if draft.kind == "carousel" else 0)
+        if draft.kind == "edit" and _draft_photos_only(draft, by_num):
+            key = ("camera", 0)
+        else:
+            key = (draft.kind, len(draft.pieces) if draft.kind == "carousel" else 0)
         counts[key] += 1
     parts: list[str] = []
     for (kind, size), n in counts.items():
@@ -78,6 +86,8 @@ def _option_summary(drafts: Sequence[propose.Draft]) -> str:
             parts.append(f"{n} {'foto' if n == 1 else 'fotos'}")
         elif kind == "reel":
             parts.append(f"{n} {'reel' if n == 1 else 'reels'}")
+        elif kind == "camera":
+            parts.append(f"{n} {'foto con movimiento' if n == 1 else 'fotos con movimiento'}")
         elif kind == "edit":
             parts.append(f"{n} {'reel editado' if n == 1 else 'reels editados'}")
         else:
@@ -173,7 +183,11 @@ def build_proposals(svc: Services, session: Session, batch: ArtBatch) -> Proposa
                 else ""
             )
             thumbs = [by_num[n].id for n in draft.pieces if n in by_num]
-            kind_short, kind_sr = kind_parts(draft.kind, len(draft.pieces))
+            kind_short, kind_sr = kind_parts(
+                draft.kind,
+                len(draft.pieces),
+                photos_only=draft.kind == "edit" and _draft_photos_only(draft, by_num),
+            )
             proposed_posts.append(
                 ProposedPost(
                     kind_short=kind_short,
@@ -198,7 +212,7 @@ def build_proposals(svc: Services, session: Session, batch: ArtBatch) -> Proposa
                 recommended=opt.recommended,
                 state=st,
                 checked=idx == checked_idx,
-                summary=_option_summary(opt.posts),
+                summary=_option_summary(opt.posts, by_num),
                 posts=proposed_posts,
                 unused=unused,
             )

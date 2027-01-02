@@ -33,7 +33,7 @@
   {% endif %}
 
   <section id="art-pieces" class="card art-card">
-    {{ head('Piezas', 'sin marcar «Recortar», la obra sale completa con margen color papel', 'layers') }}
+    {{ head('Piezas', none if photos_only else 'sin marcar «Recortar», la obra sale completa con margen color papel', 'layers') }}
     <ol class="scene-list">
       {% for p in pieces %}
       <li class="scene-row">
@@ -41,6 +41,7 @@
           {{ thumb(p.id) }}
           <div class="scene-info">
             <p class="scene-title">{{ p.label }}</p>
+            {% if p.is_video or not is_edit %}
             <form class="stack" hx-post="{{ url }}/piece" hx-trigger="change">
               <input type="hidden" name="asset" value="{{ p.id }}">
               <label class="tt-check"><input type="checkbox" name="crop" {{ 'checked' if p.crop }}> <span>Recortar para llenar<span class="sr-only"> la pieza {{ p.number }}</span></span></label>
@@ -48,6 +49,7 @@
               <label class="tt-check"><input type="checkbox" name="facebook_reel" {{ 'checked' if p.facebook_reel }}> <span>También como reel en Facebook<span class="sr-only"> la pieza {{ p.number }}</span></span></label>
               {% endif %}
             </form>
+            {% endif %}
           </div>
         </div>
         {% if pieces|length > 1 %}

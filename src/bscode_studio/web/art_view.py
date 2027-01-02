@@ -7,11 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from bscode_studio.art import batches as art_batches
-from bscode_studio.art import plans, posts, write
+from bscode_studio.art import framing, plans, posts, write
 from bscode_studio.art.accounts import art_registry, art_token_usable, load_art_token
 from bscode_studio.art.build import (
     cover_at,
@@ -21,12 +22,13 @@ from bscode_studio.art.build import (
     kind_label,
     load_pieces,
     needs_song,
+    only_photos,
     post_dir,
     post_label,
 )
 from bscode_studio.art.calendar import load_rhythm, next_free
-from bscode_studio.art.cuts import MAX_CUT, MAX_WHOLE, MIN_CUT
-from bscode_studio.art.intake import MAX_PIECES, batch_assets
+from bscode_studio.art.cuts import Cut, Source, cut_limits
+from bscode_studio.art.intake import MAX_PIECES, PAPER_RGB, batch_assets
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
 from bscode_studio.lyrics.fragment import clock
@@ -61,6 +63,13 @@ _CARD_READY = Chip("Lista para aprobar", "ok", "✓")
 _CARD_NO_TEXT = Chip("Falta el texto", "warn", "⚠")
 _CARD_PREPARING = Chip("Preparando", "accent", "◌")
 _CARD_EDITING = Chip("Armando el edit", "accent", "◌")
+_CARD_REELING = Chip("Armando el reel", "accent", "◌")
+_VIEW_LABELS = {
+    "whole": "Obra completa",
+    "detail": "Detalle",
+    "travel": "Recorrido",
+}
+FRAME_SIZE = (180, 320)
 POST_CHIPS = {
     ArtState.draft: _PREPARING,
     ArtState.preparing: _PREPARING,
@@ -110,11 +119,11 @@ class BatchCard:
     poll: bool = False
 
 
-def kind_parts(kind: str, count: int) -> tuple[str, str]:
+def kind_parts(kind: str, count: int, *, photos_only: bool = False) -> tuple[str, str]:
     """Visible kind name and screen-reader count suffix (e.g. ``('Carrusel', ' de 3')``)."""
     if kind == "carousel":
         return "Carrusel", f" de {count}"
-    return kind_label(kind, count), ""
+    return kind_label(kind, count, photos_only=photos_only), ""
 
 
 @dataclass(frozen=True)
@@ -159,9 +168,11 @@ class CutRow:
     detail: str
     seconds: str
     seconds_label: str
+    min_seconds: str
     max_seconds: str
     can_shorter: bool
     can_longer: bool
+    frames: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -386,9 +397,10 @@ def _build_batch_card(
     now: datetime,
 ) -> BatchCard:
     edit_post = is_edit(post)
+    photos_edit = edit_post and only_photos(pieces)
     fmt = format_of(post, pieces)
     kind = "edit" if edit_post else fmt
-    kind_short, kind_sr = kind_parts(kind, len(pieces))
+    kind_short, kind_sr = kind_parts(kind, len(pieces), photos_only=photos_edit)
     caption = (post.caption or "").strip()
     hashtags = " ".join(post.hashtags or ())
     writing = write.is_writing(post, now)
@@ -411,7 +423,10 @@ def _build_batch_card(
         poll = True
     elif post.state in (ArtState.draft, ArtState.preparing):
         state = "preparing"
-        chip = _CARD_EDITING if edit_post else _CARD_PREPARING
+        if edit_post:
+            chip = _CARD_REELING if photos_edit else _CARD_EDITING
+        else:
+            chip = _CARD_PREPARING
         poll = True
     elif not caption:
         state = "no_text"
@@ -556,6 +571,7 @@ def batch_ctx(svc: Services, batch: ArtBatch) -> dict[str, Any]:
         "meta": meta,
         "free": free,
         "has_free_video": any(p.is_video for p in free),
+        "has_free_photo": any(not p.is_video for p in free),
         "room": MAX_PIECES - len(assets),
         "delete_confirm": delete_confirm,
         **batch_posts_ctx(svc, batch),
@@ -602,7 +618,36 @@ def _network_state(svc: Services, pub: ArtPublication, pieces: Pieces) -> Networ
 
 def _clean_number(value: float, places: int = 3) -> str:
     """Format a number without float noise or trailing zeros."""
-    return f"{round(float(value), places):.{places}f}".rstrip("0").rstrip(".")
+    rounded = round(float(value), places) + 0.0
+    return f"{rounded:.{places}f}".rstrip("0").rstrip(".")
+
+
+def _frame_url(asset_id: str, spot: framing.Spot | None = None) -> str:
+    """Address of a 9:16 preview of ``asset_id``: whole work or one camera spot."""
+    if spot is None:
+        return f"/art/assets/{asset_id}/frame"
+    x = _clean_number(spot.x, 4)
+    y = _clean_number(spot.y, 4)
+    w = _clean_number(spot.width, 4)
+    return f"/art/assets/{asset_id}/frame?x={x}&y={y}&w={w}"
+
+
+def draw_frame(
+    image: Image.Image, spot: framing.Spot | None = None, size: tuple[int, int] = FRAME_SIZE
+) -> Image.Image:
+    """Render a 9:16 preview of one camera spot, or the whole photo centred on paper."""
+    fw, fh = size
+    rgb = image.convert("RGB") if image.mode != "RGB" else image
+    if spot is not None:
+        box = framing.windows(framing.Framing("detail", spot), rgb.size, 1)[0]
+        return rgb.resize((fw, fh), Image.Resampling.LANCZOS, box=box)
+    scale = min(fw / rgb.width, fh / rgb.height)
+    new_w = max(1, min(fw, round(rgb.width * scale)))
+    new_h = max(1, min(fh, round(rgb.height * scale)))
+    fitted = rgb.resize((new_w, new_h), Image.Resampling.LANCZOS)
+    canvas = Image.new("RGB", (fw, fh), PAPER_RGB)
+    canvas.paste(fitted, ((fw - new_w) // 2, (fh - new_h) // 2))
+    return canvas
 
 
 def _fmt_sec(seconds: float) -> str:
@@ -628,6 +673,7 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
     bpm = pulse.get("bpm") if isinstance(pulse, dict) and pulse.get("clear") else None
     step = 60.0 / float(bpm) if bpm and float(bpm) > 0 else 0.5
     by_id = {asset.id: (num, asset) for num, (_, asset) in enumerate(pieces, 1)}
+    many = len(pieces) > 1
 
     rows: list[CutRow] = []
     total = 0.0
@@ -638,16 +684,51 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
         piece_num, asset = match
         sec = float(cut["seconds"])
         total += sec
-        max_sec = (
-            MAX_WHOLE if asset.kind == "photo" else min(MAX_CUT, float(asset.duration or MAX_CUT))
+        size = (asset.width, asset.height) if asset.width and asset.height else None
+        settled: framing.Framing | None = None
+        if asset.kind == "photo":
+            parsed = framing.from_dict(cut.get("framing"))
+            settled = framing.settle(parsed, size, sec) if size is not None else parsed
+
+        source = Source(
+            piece=piece_num,
+            asset_id=asset.id,
+            kind=asset.kind,
+            duration=asset.duration,
+            size=size,
         )
+        cut_obj = Cut(
+            asset_id=asset.id,
+            start=float(cut.get("start", 0.0)),
+            seconds=sec,
+            framing=settled,
+        )
+        min_sec, max_sec = cut_limits(cut_obj, source)
+        if asset.kind != "photo" and asset.duration:
+            max_sec = min(max_sec, float(asset.duration))
+
         shows = (cut.get("shows") or "").strip()
-        title = shows or _piece_label(piece_num, asset)
-        detail = (
-            f"Pieza {piece_num}, foto"
-            if asset.kind == "photo"
-            else f"Pieza {piece_num}, desde {_moment(float(cut.get('start', 0.0)))}"
-        )
+        if asset.kind == "photo":
+            view = settled.view if settled is not None else "whole"
+            view_name = _VIEW_LABELS[view]
+            title = shows or view_name
+            detail = f"{view_name}, pieza {piece_num}" if many else view_name
+            if settled is not None and settled.view == "detail" and settled.a is not None:
+                frames: tuple[str, ...] = (_frame_url(asset.id, settled.a),)
+            elif (
+                settled is not None
+                and settled.view == "travel"
+                and settled.a is not None
+                and settled.b is not None
+            ):
+                frames = (_frame_url(asset.id, settled.a), _frame_url(asset.id, settled.b))
+            else:
+                frames = (_frame_url(asset.id),)
+        else:
+            title = shows or _piece_label(piece_num, asset)
+            detail = f"Pieza {piece_num}, desde {_moment(float(cut.get('start', 0.0)))}"
+            frames = ()
+
         rows.append(
             CutRow(
                 index=idx,
@@ -658,9 +739,11 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
                 detail=detail,
                 seconds=_clean_number(sec),
                 seconds_label=_fmt_sec(sec),
+                min_seconds=_clean_number(min_sec),
                 max_seconds=_clean_number(max_sec),
-                can_shorter=sec - step >= MIN_CUT - 1e-4,
+                can_shorter=sec - step >= min_sec - 1e-4,
                 can_longer=sec + step <= max_sec + 1e-4,
+                frames=frames,
             )
         )
     if not rows:
@@ -703,6 +786,7 @@ def state_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
         "editable": post.state is not ArtState.approved,
         "is_reel": format_of(post, pieces) == "reel",
         "is_edit": edit_post,
+        "photos_only": edit_post and only_photos(pieces),
         "cuts": _edit_cuts(post, pieces) if edit_post else None,
         "files": _final_files(svc, post, pieces) if done else [],
         "notices": posts.notices(svc, post.id),
@@ -801,7 +885,11 @@ def post_ctx(svc: Services, post: ArtPost) -> dict[str, Any]:
             "sound_start": sound.get("start", ""),
         },
         "sound_button": (
-            ("Cambiar la canción" if state["cuts"] else "Armar edit")
+            (
+                "Cambiar la canción"
+                if state["cuts"]
+                else ("Armar reel" if state["photos_only"] else "Armar edit")
+            )
             if edit_post
             else "Poner este sonido"
         ),

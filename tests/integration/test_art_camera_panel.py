@@ -90,6 +90,14 @@ def test_each_cut_says_how_it_looks_at_the_work(panel, ready):  # noqa: F811
             assert width / height == pytest.approx(9 / 16, abs=0.01) and width <= 400
 
 
+def test_the_camera_decides_so_photos_have_no_crop(panel, batch, ready, claude):  # noqa: F811
+    page = panel.get(f"/art/posts/{ready}")
+    assert 'name="crop"' not in page and "Recortar" not in page
+    mixed = posts.create_edit(panel.svc, batch, [panel.video(batch, 9.0), panel.photo(batch, BIG)])
+    page = panel.get(f"/art/posts/{mixed}")
+    assert page.count('name="crop"') == 1 and "sin marcar «Recortar»" in page  # only its clip
+
+
 def test_the_picture_of_a_cut_is_what_will_be_seen(panel, batch, claude):  # noqa: F811
     image = Image.new("RGB", BIG, RED)
     image.paste(Image.new("RGB", (750, 2000), BLUE), (750, 0))

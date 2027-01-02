@@ -133,6 +133,15 @@ def test_bare_paper_is_not_a_detail():
     assert not is_empty(image, Spot(330 / 1500, 350 / 2000, 0.3))
 
 
+def test_a_soft_wash_is_not_bare_paper():
+    across = Image.linear_gradient("L").resize((1500, 2000))
+    paper = Image.new("RGB", (1500, 2000), (247, 243, 232))
+    wash = Image.composite(paper, Image.new("RGB", paper.size, (196, 222, 240)), across)
+    assert not is_empty(wash, Spot(0.5, 0.5, 0.5))
+    shade = Image.composite(paper, Image.new("RGB", paper.size, (222, 218, 207)), across)
+    assert is_empty(shade, Spot(0.5, 0.5, 0.5))  # the same paper under a lamp
+
+
 def test_without_claude_it_looks_where_there_is_more_to_see():
     found = busiest(_on_a_table(), 2)
     assert len(found) == 2

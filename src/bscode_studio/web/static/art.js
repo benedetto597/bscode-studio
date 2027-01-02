@@ -214,6 +214,7 @@
   function syncRow(row, index, count, step) {
     var num = index + 1;
     var sec = parseFloat(row.querySelector('input[name="seconds"]').value);
+    var minSec = parseFloat(row.dataset.min || String(MIN_CUT));
     var maxSec = parseFloat(row.dataset.max || "8");
     var actions = row.querySelector(".art-cut-actions");
     var shorter = actions.querySelector('[data-act="shorter"]');
@@ -223,7 +224,7 @@
     var down = actions.querySelector('[data-act="down"]');
 
     shorter.setAttribute("aria-label", "Acortar el tramo " + num);
-    shorter.disabled = sec - step < MIN_CUT - EPS;
+    shorter.disabled = sec - step < minSec - EPS;
     longer.setAttribute("aria-label", "Alargar el tramo " + num);
     longer.disabled = sec + step > maxSec + EPS;
     remove.setAttribute("aria-label", "Quitar el tramo " + num);
@@ -256,10 +257,8 @@
     var step = parseFloat(form.dataset.step || "0.5");
     var rows = Array.from(list.querySelectorAll("[data-cut]"));
     var sum = 0;
-    var hasVideo = false;
     rows.forEach(function (row, idx) {
       sum += parseFloat(row.querySelector('input[name="seconds"]').value);
-      if (row.dataset.kind === "video") hasVideo = true;
       syncRow(row, idx, rows.length, step);
     });
     var totalEl = section && section.querySelector("[data-total]");
@@ -269,8 +268,6 @@
     var error = "";
     if (rounded < MIN_EDIT || rounded > MAX_EDIT) {
       error = "Un reel editado dura entre 8 y 60 segundos";
-    } else if (!hasVideo) {
-      error = "Un reel editado necesita al menos un video";
     }
     var errEl = form.querySelector("[data-edit-error]");
     if (errEl) {
@@ -334,10 +331,11 @@
     if (act === "shorter" || act === "longer") {
       var secInput = row.querySelector('input[name="seconds"]');
       var sec = parseFloat(secInput.value);
+      var minSec = parseFloat(row.dataset.min || String(MIN_CUT));
       var maxSec = parseFloat(row.dataset.max || "8");
       var next = sec + (act === "longer" ? step : -step);
-      if (next < MIN_CUT - EPS || next > maxSec + EPS) return;
-      next = Math.max(MIN_CUT, Math.min(maxSec, next));
+      if (next < minSec - EPS || next > maxSec + EPS) return;
+      next = Math.max(minSec, Math.min(maxSec, next));
       secInput.value = cleanNum(next);
       row.querySelector("output").textContent = fmtSec(next);
       var total = syncCutsForm(form);

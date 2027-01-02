@@ -41,6 +41,9 @@
           {% if has_free_video %}
           <button class="btn art-edit-btn" type="submit" name="mode" value="edit">Hacer un reel editado</button>
           {% endif %}
+          {% if has_free_photo %}
+          <button class="btn art-camera-btn" type="submit" name="mode" value="edit">Hacer un reel con movimiento</button>
+          {% endif %}
         </div>
         <p class="hint">«Una por pieza» usa las marcadas; si no marcas ninguna, todas.</p>
       </form>

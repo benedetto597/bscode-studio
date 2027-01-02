@@ -8,11 +8,19 @@
     <input type="hidden" name="version" value="{{ cuts.version }}">
     <ol class="scene-list" data-edit-list>
       {% for c in cuts.rows %}
-      <li class="scene-row" data-cut data-kind="{{ c.kind }}" data-max="{{ c.max_seconds }}">
+      <li class="scene-row" data-cut data-kind="{{ c.kind }}" data-min="{{ c.min_seconds }}" data-max="{{ c.max_seconds }}">
         <input type="hidden" name="cut" value="{{ c.index }}">
         <input type="hidden" name="seconds" value="{{ c.seconds }}">
         <div class="scene-top">
+          {% if c.frames %}
+          <span class="art-frames">
+            {% for src in c.frames %}
+            <img class="art-frame" src="{{ src }}" alt="" loading="lazy">
+            {% endfor %}
+          </span>
+          {% else %}
           {{ thumb(c.asset_id) }}
+          {% endif %}
           <div class="scene-info">
             <p class="scene-title">{{ c.title }}</p>
             <p class="hint art-cut-meta"><span>{{ c.detail }}</span> · <output class="art-cut-sec" aria-live="off">{{ c.seconds_label }}</output></p>

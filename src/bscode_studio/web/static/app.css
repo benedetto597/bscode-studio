@@ -2412,13 +2412,26 @@ details > summary {
 @media (max-width: 480px) {
   .art-auth-action .btn { width: 100%; }
 }
-.art-edit-btn { display: none; }
+.art-edit-btn, .art-camera-btn { display: none; }
 #art-free:has(input[data-video]:checked) .art-edit-btn { display: inline-flex; }
+#art-free:has(input[name="asset"]:checked):not(:has(input[data-video]:checked)) .art-camera-btn { display: inline-flex; }
 .art-moves .btn { flex: 1 1 0; padding: 0 8px; }
 .art-card .sec-head .count { margin-left: auto; }
 .art-card fieldset:disabled { opacity: .65; }
-.art-cut-meta { margin: 0; }
+.art-cut-meta { margin: 0; overflow-wrap: anywhere; }
 .art-cut-sec { font: 700 .9rem/1 var(--mono); color: var(--fg); white-space: nowrap; }
+.art-frames { display: flex; gap: 6px; flex: none; }
+.art-frame {
+  display: block;
+  width: 48px;
+  height: auto;
+  aspect-ratio: 9 / 16;
+  border-radius: 10px;
+  object-fit: cover;
+  flex: none;
+  background: var(--deep);
+  border: 1px solid var(--line);
+}
 #art-state .btn + .note { margin-top: 12px; }
 .art-cut-actions { gap: 6px; }
 .art-cut-btn {
