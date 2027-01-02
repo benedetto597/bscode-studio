@@ -1,10 +1,19 @@
 from __future__ import annotations
 
 import logging
+import os
+import tempfile
+from pathlib import Path
 
 import pytest
 
 from bscode_studio.config import Settings, get_settings
+
+# A script that borrows these helpers outside pytest must not reach the real studio: the
+# fixture below does not run there, and the default folder is the one of the panel.
+_SCRATCH = Path(tempfile.gettempdir()) / "bscode-studio-tests"
+os.environ["BSCODE_DATA_DIR"] = str(_SCRATCH / "data")
+os.environ["BSCODE_SECRETS_DIR"] = str(_SCRATCH / "secrets")
 
 
 @pytest.fixture(autouse=True)
