@@ -36,7 +36,7 @@ def option(title: str, *made: dict, **more) -> dict:
 def lot(panel, batch) -> str:  # noqa: F811
     """Two clips and three photos with a proposal that he has not used."""
     for _ in range(2):
-        panel.video(batch, 4.0)
+        panel.video(batch, 5.0)
     for _ in range(3):
         panel.photo(batch)
     first = option(
