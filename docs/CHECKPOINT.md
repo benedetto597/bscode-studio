@@ -16,7 +16,9 @@
   53 s in all; a proposal for two photos, 17 s.
 - Claude gets the art questions without the personal notes of this computer (`ClaudeCodeAuthor.answer`):
   they reached a hashtag in the rehearsal. The calls for Shorts still carry them.
-- **Next**: the owner sees reels made with his own photos. `main`, push and the panel need his yes.
+- **Rehearsed with copies of his drawings** (photos of 720 to 1186 px, as a chat leaves them): the closest window
+  went from 720 to 540 px, and views that look the same are joined (`framing.looks_the_same`).
+- **Next**: the owner says if he likes those reels. `main`, push and the panel need his yes.
 
 ## Art: a short batch page (merged to `main`, 2027-01-01)
 
