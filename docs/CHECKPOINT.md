@@ -5,7 +5,7 @@
 - `GET /busy` says what the panel is working on; `restart-panel.ps1` and `update-stable.ps1 -Restart` wait
   up to 15 minutes for it before they stop anything or change the code. `-Force` does not wait.
 
-## Art: a camera over photos (`feat/arte-camara`, 2027-01-01, NOT in `main`)
+## Art: a camera over photos (merged to `main`, 2027-01-01)
 
 - Design and plan: private docs repo, `2027-01-01-arte-foto-con-camara(-design).md`. Approved by the owner.
 - A reel may be made only of photos. `art/framing.py` says where the camera looks, `art/prepare.py` films
@@ -21,7 +21,9 @@
 - **He saw those reels** and asked for three changes, for every photo: no table, a full screen and more movement.
   Claude now marks the work and its clean paper in each photo (`framing.Scene`), the camera stays there, and the
   edge of the paper goes on where it ends (`framing.extend`). Closest window 400 px, shorter views.
-- **Next**: he sees the new reels. `main`, push and the panel need his yes.
+- **Merged and put in the panel on 2027-01-01** with his yes, after he saw the second version of the reels.
+- **Next**: his first real post from the section, then the short AI video test with one of his works.
+  Seen but not done: a tilted sheet still shows a little of the table in a corner.
 
 ## Art: a short batch page (merged to `main`, 2027-01-01)
 
