@@ -143,6 +143,7 @@ def test_from_the_files_of_the_phone_to_a_programmed_reel(art, phone, pieces, tm
         assert len(list(s.scalars(select(ArtAsset)))) == 3
         video = s.scalars(select(ArtAsset).where(ArtAsset.kind == "video")).one().id
 
+    phone.get_by_text("Armarla yo").click()
     phone.locator(f'#art-free input[value="{video}"]').check()
     phone.get_by_role("button", name="Juntar en una publicación").click()
     phone.wait_for_url("**/art/posts/*")
@@ -186,6 +187,7 @@ def test_a_refused_file_and_a_locked_phone_are_explained(art, phone, pieces, tmp
     assert phone.locator("#art-free input[type=checkbox]").count() == 1
 
     pin_mod.set_pin(svc.settings.secrets_dir, "493817")
+    phone.get_by_text("Añadir piezas").click()
     phone.locator("#art-upload input[type=file]").set_input_files(pieces[1])
     phone.locator("#art-upload").get_by_role("button", name="Añadir").click()
     phone.locator("#art-upload").get_by_text("bloqueado").wait_for()
@@ -268,6 +270,7 @@ def test_an_edit_from_the_batch_to_its_cuts(art, phone, tmp_path, monkeypatch):
     phone.goto(f"{base}/art/batches/{batch}")
     button = phone.get_by_role("button", name="Hacer un reel editado")
     boxes = phone.locator("#art-free input[type=checkbox]")
+    phone.locator("summary", has_text="Armarla yo").press("Enter")
     boxes.nth(2).check()  # the photo
     assert not button.is_visible()
     boxes.nth(0).check()

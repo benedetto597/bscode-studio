@@ -117,7 +117,7 @@ def test_the_batch_shows_options_reasons_dates_and_unused(panel, full, ready):  
         *(TOGETHER["title"], APART["title"], "Una por pieza"),
         *("Reel editado", "Carrusel de 3", "Falta la canción", "Obra 5", "#arte"),
         *("Por qué: cuenta la obra", "Basado en: criterio general", SUNDAY, "mar 1 dic, 19:00"),
-        *("Sin usar", "Pieza 3", "casi igual al 2", USE),
+        *("No uso la pieza 3: casi igual al 2", USE),
     ):
         assert words in flat, words
     assert flat.count("Recomendada") == 1 and html.count("/thumb") >= 8 + 8 + 8
@@ -241,7 +241,9 @@ def test_the_ready_ones_are_approved_together(panel, batch, claude):  # noqa: F8
     assert "Aprobar las listas" not in panel.get(url)
 
 
-def test_one_ready_post_has_no_button_for_all(panel, batch):  # noqa: F811
+def test_a_reel_is_not_counted_with_the_ready_ones(panel, batch):  # noqa: F811
     posts.set_text(panel.svc, panel.post(panel.photo(batch)), "Una obra", [], {})
-    panel.post(panel.video(batch))  # a reel is approved after hearing it
-    assert "Aprobar las listas" not in panel.get(f"/art/batches/{batch}")
+    reel = panel.post(panel.video(batch))  # a reel is approved after hearing it
+    posts.set_text(panel.svc, reel, "El proceso", [], {})
+    html = text(panel.get(f"/art/batches/{batch}"))
+    assert "Aprobar la lista" in html and "Aprobar las listas" not in html
