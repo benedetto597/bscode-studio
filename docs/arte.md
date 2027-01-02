@@ -72,6 +72,17 @@ Un reel editado puede ser solo de fotos (de 1 a 10). La cámara se mueve sobre l
 
 **Cuánto tarda y gasta** (ensayo del 2027-01-01, 5 videos y 3 fotos): una propuesta, de 25 a 28 segundos y unos 13 500 tokens de Claude; elegir los momentos de un edit, 19 segundos y unos 18 700 tokens.
 
+### Mover los trazos
+
+En la página de un reel con fotos, «Mover los trazos» hace que la obra cobre vida: el cabello ondea, un corazón late, una estrella parpadea, el humo sube. Se mueven los trazos del propio dibujo; nada se genera ni se vuelve a dibujar.
+
+- Claude mira la obra y marca hasta 8 piezas, y lo que debe quedarse quieto junto a ellas. El estudio descarta las que no se pueden mover sin dañar el papel y limita cuánto se dobla cada una. Después Claude compara tres cuadros con la foto y suaviza o quita lo que salió mal.
+- Nunca se mueven caras, manos, cuerpos, firmas, fechas ni renglones. Fuera de las piezas, la foto queda igual píxel por píxel, y el reel empieza y termina con la obra como es. La foto original no se modifica.
+- Tarda 1 o 2 minutos y se puede salir de la página. La cámara, los tramos y la canción no cambian; si el ritmo es claro, los latidos lo siguen.
+- «Dejar quieta la obra» vuelve al reel anterior. Las marcas se guardan: moverla otra vez no le pregunta nada a Claude. «Ajustar» apaga una pieza o cambia la fuerza (suave, normal o fuerte).
+- Con varias fotos se mueven hasta 3, las que más tiempo salen. Si no hay nada que mover o Claude no responde, el reel queda como estaba y la página lo dice.
+- No hay movimientos en 3D (un planeta que gira sobre sí mismo) ni se aplica a los videos.
+
 ## Reglas que conviene saber
 
 - **Límites de Meta**: un reel lleva hasta 1:30 y un video dentro de un carrusel, 55 segundos. Si sobra, se usa el principio y el editor lo avisa.
@@ -85,4 +96,4 @@ Un reel editado puede ser solo de fotos (de 1 a 10). La cámara se mueve sobre l
 
 ## Dónde está cada cosa
 
-`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `framing.py` la cámara sobre las fotos, `paper.py` la hoja cuando Claude no la marca, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
+`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `framing.py` la cámara sobre las fotos, `paper.py` la hoja cuando Claude no la marca, `motion.py` el movimiento de los trazos, `life.py` y `life_ask.py` lo que Claude marca y revisa, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
