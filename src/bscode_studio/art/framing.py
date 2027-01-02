@@ -22,6 +22,7 @@ _COLOR_SIDE = 64
 _EMPTY_P90 = 3.0
 _EMPTY_LIGHT = 24.0  # a shadow on bare paper changes its light less than this...
 _EMPTY_COLOR = 6.0  # ...and hardly its color; a soft wash does one of the two
+_SAME_VIEW = 0.55  # two windows that share more than this are the same picture
 _VIEWS = frozenset({"whole", "detail", "travel"})
 
 View = Literal["whole", "detail", "travel"]
@@ -236,6 +237,25 @@ def scales(frames: int) -> list[float]:
     if frames == 1:
         return [1.0]
     return [WHOLE_FROM + (1.0 - WHOLE_FROM) * _smoothstep(i / (frames - 1)) for i in range(frames)]
+
+
+def looks_the_same(before: Framing, after: Framing, size: tuple[int, int]) -> bool:
+    """Return whether cutting from ``before`` to ``after`` in one photo hardly changes the view."""
+    if before.view == "whole" or after.view == "whole":
+        return False
+    settled_before = settle(before, size, 0.0)
+    settled_after = settle(after, size, 0.0)
+    if settled_before.view == "whole" or settled_after.view == "whole":
+        return False
+    a_left, a_top, a_right, a_bottom = windows(settled_before, size, 2)[-1]
+    b_left, b_top, b_right, b_bottom = windows(settled_after, size, 2)[0]
+    inter_w = max(0.0, min(a_right, b_right) - max(a_left, b_left))
+    inter_h = max(0.0, min(a_bottom, b_bottom) - max(a_top, b_top))
+    inter = inter_w * inter_h
+    area_a = max(0.0, a_right - a_left) * max(0.0, a_bottom - a_top)
+    area_b = max(0.0, b_right - b_left) * max(0.0, b_bottom - b_top)
+    union = area_a + area_b - inter
+    return union > 0.0 and inter / union >= _SAME_VIEW
 
 
 def _detail_map(image: Image.Image) -> np.ndarray:

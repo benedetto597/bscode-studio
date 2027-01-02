@@ -53,13 +53,14 @@ def views(cuts) -> list[str]:
     return [c.framing.view if c.framing else "clip" for c in cuts]
 
 
-GOOD = (row(beats=5), row("detail", 6, [ZONE]), row("travel", 10, [ZONE, FAR]), row(beats=6))
+GOOD = (row(beats=5), row("detail", 6, [ZONE]), row("travel", 10, [FAR, ZONE]), row(beats=6))
 
 
 def test_one_photo_is_enough():
     cuts = plan(*GOOD)
     assert views(cuts) == ["whole", "detail", "travel", "whole"]
-    assert cuts[1].framing == DETAIL and cuts[2].framing == TRIP  # percentages of the photo
+    assert cuts[1].framing == DETAIL  # percentages of the photo
+    assert cuts[2].framing == Framing("travel", TRIP.b, TRIP.a)
     assert material([PHOTO]) >= 9 and material([SMALL]) >= 9
 
 
@@ -136,7 +137,7 @@ def test_bare_paper_is_left_out():
     assert views(cuts) == ["whole", "detail", "travel", "whole"] and set(seen) == {"p"}
     nothing = plan(*GOOD, row("travel", 8, [FAR, FAR]), *GOOD, room=60, empty=empty,
                    sources=(PHOTO, CLIP))  # fmt: skip
-    assert all(c.framing.a != Spot(0.7, 0.65, 0.35) for c in nothing if c.framing)
+    assert Framing("travel", TRIP.b, TRIP.b) not in [c.framing for c in nothing]
     with pytest.raises(ValueError, match="piece 1.*(empty|bare|nothing)"):
         plan(row(beats=4), row("detail", 8, [FAR]), row("travel", 8, [FAR, FAR]), empty=empty)
 

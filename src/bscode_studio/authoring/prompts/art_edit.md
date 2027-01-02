@@ -20,7 +20,9 @@ How to direct the camera over photos:
 - Three views: "whole" (the complete work, slowly growing), "detail" (one zone fills a vertical 9:16 screen), and "travel" (the window moves smoothly from the first zone to the second without cuts).
 - Zones are read in percent of the photo from the rulers on its image: centre x, centre y, and width of the window (its height follows from 9:16).
 - Look at each work first. Open with its most attractive part or the whole work; then show details that matter (a face, hands, eyes, texture, strong contrast) and a travel that follows a line, a gaze, or a shape of the work.
-- Choose different zones; never bare paper, table, wall, or signature-only corners. Do not go closer than needed: about 35 to 60 percent of the width is comfortable in a phone photo.
+- Never bare paper, table, wall, or signature-only corners. No zone narrower than the photo's closest width; 35 to 60 percent is comfortable when the photo allows it.
+- Two cuts in a row over the same photo must show clearly different places or sizes; the studio joins views that look the same.
+- A photo with a closest width above 60 has room for one move only: the whole work, one travel starting at width 100 and ending on its strongest part at the closest width, and the whole work again.
 - Always end with the complete whole work.
 
 Output JSON fields:

@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from bscode_studio.art.beats import STEP, Pulse
-from bscode_studio.art.framing import WHOLE, Framing, Spot
+from bscode_studio.art.framing import WHOLE, Framing, Spot, looks_the_same
 from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.look import Look, Shot
 from bscode_studio.authoring.base import load_template, render_prompt
@@ -184,10 +184,16 @@ def _format_pieces(sources: Sequence[Source]) -> str:
     lines: list[str] = []
     for src in sources:
         if src.kind == "photo" or src.duration is None:
-            if _is_small(src):
-                lines.append(
-                    f"- piece {src.piece}: photo, small: only the whole view, up to {MAX_SMALL:g} s"
-                )
+            if src.kind == "photo" and src.size is not None:
+                bound = framing_limits(src.size)
+                if bound is None:
+                    lines.append(
+                        f"- piece {src.piece}: photo, small: only the whole view, "
+                        f"up to {MAX_SMALL:g} s"
+                    )
+                else:
+                    closest = math.ceil(bound[0] * 100.0 - 1e-9)
+                    lines.append(f"- piece {src.piece}: photo, closest width {closest}")
             else:
                 lines.append(f"- piece {src.piece}: photo")
         else:
@@ -600,6 +606,48 @@ def _merge_wholes(
     return merged
 
 
+def _merge_same_views(
+    kept: Sequence[tuple[int, Cut]], by_piece: dict[int, Source]
+) -> tuple[list[tuple[int, Cut]], list[int]]:
+    """Combine consecutive views of the same photo that look the same into one cut."""
+    merged: list[tuple[int, Cut]] = []
+    joined: list[int] = []
+    for piece, cut in kept:
+        src = by_piece[piece]
+        if (
+            merged
+            and merged[-1][0] == piece
+            and src.kind == "photo"
+            and src.size is not None
+            and merged[-1][1].framing is not None
+            and merged[-1][1].framing.view != "whole"
+            and cut.framing is not None
+            and cut.framing.view != "whole"
+            and looks_the_same(merged[-1][1].framing, cut.framing, src.size)
+        ):
+            _, prev_cut = merged[-1]
+            assert prev_cut.framing is not None
+            base = (
+                cut
+                if cut.framing.view == "travel" and prev_cut.framing.view != "travel"
+                else prev_cut
+            )
+            _, hi = cut_limits(base, src, is_last=False)
+            merged[-1] = (
+                piece,
+                replace(
+                    base,
+                    seconds=min(hi, prev_cut.seconds + cut.seconds),
+                    finished=prev_cut.finished or cut.finished,
+                    cover=prev_cut.cover or cut.cover,
+                ),
+            )
+            joined.append(piece)
+            continue
+        merged.append((piece, cut))
+    return merged, joined
+
+
 def _shorten(cut: Cut, source: Source, share: float) -> Cut:
     return replace(cut, seconds=max(cut_limits(cut, source)[0], cut.seconds * share))
 
@@ -652,17 +700,15 @@ def parse_plan(
         seconds = float(min(hi, max(lo, row.beats * pulse.period)))
         kept.append((row.piece, replace(candidate, seconds=seconds)))
 
-    empty_note = ""
-    if dropped_empty:
-        reasons = "; ".join(
-            f"piece {p}: nothing but bare paper in a zone" for p in dict.fromkeys(dropped_empty)
-        )
-        empty_note = f"; {reasons}"
-
+    empty_reasons = [
+        f"piece {p}: nothing but bare paper in a zone" for p in dict.fromkeys(dropped_empty)
+    ]
     if not kept:
+        empty_note = f"; {'; '.join(empty_reasons)}" if empty_reasons else ""
         raise ValueError(f"edit plan has no usable cuts{empty_note}")
 
     kept = _merge_wholes(kept, by_piece)
+    kept, joined_same = _merge_same_views(kept, by_piece)
 
     last_piece, last_cut = kept[-1]
     last_src = by_piece[last_piece]
@@ -694,8 +740,16 @@ def parse_plan(
             kept = [(p, _shorten(cut, by_piece[p], longest / total)) for p, cut in kept]
             total = sum(cut.seconds for _, cut in kept)
     if total < MIN_EDIT - _EPS:
+        reasons = [
+            *empty_reasons,
+            *(
+                f"piece {p}: views that look the same were joined"
+                for p in dict.fromkeys(joined_same)
+            ),
+        ]
+        note = f"; {'; '.join(reasons)}" if reasons else ""
         raise ValueError(
-            f"edit plan is too short ({total:.1f} s; minimum is {MIN_EDIT:.1f} s){empty_note}"
+            f"edit plan is too short ({total:.1f} s; minimum is {MIN_EDIT:.1f} s){note}"
         )
 
     last_start: dict[int, float] = {}

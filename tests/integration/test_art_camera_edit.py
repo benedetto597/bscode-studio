@@ -26,7 +26,7 @@ def row(view="whole", beats=6, zones=(), piece=1) -> dict:
             "finished": False, "cover": False, "view": view, "zones": list(zones)}  # fmt: skip
 
 
-GOOD = [row(beats=5), row("detail", 6, [ZONE]), row("travel", 10, [ZONE, FAR]), row(beats=6)]
+GOOD = [row(beats=5), row("detail", 6, [ZONE]), row("travel", 10, [FAR, ZONE]), row(beats=6)]
 
 
 class Claude:

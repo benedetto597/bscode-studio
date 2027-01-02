@@ -64,7 +64,7 @@ Un reel editado puede ser solo de fotos (de 1 a 10). La cámara se mueve sobre l
 - Claude elige los encuadres mirando cada foto con una regla de 0 a 100 en los bordes. Con una foto el reel dura de 9 a 15 segundos; con varias, hasta 30.
 - Siempre termina con la obra completa. Si Claude no lo hace, el estudio la añade; si se cambia el orden en «Tramos», manda ese orden.
 - Un encuadre nunca usa menos de 540 píxeles reales de ancho, y nunca cruza más de un cuarto de pantalla por segundo. Una foto muy pequeña sale solo completa, y el editor lo avisa.
-- Los detalles que caen sobre papel, mesa o pared se descartan.
+- Los detalles que caen sobre papel, mesa o pared se descartan, y dos encuadres seguidos que mostrarían casi lo mismo se unen en uno.
 - Sin Claude: obra completa, recorrido entre las dos zonas con más detalle y obra completa.
 - Las fotos dentro de un edit con videos también se mueven.
 

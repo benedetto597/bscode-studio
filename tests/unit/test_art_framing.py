@@ -137,7 +137,7 @@ def test_when_a_cut_changes_nothing():
     assert looks_the_same(one, one, PHONE) and not looks_the_same(one, other, PHONE)
     assert looks_the_same(one, trip, PHONE) and looks_the_same(trip, other, PHONE)
     assert not looks_the_same(trip, one, PHONE) and not looks_the_same(other, trip, PHONE)
-    face, lips = Framing("detail", Spot(0.45, 0.57, 0.4)), Framing("detail", Spot(0.5, 0.5, 0.4))
+    face, lips = Framing("detail", Spot(0.45, 0.57, 0.3)), Framing("detail", Spot(0.5, 0.5, 0.3))
     assert looks_the_same(face, lips, chat) and not looks_the_same(face, lips, (6000, 10667))
     for pair in ((WHOLE, one), (one, WHOLE), (WHOLE, WHOLE)):
         assert not looks_the_same(*pair, PHONE)  # on paper it is another picture
