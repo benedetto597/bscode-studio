@@ -73,11 +73,10 @@ def test_other_posts_keep_their_format(svc, batch, video, photo):
     assert build.expected_copies(post, pieces) == ["01.mp4", "02.mp4"]
 
 
-def test_an_edit_wants_one_to_ten_pieces_and_a_video(svc, batch, photo, video):
+def test_an_edit_wants_one_to_ten_pieces(svc, batch, photo, video):
     with pytest.raises(ArtError, match="Elige al menos una pieza"):
         posts.create_edit(svc, batch, [])
-    with pytest.raises(ArtError, match="Un reel editado necesita al menos un video"):
-        posts.create_edit(svc, batch, [photo(), photo()])
+    assert build.is_edit(get(svc, posts.create_edit(svc, batch, [photo(), photo()]))[0])
     with pytest.raises(ArtError, match="Un reel editado admite hasta 10 piezas"):
         posts.create_edit(svc, batch, [video(), *(photo() for _ in range(10))])
 
@@ -124,14 +123,14 @@ def test_the_cover_of_the_cuts_is_used_until_he_picks_one(svc, edit):
     assert build.cover_at(get(svc, edit)[0]) == 0.0
 
 
-def test_without_videos_it_is_a_carousel_or_a_photo_again(svc, batch, photo, video):
+def test_without_its_videos_it_is_still_a_reel(svc, batch, photo, video):
     clips, photos = [video(), video()], [photo(), photo()]
     post_id = posts.create_edit(svc, batch, [*clips, *photos])
     posts.set_sound(svc, post_id, SoundSpec("link", "https://www.youtube.com/watch?v=abc", ""))
     posts.set_items(svc, post_id, photos)
     post, pieces = get(svc, post_id)
-    assert (post.format, post.edit) == (None, {}) and build.format_of(post, pieces) == "carousel"
-    assert post.sound["kind"] == "video"  # photos have no music
+    assert build.is_edit(post) and build.format_of(post, pieces) == "reel"
+    assert post.sound["kind"] == "link"  # he chose the song
 
 
 def test_another_post_can_take_the_last_video_away(svc, batch, photo, video):
@@ -139,7 +138,7 @@ def test_another_post_can_take_the_last_video_away(svc, batch, photo, video):
     post_id = posts.create_edit(svc, batch, [only, still])
     posts.create_post(svc, batch, [only])
     post, pieces = get(svc, post_id)
-    assert post.format is None and build.format_of(post, pieces) == "photo"
+    assert build.is_edit(post) and build.format_of(post, pieces) == "reel"
 
 
 def test_reordering_an_edit_keeps_it_an_edit(svc, edit):

@@ -24,7 +24,7 @@ pytestmark = pytest.mark.render
 
 def row(piece, start, beats, shows="el trazo", **more) -> dict:
     base = {"piece": piece, "start": start, "beats": beats, "shows": shows, "why": "ritmo"}
-    return base | {"finished": False, "cover": False} | more
+    return base | {"finished": False, "cover": False, "view": "whole", "zones": []} | more
 
 
 PLAN = [
@@ -329,7 +329,7 @@ def test_a_change_before_the_first_video_is_refused(svc, post_id):
             change()
 
 
-def test_an_edit_keeps_at_least_one_video(svc, batch, add, made, tmp_path, claude):
+def test_an_edit_may_be_left_with_only_photos(svc, batch, add, made, tmp_path, claude):
     stills = []
     for n in range(4):
         texture(n).save(tmp_path / "p.jpg")
@@ -338,8 +338,10 @@ def test_an_edit_keeps_at_least_one_video(svc, batch, add, made, tmp_path, claud
     claude.plan = [*(row(n, 0, 6) for n in range(2, 6)), row(1, 0, 6)]
     posts.set_sound(svc, post_id, SoundSpec("none"))
     posts.prepare_post(svc, post_id)
-    with pytest.raises(ArtError, match="Un reel editado necesita al menos un video"):
-        posts.change_cuts(svc, post_id, 1, rows(svc, post_id)[:4])
+    posts.change_cuts(svc, post_id, 1, rows(svc, post_id)[:4])
+    posts.prepare_post(svc, post_id)
+    assert get(svc, post_id).state is ArtState.ready
+    assert {t.kind for t in made[-1]} == {"photo"}
 
 
 def test_another_version_listens_to_his_words(svc, ready, claude):

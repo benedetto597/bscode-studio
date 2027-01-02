@@ -12,7 +12,7 @@ from bscode_studio.art.beats import Pulse, steady
 from bscode_studio.art.cuts import (
     MAX_CUT,
     MAX_EDIT,
-    MAX_STILL,
+    MAX_WHOLE,
     MIN_CLOSE,
     MIN_CUT,
     MIN_EDIT,
@@ -30,7 +30,7 @@ from bscode_studio.art.look import Look, Shot
 SOURCES = [
     Source(1, "a", "video", 40.0),
     Source(2, "b", "video", 12.0),
-    Source(4, "c", "photo", None),
+    Source(4, "c", "photo", None, (3000, 4000)),
     Source(5, "d", "video", 6.0),
 ]
 FRAME = 1 / 30
@@ -55,8 +55,8 @@ def off_beat(placed, beat: Pulse) -> float:
 
 def test_limits():
     assert (MIN_EDIT, MAX_EDIT, MIN_CUT, MAX_CUT) == (8.0, 60.0, 0.6, 8.0)
-    assert (MAX_STILL, MIN_CLOSE) == (3.0, 2.0)
-    assert material(SOURCES) == 40 + 12 + 3 + 6
+    assert (MAX_WHOLE, MIN_CLOSE) == (4.0, 2.0)
+    assert material(SOURCES) == 40 + 12 + 15 + 6
 
 
 # --- on the beat -------------------------------------------------------------------------
@@ -119,7 +119,7 @@ def test_each_cut_keeps_its_limits(bpm):
     wanted = [cut(seconds=0.1), cut("c", 0, 7), cut("a", 2, 30), cut("b", 0, 0.2)]
     placed = place([*wanted[:3], cut("a", 12, 4), wanted[3]], SOURCES, pulse(bpm, 0.0), 60)
     assert placed.frames[0] / 30 >= MIN_CUT - FRAME
-    assert placed.frames[1] / 30 <= MAX_STILL + FRAME  # a still
+    assert placed.frames[1] / 30 <= MAX_WHOLE + FRAME  # a photo
     assert placed.frames[2] / 30 <= MAX_CUT + FRAME
     assert placed.frames[-1] / 30 >= MIN_CLOSE - FRAME
 
@@ -181,7 +181,7 @@ def test_the_rounding_of_many_cuts_does_not_pile_up(bpm):
 
 def row(piece=1, start=0.0, beats=6, **more) -> dict:
     base = {"piece": piece, "start": start, "beats": beats, "shows": "el rostro", "why": "ritmo"}
-    return base | {"finished": False, "cover": False} | more
+    return base | {"finished": False, "cover": False, "view": "whole", "zones": []} | more
 
 
 def answer(*rows) -> dict:
@@ -212,7 +212,7 @@ def test_what_is_outside_is_dropped_and_lengths_are_fixed():
     plan = parse_plan(answer(*rows), SOURCES, pulse(120), 60)
     assert [c.asset_id for c in plan.cuts] == ["d", "a", "a", "c", "d", "b"]
     assert plan.cuts[-1].seconds <= MAX_CUT
-    assert all(c.seconds <= MAX_STILL for c in plan.cuts if c.asset_id == "c")
+    assert all(c.seconds <= MAX_WHOLE for c in plan.cuts if c.asset_id == "c")
 
 
 def test_only_one_cover():
@@ -230,7 +230,7 @@ def test_only_one_cover():
         {"why": "x", "cuts": "no"},
         answer(),
         answer(row(1, 0, 4)),  # two seconds
-        answer(row(4, 0, 6), row(4, 0, 6), row(4, 0, 6)),  # only the photo
+        answer(row(4, 0, 6), row(4, 0, 6), row(4, 0, 6)),  # only one view of the photo
         answer(row(3, 0, 8), row(3, 4, 8)),  # a piece that is not in this edit
         answer(row(5, 0, 6), row(1, 20, 8), row(1, 5, 8)),  # the process goes back in time
         answer({"piece": 1}),
@@ -257,7 +257,7 @@ def test_the_schema_only_allows_the_pieces_of_the_edit():
     one = schema["properties"]["cuts"]["items"]
     assert one["properties"]["piece"]["enum"] == [1, 2, 4, 5]
     assert set(one["required"]) == {
-        *("piece", "start", "beats", "shows", "why", "finished", "cover")
+        *("piece", "start", "beats", "shows", "why", "finished", "cover", "view", "zones")
     }
     assert schema["additionalProperties"] is False and one["additionalProperties"] is False
 
