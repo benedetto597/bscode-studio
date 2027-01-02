@@ -19,7 +19,7 @@ from bscode_studio.art.cuts import (
     place,
     rule_cuts,
 )
-from bscode_studio.art.framing import WHOLE, Framing, Spot
+from bscode_studio.art.framing import WHOLE, Framing, Spot, settle, windows
 from bscode_studio.art.look import Look, Shot
 
 PHOTO = Source(1, "p", "photo", None, (3000, 4000))
@@ -140,6 +140,8 @@ def test_bare_paper_is_left_out():
 
 
 def test_photos_alone_are_short():
+    cuts = plan(*GOOD, row("detail", 2, [FAR]))  # a little too much
+    assert 14 <= sum(c.seconds for c in cuts) <= 15.01 and views(cuts)[-1] == "whole"
     many = [row("travel", 12, [ZONE, FAR])] * 3
     with pytest.raises(ValueError, match="15"):
         plan(*many, row())
@@ -185,6 +187,14 @@ def test_without_claude_it_looks_twice_and_shows_it_whole():
     assert views(cuts) == ["whole", "travel", "whole"]
     assert {cuts[1].framing.a, cuts[1].framing.b} == set(spots["p"])
     assert 9 <= sum(c.seconds for c in cuts) <= 15 and cuts[-1].finished
+
+
+@pytest.mark.parametrize("source", [PHOTO, OTHER])
+def test_a_trip_without_places_still_moves(source):
+    (_, trip, _) = rule_cuts([source], [], 60)
+    boxes = windows(settle(trip.framing, source.size, trip.seconds), source.size, 150)
+    moved = max(abs(boxes[-1][0] - boxes[0][0]), abs(boxes[-1][1] - boxes[0][1]))
+    assert moved > (boxes[0][2] - boxes[0][0]) * 0.3
 
 
 @pytest.mark.parametrize("room", [9, 12, 30, 60])

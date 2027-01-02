@@ -25,6 +25,7 @@ from bscode_studio.art.cuts import (
     place,
     rule_cuts,
 )
+from bscode_studio.art.framing import from_dict
 from bscode_studio.art.intake import ArtError
 from bscode_studio.art.look import edit_look
 from bscode_studio.authoring.base import AuthorError
@@ -42,7 +43,13 @@ def _sources(pieces: Sequence[tuple[ArtPostItem, ArtAsset] | ArtAsset]) -> list[
     for pos, entry in enumerate(pieces):
         asset = entry[1] if isinstance(entry, tuple) else entry
         out.append(
-            Source(piece=pos + 1, asset_id=asset.id, kind=asset.kind, duration=asset.duration)
+            Source(
+                piece=pos + 1,
+                asset_id=asset.id,
+                kind=asset.kind,
+                duration=asset.duration,
+                size=(asset.width, asset.height) if asset.width and asset.height else None,
+            )
         )
     return out
 
@@ -56,6 +63,7 @@ def _cut_from_dict(raw: dict[str, Any]) -> Cut:
         why=str(raw.get("why", "")),
         finished=bool(raw.get("finished", False)),
         cover=bool(raw.get("cover", False)),
+        framing=from_dict(raw["framing"]) if raw.get("framing") else None,
     )
 
 
@@ -148,13 +156,8 @@ def add_version(
     }
 
 
-def drop_pieces(
-    post: ArtPost,
-    kept: set[str],
-    *,
-    videos: set[str] | None = None,
-) -> None:
-    """Remove cuts of dropped pieces; discard versions left under ``MIN_EDIT`` or without video."""
+def drop_pieces(post: ArtPost, kept: set[str]) -> None:
+    """Remove cuts of dropped pieces; discard versions left under ``MIN_EDIT``."""
     edit = post.edit or {}
     if not edit:
         return
@@ -163,8 +166,7 @@ def drop_pieces(
     for ver in edit.get("versions") or ():
         v_cuts = [dict(c) for c in ver.get("cuts") or () if c.get("asset_id") in kept]
         total = sum(float(c["seconds"]) for c in v_cuts)
-        has_video = videos is None or any(c.get("asset_id") in videos for c in v_cuts)
-        if v_cuts and total >= MIN_EDIT - _EPS and has_video:
+        if v_cuts and total >= MIN_EDIT - _EPS:
             kept_versions.append({**ver, "cuts": v_cuts})
 
     current = edit.get("current")

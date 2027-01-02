@@ -401,7 +401,7 @@ def test_a_failure_in_the_middle_leaves_nothing_half_done(svc, mixed, ready, use
         row = session.get(ArtPlan, ready)
         options = [dict(o) for o in row.options]
         options[1] = options[1] | {
-            "posts": [*options[1]["posts"], post("edit", [6]) | {"alt": {}, "removed": []}]
+            "posts": [*options[1]["posts"], post("edit", [6, 6]) | {"alt": {}, "removed": []}]
         }
         row.options = options
         session.commit()

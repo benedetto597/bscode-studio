@@ -15,6 +15,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from bscode_studio.art import edit, prepare
+from bscode_studio.art.framing import WHOLE
 from bscode_studio.art.intake import ArtError, batch_dir, original_path
 from bscode_studio.art.prepare import (
     CAROUSEL_VIDEO_MAX,
@@ -65,15 +66,23 @@ def format_of(
     return post_format([a.kind for _, a in pieces])
 
 
-def kind_label(kind: str, count: int) -> str:
+def only_photos(pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) -> bool:
+    """Whether an edit of ``pieces`` is made by a camera over photos."""
+    return bool(pieces) and all(a.kind == "photo" for _, a in pieces)
+
+
+def kind_label(kind: str, count: int, *, photos_only: bool = False) -> str:
     """Spanish name of a kind of post with ``count`` pieces."""
+    if kind == "edit" and photos_only:
+        return "Foto con movimiento"
     names = {"photo": "Foto", "reel": "Reel", "edit": "Reel editado"}
     return names.get(kind, f"Carrusel de {count}")
 
 
 def post_label(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) -> str:
     """What the screens call ``post``."""
-    return kind_label("edit" if is_edit(post) else format_of(post, pieces), len(pieces))
+    kind = "edit" if is_edit(post) else format_of(post, pieces)
+    return kind_label(kind, len(pieces), photos_only=only_photos(pieces))
 
 
 def cover_at(post: ArtPost) -> float:
@@ -243,6 +252,7 @@ def _build_edit(
             start=cut.start,
             frames=frames,
             crop=by_asset[cut.asset_id][2],
+            framing=(cut.framing or WHOLE) if by_asset[cut.asset_id][1] == "photo" else None,
         )
         for cut, frames in zip(placed.cuts, placed.frames, strict=True)
     ]

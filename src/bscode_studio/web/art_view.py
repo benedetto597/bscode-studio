@@ -25,7 +25,7 @@ from bscode_studio.art.build import (
     post_label,
 )
 from bscode_studio.art.calendar import load_rhythm, next_free
-from bscode_studio.art.cuts import MAX_CUT, MAX_STILL, MIN_CUT
+from bscode_studio.art.cuts import MAX_CUT, MAX_WHOLE, MIN_CUT
 from bscode_studio.art.intake import MAX_PIECES, batch_assets
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
@@ -639,7 +639,7 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
         sec = float(cut["seconds"])
         total += sec
         max_sec = (
-            MAX_STILL if asset.kind == "photo" else min(MAX_CUT, float(asset.duration or MAX_CUT))
+            MAX_WHOLE if asset.kind == "photo" else min(MAX_CUT, float(asset.duration or MAX_CUT))
         )
         shows = (cut.get("shows") or "").strip()
         title = shows or _piece_label(piece_num, asset)

@@ -3,17 +3,23 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 from bscode_studio.art.beats import STEP, Pulse
+from bscode_studio.art.framing import WHOLE, Framing, Spot
+from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.look import Look, Shot
 from bscode_studio.authoring.base import load_template, render_prompt
 
-MIN_EDIT, MAX_EDIT, MIN_CUT, MAX_CUT, MAX_STILL, MIN_CLOSE = 8.0, 60.0, 0.6, 8.0, 3.0, 2.0
+MIN_EDIT, MAX_EDIT, MIN_CUT, MAX_CUT, MIN_CLOSE = 8.0, 60.0, 0.6, 8.0, 2.0
+MIN_WHOLE, MAX_WHOLE = 1.5, 4.0
+MIN_DETAIL, MAX_DETAIL = 1.0, 4.0
+MIN_TRIP, MAX_TRIP = 3.0, 8.0
+MAX_SMALL = 10.0
 MIN_MATERIAL = 9.0  # clips and song need it: rounding to beats then never goes under MIN_EDIT
 
 _FPS = 30
@@ -23,6 +29,12 @@ _TARGET_CUT = 2.0
 _TARGET_CLOSE = 3.0
 _PROMPT_MIN_SECONDS = 15.0
 _PROMPT_MAX_SECONDS = 30.0
+_PHOTO_MATERIAL = 15.0
+_PHOTO_ONLY_MIN = 9.0
+_ONE_PHOTO_MAX = 15.0
+_MULTI_PHOTO_MAX = 30.0
+_TOO_LONG = 1.25  # a photo plan over this share of its maximum goes back to Claude
+_CALM_SPOTS = (Spot(0.5, 1.0 / 3.0, 0.5), Spot(0.5, 2.0 / 3.0, 0.5))
 _MAX_PLAN_CUTS = 60
 
 
@@ -34,6 +46,7 @@ class Source:
     asset_id: str
     kind: str  # "photo" | "video"
     duration: float | None
+    size: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True)
@@ -47,6 +60,7 @@ class Cut:
     why: str = ""
     finished: bool = False
     cover: bool = False
+    framing: Framing | None = None
 
 
 @dataclass(frozen=True)
@@ -66,6 +80,12 @@ class EditPlan:
     cuts: list[Cut]
 
 
+class _RawZone(BaseModel):
+    x: float
+    y: float
+    width: float
+
+
 class _RawCut(BaseModel):
     piece: int
     start: float
@@ -74,6 +94,8 @@ class _RawCut(BaseModel):
     why: str
     finished: bool
     cover: bool
+    view: Literal["whole", "detail", "travel"] = "whole"
+    zones: list[_RawZone] = Field(default_factory=list)
 
 
 class _RawPlan(BaseModel):
@@ -81,22 +103,50 @@ class _RawPlan(BaseModel):
     cuts: list[_RawCut]
 
 
-def material(sources: Sequence[Source]) -> float:
-    """Return total usable seconds across all sources (3 s per photo)."""
-    return float(
-        sum(
-            MAX_STILL if s.kind == "photo" or s.duration is None else float(s.duration)
-            for s in sources
-        )
+def _is_small(source: Source) -> bool:
+    """Return whether ``source`` is a photo too small to zoom into."""
+    return (
+        source.kind == "photo" and source.size is not None and framing_limits(source.size) is None
     )
+
+
+def _source_material(source: Source) -> float:
+    if source.kind == "photo" or source.duration is None:
+        return MAX_SMALL if _is_small(source) else _PHOTO_MATERIAL
+    return float(source.duration)
+
+
+def material(sources: Sequence[Source]) -> float:
+    """Return total usable seconds across all sources (15 s per photo, 10 s if small)."""
+    return float(sum(_source_material(s) for s in sources))
 
 
 def edit_schema(sources: Sequence[Source]) -> dict[str, Any]:
     """Return a strict JSON Schema allowing only the piece numbers of ``sources``."""
+    zone_item: dict[str, Any] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["x", "y", "width"],
+        "properties": {
+            "x": {"type": "number", "minimum": 0, "maximum": 100},
+            "y": {"type": "number", "minimum": 0, "maximum": 100},
+            "width": {"type": "number", "minimum": 0, "maximum": 100},
+        },
+    }
     cut_item: dict[str, Any] = {
         "type": "object",
         "additionalProperties": False,
-        "required": ["piece", "start", "beats", "shows", "why", "finished", "cover"],
+        "required": [
+            "piece",
+            "start",
+            "beats",
+            "shows",
+            "why",
+            "finished",
+            "cover",
+            "view",
+            "zones",
+        ],
         "properties": {
             "piece": {"type": "integer", "enum": [int(s.piece) for s in sources]},
             "start": {"type": "number", "minimum": 0},
@@ -105,6 +155,8 @@ def edit_schema(sources: Sequence[Source]) -> dict[str, Any]:
             "why": {"type": "string"},
             "finished": {"type": "boolean"},
             "cover": {"type": "boolean"},
+            "view": {"type": "string", "enum": ["whole", "detail", "travel"]},
+            "zones": {"type": "array", "maxItems": 2, "items": zone_item},
         },
     }
     return {
@@ -132,7 +184,12 @@ def _format_pieces(sources: Sequence[Source]) -> str:
     lines: list[str] = []
     for src in sources:
         if src.kind == "photo" or src.duration is None:
-            lines.append(f"- piece {src.piece}: photo")
+            if _is_small(src):
+                lines.append(
+                    f"- piece {src.piece}: photo, small: only the whole view, up to {MAX_SMALL:g} s"
+                )
+            else:
+                lines.append(f"- piece {src.piece}: photo")
         else:
             lines.append(f"- piece {src.piece}: video, {src.duration:.1f} s")
     return "\n".join(lines)
@@ -152,7 +209,7 @@ def _format_shots(look: Look) -> str:
     return "\nShots (motion/sharpness 0-100):\n" + "\n".join(lines) + "\n"
 
 
-def _format_rhythm(pulse: Pulse, room: float) -> str:
+def _format_rhythm(pulse: Pulse, room: float, sources: Sequence[Source]) -> str:
     period = STEP if not pulse.clear else pulse.period
     max_beats = max(1, int(math.floor(room / period + 1e-9)))
     if pulse.clear:
@@ -160,26 +217,64 @@ def _format_rhythm(pulse: Pulse, room: float) -> str:
     else:
         lead = f"no clear rhythm; one beat is {STEP:g} s."
 
-    low_beats = int(round(_PROMPT_MIN_SECONDS / period))
-    high_beats = min(max_beats, int(round(_PROMPT_MAX_SECONDS / period)))
-    if room >= _PROMPT_MIN_SECONDS and low_beats < high_beats:
+    photos_only = bool(sources) and all(s.kind == "photo" for s in sources)
+    has_photos = any(s.kind == "photo" for s in sources)
+    if photos_only:
+        min_sec = _PHOTO_ONLY_MIN
+        max_sec = _ONE_PHOTO_MAX if len(sources) == 1 else _MULTI_PHOTO_MAX
+    else:
+        min_sec = _PROMPT_MIN_SECONDS
+        max_sec = _PROMPT_MAX_SECONDS
+
+    low_beats = int(round(min_sec / period))
+    high_beats = min(max_beats, int(round(max_sec / period)))
+    if room >= min_sec and low_beats < high_beats:
         target = f"Target {low_beats} to {high_beats} beats, at most {max_beats} beats."
     else:
         target = f"Use at most {max_beats} beats."
 
-    return (
-        f"{lead} Give cut lengths in beats; each cut {MIN_CUT:g} to {MAX_CUT:g} s "
-        f"(photos up to {MAX_STILL:g} s). {target}"
+    photo_lengths = (
+        f"photo views: whole {MIN_WHOLE:g}-{MAX_WHOLE:g} s, "
+        f"detail {MIN_DETAIL:g}-{MAX_DETAIL:g} s, travel {MIN_TRIP:g}-{MAX_TRIP:g} s"
     )
+    if photos_only:
+        lengths = f"Give cut lengths in beats; {photo_lengths}."
+    elif has_photos:
+        lengths = (
+            f"Give cut lengths in beats; video cuts {MIN_CUT:g} to {MAX_CUT:g} s; {photo_lengths}."
+        )
+    else:
+        lengths = f"Give cut lengths in beats; each cut {MIN_CUT:g} to {MAX_CUT:g} s."
+
+    return f"{lead} {lengths} {target}"
+
+
+def _format_spot(spot: Spot) -> str:
+    return f"({spot.x * 100:.0f}%, {spot.y * 100:.0f}%, w {spot.width * 100:.0f}%)"
+
+
+def _format_framing(framing: Framing | None) -> str:
+    if framing is None or framing.view == "whole":
+        return "whole"
+    if framing.view == "detail" and framing.a is not None:
+        return f"detail {_format_spot(framing.a)}"
+    if framing.view == "travel" and framing.a is not None and framing.b is not None:
+        return f"travel {_format_spot(framing.a)} -> {_format_spot(framing.b)}"
+    return framing.view
 
 
 def _format_before(before: Sequence[Cut], sources: Sequence[Source]) -> str:
-    piece_by_asset = {s.asset_id: s.piece for s in sources}
+    by_asset = {s.asset_id: s for s in sources}
     lines: list[str] = []
     for cut in before:
-        piece = piece_by_asset.get(cut.asset_id, cut.asset_id)
+        src = by_asset.get(cut.asset_id)
+        piece = src.piece if src is not None else cut.asset_id
         label = f": {cut.shows}" if cut.shows else ""
-        lines.append(f"- piece {piece}, start {cut.start:.1f} s, {cut.seconds:.1f} s{label}")
+        if src is not None and src.kind == "photo":
+            move = _format_framing(cut.framing)
+            lines.append(f"- piece {piece}, {move}, {cut.seconds:.1f} s{label}")
+        else:
+            lines.append(f"- piece {piece}, start {cut.start:.1f} s, {cut.seconds:.1f} s{label}")
     return (
         "Current version (make the new version noticeably different, or follow his request):\n"
         + "\n".join(lines)
@@ -213,7 +308,7 @@ def edit_prompt(
         load_template("art_edit.md"),
         pieces=_format_pieces(sources),
         shots_block=_format_shots(look),
-        rhythm=_format_rhythm(pulse, room),
+        rhythm=_format_rhythm(pulse, room, sources),
         extras=extras,
     ).strip()
 
@@ -240,9 +335,21 @@ class _BeatGrid:
             self._times.append(self._times[-1] + self.period)
 
 
-def _limits(source: Source, *, is_last: bool) -> tuple[float, float]:
-    lo = MIN_CLOSE if is_last else MIN_CUT
-    hi = MAX_STILL if source.kind == "photo" else MAX_CUT
+def cut_limits(cut: Cut, source: Source, *, is_last: bool = False) -> tuple[float, float]:
+    """Shortest and longest that ``cut`` may be, in seconds."""
+    if source.kind != "photo":
+        lo, hi = MIN_CUT, MAX_CUT
+    else:
+        view = cut.framing.view if cut.framing is not None else "whole"
+        if view == "detail":
+            lo, hi = MIN_DETAIL, MAX_DETAIL
+        elif view == "travel":
+            lo, hi = MIN_TRIP, MAX_TRIP
+        else:
+            lo = MIN_WHOLE
+            hi = MAX_SMALL if _is_small(source) else MAX_WHOLE
+    if is_last:
+        lo = max(lo, MIN_CLOSE)
     return lo, hi
 
 
@@ -284,7 +391,7 @@ def _snap_cuts(
 
     for i, (cut, ask) in enumerate(zip(cuts, wanted, strict=True)):
         src = by_asset[cut.asset_id]
-        lo, hi = _limits(src, is_last=(i == last_i))
+        lo, hi = cut_limits(cut, src, is_last=(i == last_i))
         begin = 0.0 if prev_idx < 0 else grid[prev_idx]
         min_idx, max_idx = _beat_bounds(grid, prev_idx, begin, lo, hi)
 
@@ -343,7 +450,7 @@ def _trim_to_room(
             for i, (begin, _, end_idx) in enumerate(spans)
             if counts[i] > 1
             and grid[end_idx - 1] - begin
-            >= _limits(by_asset[cuts[i].asset_id], is_last=(i == last_i))[0] - _EPS
+            >= cut_limits(cuts[i], by_asset[cuts[i].asset_id], is_last=(i == last_i))[0] - _EPS
         ]
         if can_lose:
             pick = max(can_lose, key=durs.__getitem__)
@@ -354,6 +461,33 @@ def _trim_to_room(
             del counts[mid]
         else:
             raise ValueError(f"cannot fit edit into {room:.1f} s of song")
+
+    while _intervals(grid, counts)[-1][1] < MIN_EDIT - grid.period - _EPS:
+        spans = _intervals(grid, counts)
+        durs = [end - begin for begin, end, _ in spans]
+        last_i = len(cuts) - 1
+        can_grow: list[int] = []
+        for i, (begin, _, end_idx) in enumerate(spans):
+            src = by_asset[cuts[i].asset_id]
+            _, hi = cut_limits(cuts[i], src, is_last=(i == last_i))
+            next_dur = grid[end_idx + 1] - begin
+            if next_dur > hi + _EPS:
+                continue
+            if (
+                src.kind == "video"
+                and src.duration is not None
+                and cuts[i].start + next_dur > src.duration + _EPS
+            ):
+                continue
+            counts[i] += 1
+            fits_after = _fits(_intervals(grid, counts)[-1][1], room)
+            counts[i] -= 1
+            if fits_after:
+                can_grow.append(i)
+        if not can_grow:
+            break
+        pick = min(can_grow, key=durs.__getitem__)
+        counts[pick] += 1
 
     return cuts, counts
 
@@ -401,12 +535,89 @@ def place(cuts: Sequence[Cut], sources: Sequence[Source], pulse: Pulse, room: fl
 # --- Plan parsing -----------------------------------------------------------------------
 
 
-def parse_plan(raw: Any, sources: Sequence[Source], pulse: Pulse, room: float) -> EditPlan:
+def _parse_zones(raw_zones: Sequence[_RawZone]) -> list[Spot]:
+    """Convert raw percent zones into clamped fraction spots, dropping invalid ones."""
+    spots: list[Spot] = []
+    for z in raw_zones:
+        if not (math.isfinite(z.x) and math.isfinite(z.y) and math.isfinite(z.width)):
+            continue
+        if z.width <= 0:
+            continue
+        x = min(1.0, max(0.0, z.x / 100.0))
+        y = min(1.0, max(0.0, z.y / 100.0))
+        w = min(1.0, z.width / 100.0)
+        spots.append(Spot(x, y, w))
+    return spots
+
+
+def _photo_framing(view: str, spots: Sequence[Spot], source: Source) -> Framing:
+    """Normalize a photo cut's requested view and spots into a valid :class:`Framing`."""
+    if _is_small(source) or view == "whole" or not spots:
+        return WHOLE
+    if view == "detail" or len(spots) == 1:
+        return Framing("detail", spots[0])
+    return Framing("travel", spots[0], spots[1])
+
+
+def _is_empty_framing(
+    asset_id: str, framing: Framing, empty: Callable[[str, Spot], bool] | None
+) -> bool:
+    if empty is None:
+        return False
+    if framing.view == "detail" and framing.a is not None:
+        return bool(empty(asset_id, framing.a))
+    if framing.view == "travel" and framing.a is not None and framing.b is not None:
+        return bool(empty(asset_id, framing.a) and empty(asset_id, framing.b))
+    return False
+
+
+def _merge_wholes(
+    kept: Sequence[tuple[int, Cut]], by_piece: dict[int, Source]
+) -> list[tuple[int, Cut]]:
+    """Combine consecutive whole views of the same photo into one cut."""
+    merged: list[tuple[int, Cut]] = []
+    for piece, cut in kept:
+        src = by_piece[piece]
+        is_whole = src.kind == "photo" and (cut.framing is None or cut.framing.view == "whole")
+        if merged and is_whole:
+            prev_piece, prev_cut = merged[-1]
+            prev_whole = prev_piece == piece and (
+                prev_cut.framing is None or prev_cut.framing.view == "whole"
+            )
+            if prev_whole:
+                _, hi = cut_limits(prev_cut, src, is_last=False)
+                merged[-1] = (
+                    piece,
+                    replace(
+                        prev_cut,
+                        seconds=min(hi, prev_cut.seconds + cut.seconds),
+                        finished=prev_cut.finished or cut.finished,
+                        cover=prev_cut.cover or cut.cover,
+                    ),
+                )
+                continue
+        merged.append((piece, cut))
+    return merged
+
+
+def _shorten(cut: Cut, source: Source, share: float) -> Cut:
+    return replace(cut, seconds=max(cut_limits(cut, source)[0], cut.seconds * share))
+
+
+def parse_plan(
+    raw: Any,
+    sources: Sequence[Source],
+    pulse: Pulse,
+    room: float,
+    *,
+    empty: Callable[[str, Spot], bool] | None = None,
+) -> EditPlan:
     """Validate Claude's JSON edit plan against ``sources``, ``pulse``, and ``room``."""
     parsed = _RawPlan.model_validate(raw)
     by_piece = {s.piece: s for s in sources}
 
     kept: list[tuple[int, Cut]] = []
+    dropped_empty: list[int] = []
     seen_cover = False
     for row in parsed.cuts:
         src = by_piece.get(row.piece)
@@ -415,36 +626,77 @@ def parse_plan(raw: Any, sources: Sequence[Source], pulse: Pulse, room: float) -
         if src.kind == "video" and src.duration is not None and row.start >= src.duration:
             continue
 
-        max_sec = MAX_STILL if src.kind == "photo" else MAX_CUT
-        seconds = float(min(max_sec, max(MIN_CUT, row.beats * pulse.period)))
+        framing: Framing | None = None
+        if src.kind == "photo":
+            spots = _parse_zones(row.zones)
+            framing = _photo_framing(row.view, spots, src)
+            if _is_empty_framing(src.asset_id, framing, empty):
+                dropped_empty.append(row.piece)
+                continue
+
         is_cover = bool(row.cover) and not seen_cover
         if is_cover:
             seen_cover = True
 
+        candidate = Cut(
+            asset_id=src.asset_id,
+            start=0.0 if src.kind == "photo" else float(row.start),
+            seconds=0.0,
+            shows=row.shows,
+            why=row.why,
+            finished=bool(row.finished),
+            cover=is_cover,
+            framing=framing,
+        )
+        lo, hi = cut_limits(candidate, src, is_last=False)
+        seconds = float(min(hi, max(lo, row.beats * pulse.period)))
+        kept.append((row.piece, replace(candidate, seconds=seconds)))
+
+    empty_note = ""
+    if dropped_empty:
+        reasons = "; ".join(
+            f"piece {p}: nothing but bare paper in a zone" for p in dict.fromkeys(dropped_empty)
+        )
+        empty_note = f"; {reasons}"
+
+    if not kept:
+        raise ValueError(f"edit plan has no usable cuts{empty_note}")
+
+    kept = _merge_wholes(kept, by_piece)
+
+    last_piece, last_cut = kept[-1]
+    last_src = by_piece[last_piece]
+    if (
+        last_src.kind == "photo"
+        and last_cut.framing is not None
+        and last_cut.framing.view != "whole"
+    ):
         kept.append(
             (
-                row.piece,
+                last_piece,
                 Cut(
-                    asset_id=src.asset_id,
-                    start=float(row.start),
-                    seconds=seconds,
-                    shows=row.shows,
-                    why=row.why,
-                    finished=bool(row.finished),
-                    cover=is_cover,
+                    asset_id=last_src.asset_id,
+                    start=0.0,
+                    seconds=_TARGET_CLOSE,
+                    shows="obra completa",
+                    finished=True,
+                    framing=WHOLE,
                 ),
             )
         )
 
-    if not kept:
-        raise ValueError("edit plan has no usable cuts")
-
     total = sum(cut.seconds for _, cut in kept)
+    if all(s.kind == "photo" for s in sources):
+        longest = _ONE_PHOTO_MAX if len(sources) == 1 else _MULTI_PHOTO_MAX
+        if total > longest * _TOO_LONG + _EPS:
+            raise ValueError(f"edit plan is too long ({total:.1f} s; maximum is {longest:g} s)")
+        if total > longest:
+            kept = [(p, _shorten(cut, by_piece[p], longest / total)) for p, cut in kept]
+            total = sum(cut.seconds for _, cut in kept)
     if total < MIN_EDIT - _EPS:
-        raise ValueError(f"edit plan is too short ({total:.1f} s; minimum is {MIN_EDIT:.1f} s)")
-
-    if not any(by_piece[piece].kind == "video" for piece, _ in kept):
-        raise ValueError("edit plan needs at least one video cut")
+        raise ValueError(
+            f"edit plan is too short ({total:.1f} s; minimum is {MIN_EDIT:.1f} s){empty_note}"
+        )
 
     last_start: dict[int, float] = {}
     for idx, (piece, cut) in enumerate(kept):
@@ -465,16 +717,21 @@ def parse_plan(raw: Any, sources: Sequence[Source], pulse: Pulse, room: float) -
 # --- Fallback rule-based cuts -----------------------------------------------------------
 
 
+def _photo_cap(source: Source) -> float:
+    return MAX_SMALL if _is_small(source) else MAX_WHOLE
+
+
 def _share_budget(sources: Sequence[Source], target: float) -> list[float]:
     """Share ``target`` seconds across ``sources`` by water-filling with a closing reserve."""
     caps = [
-        MAX_STILL if s.kind == "photo" or s.duration is None else float(s.duration) for s in sources
+        _photo_cap(s) if s.kind == "photo" or s.duration is None else float(s.duration)
+        for s in sources
     ]
     n = len(sources)
     floors = [0.0] * n
     last_cap = caps[-1]
     if sources[-1].kind == "photo":
-        floors[-1] = min(last_cap, MAX_STILL)
+        floors[-1] = min(last_cap, _TARGET_CLOSE)
     else:
         reserve = min(last_cap, _TARGET_CLOSE)
         if n > 1 and target - reserve < (n - 1) * MIN_CUT:
@@ -576,10 +833,149 @@ def _video_cuts(asset_id: str, span_end: float, budget: float, shots: Sequence[S
     return [Cut(asset_id=asset_id, start=float(s), seconds=float(length)) for s in starts]
 
 
-def rule_cuts(sources: Sequence[Source], shots: Sequence[Shot], room: float) -> list[Cut]:
+def _two_spots(source: Source, spots: Mapping[str, Sequence[Spot]] | None) -> tuple[Spot, Spot]:
+    """Where to travel in a photo: its busiest places, or calm ones along its long side."""
+    given = list(spots.get(source.asset_id, ())) if spots else []
+    calm = _CALM_SPOTS
+    if source.size is not None and source.size[0] > source.size[1]:
+        calm = (replace(calm[0], x=calm[0].y, y=0.5), replace(calm[1], x=calm[1].y, y=0.5))
+    if len(given) >= 2:
+        return (given[0], given[1])
+    if len(given) == 1:
+        first = given[0]
+        other = max(
+            calm,
+            key=lambda c: (c.x - first.x) ** 2 + (c.y - first.y) ** 2,
+        )
+        return (first, other)
+    return calm
+
+
+def _allocate_photo_body(
+    bounds: Sequence[tuple[float, float, float]], body_goal: float
+) -> list[float]:
+    """Allocate ``body_goal`` seconds across cuts with ``(lo, weight, hi)`` bounds."""
+    durs = [lo for lo, _, _ in bounds]
+    rem = body_goal - sum(durs)
+    while rem > _EPS:
+        free = [i for i, (_, _, hi) in enumerate(bounds) if durs[i] < hi - _EPS]
+        if not free:
+            break
+        wsum = sum(bounds[i][1] for i in free)
+        batch = rem
+        given = 0.0
+        for i in free:
+            add = min(bounds[i][2] - durs[i], batch * bounds[i][1] / wsum)
+            durs[i] += add
+            given += add
+        if given <= _EPS:
+            break
+        rem -= given
+    return durs
+
+
+def _photo_rule_cuts(
+    sources: Sequence[Source],
+    room: float,
+    spots: Mapping[str, Sequence[Spot]] | None,
+) -> list[Cut]:
+    """Build fallback cuts for an edit made only of photos."""
+    if len(sources) == 1:
+        src = sources[0]
+        if _is_small(src):
+            return [
+                Cut(
+                    asset_id=src.asset_id,
+                    start=0.0,
+                    seconds=float(min(MAX_SMALL, float(room))),
+                    shows="obra completa",
+                    finished=True,
+                    framing=WHOLE,
+                )
+            ]
+        a, b = _two_spots(src, spots)
+        return [
+            Cut(asset_id=src.asset_id, start=0.0, seconds=2.5, framing=WHOLE),
+            Cut(asset_id=src.asset_id, start=0.0, seconds=5.0, framing=Framing("travel", a, b)),
+            Cut(
+                asset_id=src.asset_id,
+                start=0.0,
+                seconds=_TARGET_CLOSE,
+                shows="obra completa",
+                finished=True,
+                framing=WHOLE,
+            ),
+        ]
+
+    target = min(_MULTI_PHOTO_MAX - 1.0, float(room))
+    has_close = not _is_small(sources[-1])
+    close_sec = _TARGET_CLOSE if has_close else 0.0
+    body_budget = max(0.0, target - close_sec)
+    n_small = sum(_is_small(s) for s in sources)
+    n_reg = len(sources) - n_small
+    use_travel = body_budget >= n_reg * 4.0 + n_small * 2.5 - _EPS
+
+    framings: list[Framing] = []
+    bounds: list[tuple[float, float, float]] = []
+    for i, src in enumerate(sources):
+        is_final = i == len(sources) - 1 and not has_close
+        if _is_small(src):
+            framings.append(WHOLE)
+            bounds.append((MIN_CLOSE if is_final else MIN_WHOLE, 4.5, MAX_SMALL))
+        elif use_travel:
+            a, b = _two_spots(src, spots)
+            framings.append(Framing("travel", a, b))
+            bounds.append((MIN_TRIP, 5.5, MAX_TRIP))
+        else:
+            a, _ = _two_spots(src, spots)
+            framings.append(Framing("detail", a))
+            bounds.append((MIN_DETAIL, 3.0, MAX_DETAIL))
+
+    min_total = min(target, _PHOTO_ONLY_MIN)
+    desired_total = sum(w for _, w, _ in bounds) + close_sec
+    goal_total = min(target, max(min_total, desired_total))
+    durs = _allocate_photo_body(bounds, max(0.0, goal_total - close_sec))
+
+    cuts: list[Cut] = []
+    for i, (src, framing, dur) in enumerate(zip(sources, framings, durs, strict=True)):
+        is_final = i == len(sources) - 1 and not has_close
+        cuts.append(
+            Cut(
+                asset_id=src.asset_id,
+                start=0.0,
+                seconds=float(dur),
+                shows="obra completa" if is_final else "",
+                finished=is_final,
+                framing=framing,
+            )
+        )
+    if has_close:
+        cuts.append(
+            Cut(
+                asset_id=sources[-1].asset_id,
+                start=0.0,
+                seconds=_TARGET_CLOSE,
+                shows="obra completa",
+                finished=True,
+                framing=WHOLE,
+            )
+        )
+    return cuts
+
+
+def rule_cuts(
+    sources: Sequence[Source],
+    shots: Sequence[Shot],
+    room: float,
+    *,
+    spots: Mapping[str, Sequence[Spot]] | None = None,
+) -> list[Cut]:
     """Build a fallback edit in source order around the sharpest shots without Claude."""
     if not sources or room <= 0:
         return []
+
+    if all(s.kind == "photo" for s in sources):
+        return _photo_rule_cuts(sources, room, spots)
 
     target = min(_TARGET_EDIT, float(room), material(sources))
     alloc = _share_budget(sources, target)
@@ -592,7 +988,16 @@ def rule_cuts(sources: Sequence[Source], shots: Sequence[Shot], room: float) -> 
     for i, (src, budget) in enumerate(zip(sources, alloc, strict=True)):
         if i == last_i:
             if src.kind == "photo" or src.duration is None:
-                cuts.append(Cut(asset_id=src.asset_id, start=0.0, seconds=MAX_STILL, finished=True))
+                still = min(_photo_cap(src), max(MIN_CLOSE, budget))
+                cuts.append(
+                    Cut(
+                        asset_id=src.asset_id,
+                        start=0.0,
+                        seconds=float(still),
+                        finished=True,
+                        framing=WHOLE,
+                    )
+                )
                 continue
             duration = float(src.duration)
             close_sec = min(_TARGET_CLOSE, duration, max(MIN_CLOSE, budget))
@@ -617,8 +1022,8 @@ def rule_cuts(sources: Sequence[Source], shots: Sequence[Shot], room: float) -> 
                 )
             )
         elif src.kind == "photo" or src.duration is None:
-            still = min(MAX_STILL, max(_TARGET_CUT, budget))
-            cuts.append(Cut(asset_id=src.asset_id, start=0.0, seconds=float(still)))
+            still = min(_photo_cap(src), max(_TARGET_CUT, budget))
+            cuts.append(Cut(asset_id=src.asset_id, start=0.0, seconds=float(still), framing=WHOLE))
         else:
             duration = float(src.duration)
             use = min(duration, max(MIN_CUT, budget))

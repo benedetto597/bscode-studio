@@ -12,6 +12,7 @@ from bscode_studio.art.look import Look, Shot
 from bscode_studio.art.propose import (
     Draft,
     Results,
+    format_pieces,
     from_json,
     one_each,
     own_results,
@@ -130,11 +131,11 @@ def test_kinds_follow_their_pieces(subtests):
     ]
     fine = [("photo", [6]), ("reel", [9]), ("carousel", [6, 1]), ("edit", [10]), ("edit", [6, 1])]
     fine += [("edit", [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])]
+    fine += [("edit", [6]), ("edit", [6, 7, 8])]  # a camera over photos
     bad = [
         *(("photo", [1]), ("photo", [6, 7]), ("reel", [6]), ("reel", [1, 2]), ("carousel", [6])),
         ("carousel", [1, 2]),  # Facebook would not show it
         ("edit", [1]),  # one short clip is a reel
-        ("edit", [6, 7, 8]),  # without video
         ("edit", [9, 11]),  # seven seconds
         ("edit", [1, 2, 3, 4, 5, 9, 10, 12, 13, 14, 15]),  # eleven
         ("story", [6]),
@@ -304,3 +305,12 @@ def test_options_survive_the_database():
     found = parse(answer(GOOD, OTHER))
     assert from_json(json.loads(json.dumps(to_json(found)))) == found
     assert isinstance(found[0].posts[0], Draft)
+
+
+def test_small_photos_are_marked_and_the_camera_is_explained():
+    photos = [
+        Source(1, "a", "photo", None, (3000, 4000)),
+        Source(2, "b", "photo", None, (900, 1200)),
+    ]
+    lines = format_pieces(photos).splitlines()
+    assert lines[0].endswith("piece 1: photo") and "small" in lines[1]

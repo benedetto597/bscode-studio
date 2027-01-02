@@ -8,7 +8,7 @@ import math
 import tempfile
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -35,6 +35,16 @@ _WORKERS = 4
 _BG_RGB = (18, 18, 22)
 _TILE_RGB = (28, 28, 34)
 _TEXT_RGB = (240, 240, 245)
+_TICK_RGB = (140, 140, 155)
+_MAX_RULERS = 10
+_RULER_PHOTO_SIDE = 1000
+_RULER_HEADER_H = 32
+_RULER_TOP_BAND = 40
+_RULER_TOP = _RULER_HEADER_H + _RULER_TOP_BAND
+_RULER_LEFT = 64
+_RULER_PAD = 24
+_RULER_MAJOR_TICK = 12
+_RULER_MINOR_TICK = 7
 
 
 @dataclass(frozen=True)
@@ -49,10 +59,11 @@ class Shot:
 
 @dataclass(frozen=True)
 class Look:
-    """JPEG contact sheets and the shots they show, in cell order."""
+    """JPEG contact sheets, the shots they show, and photo ruler images for edits."""
 
     sheets: list[bytes]
     shots: list[Shot]
+    rulers: Sequence[bytes] = ()
 
 
 @dataclass(frozen=True)
@@ -282,6 +293,82 @@ def batch_look(svc: Services, assets: Sequence[tuple[int, ArtAsset]]) -> Look:
     return _build_look(tasks)
 
 
+def _render_ruler(piece: int, path: Path, title_font: Any, tick_font: Any) -> bytes | None:
+    """Render one complete photo (~1000 px long side) with 0-100 top and left rulers outside it."""
+    try:
+        image = open_photo(path)
+    except (ArtError, OSError) as exc:
+        log.warning("skipping unreadable photo %s: %s", path.name, exc)
+        return None
+
+    fitted = ImageOps.contain(
+        image, (_RULER_PHOTO_SIDE, _RULER_PHOTO_SIDE), method=Image.Resampling.LANCZOS
+    )
+    pw, ph = fitted.size
+    x0, y0 = _RULER_LEFT, _RULER_TOP
+    canvas = Image.new(
+        "RGB",
+        (x0 + pw + _RULER_PAD, y0 + ph + _RULER_PAD),
+        _BG_RGB,
+    )
+    canvas.paste(fitted, (x0, y0))
+    draw = ImageDraw.Draw(canvas)
+
+    draw.text(
+        (x0, _RULER_HEADER_H / 2),
+        f"piece {piece}",
+        fill=_TEXT_RGB,
+        font=title_font,
+        anchor="lm",
+    )
+    draw.line((x0, y0 - 1, x0 + pw - 1, y0 - 1), fill=_TICK_RGB, width=1)
+    draw.line((x0 - 1, y0, x0 - 1, y0 + ph - 1), fill=_TICK_RGB, width=1)
+
+    for pct in range(0, 101, 10):
+        major = pct % 20 == 0
+        tick_len = _RULER_MAJOR_TICK if major else _RULER_MINOR_TICK
+        color = _TEXT_RGB if major else _TICK_RGB
+        width = 2 if major else 1
+
+        tx = x0 + round(pct * max(0, pw - 1) / 100)
+        draw.line((tx, y0 - 1, tx, y0 - 1 - tick_len), fill=color, width=width)
+        if major:
+            draw.text(
+                (tx, y0 - 1 - tick_len - 4),
+                str(pct),
+                fill=_TEXT_RGB,
+                font=tick_font,
+                anchor="mb",
+            )
+
+        ty = y0 + round(pct * max(0, ph - 1) / 100)
+        draw.line((x0 - 1, ty, x0 - 1 - tick_len, ty), fill=color, width=width)
+        if major:
+            draw.text(
+                (x0 - 1 - tick_len - 6, ty),
+                str(pct),
+                fill=_TEXT_RGB,
+                font=tick_font,
+                anchor="rm",
+            )
+
+    buf = io.BytesIO()
+    canvas.save(buf, format="JPEG", quality=86)
+    return buf.getvalue()
+
+
+def _build_rulers(photos: Sequence[tuple[int, Path]]) -> list[bytes]:
+    if not photos:
+        return []
+    title_font = ImageFont.load_default(size=22)
+    tick_font = ImageFont.load_default(size=18)
+    with ThreadPoolExecutor(max_workers=_WORKERS) as pool:
+        rendered = list(
+            pool.map(lambda item: _render_ruler(item[0], item[1], title_font, tick_font), photos)
+        )
+    return [data for data in rendered if data is not None]
+
+
 def edit_look(svc: Services, assets: Sequence[tuple[int, ArtAsset]]) -> Look:
     """Up to ``MAX_SHOTS`` cells shared across photos (1 each) and videos by length."""
     probes = _probe_videos(svc, assets)
@@ -302,6 +389,7 @@ def edit_look(svc: Services, assets: Sequence[tuple[int, ArtAsset]]) -> Look:
     per_index = dict(zip(video_slots, counts, strict=True))
 
     tasks: list[_Task] = []
+    ruler_photos: list[tuple[int, Path]] = []
     photos_added = 0
     for idx, (piece, asset) in enumerate(assets):
         path = original_path(svc, asset)
@@ -309,6 +397,8 @@ def edit_look(svc: Services, assets: Sequence[tuple[int, ArtAsset]]) -> Look:
             if photos_added < photo_limit:
                 tasks.append(_Task(len(tasks), piece, path, None, False))
                 photos_added += 1
+            if len(ruler_photos) < _MAX_RULERS:
+                ruler_photos.append((piece, path))
             continue
         count = per_index.get(idx, 0)
         info = probes.get(path)
@@ -318,4 +408,6 @@ def edit_look(svc: Services, assets: Sequence[tuple[int, ArtAsset]]) -> Look:
         for k in range(count):
             second = (k + 0.5) * duration / count
             tasks.append(_Task(len(tasks), piece, path, second, info["hdr"]))
-    return _build_look(tasks)
+    look = _build_look(tasks)
+    rulers = _build_rulers(ruler_photos)
+    return replace(look, rulers=rulers)

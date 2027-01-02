@@ -129,6 +129,16 @@ def test_other_pieces_get_their_own_text(panel, full, claude):  # noqa: F811
     assert "De la línea al color" in html and "#retrato" in html and "every 2s" not in html
 
 
+def test_a_reel_of_photos_is_written_as_a_video(panel, full, claude):  # noqa: F811
+    make(panel, full, "edit", 6, 7)
+    panel.work()
+    ((prompt, _),) = claude.written
+    kind = next(line for line in prompt.splitlines() if line.startswith("Post kind:")).lower()
+    assert "reel" in kind and "camera" in kind and "photo" in kind and "swipe" in kind
+    (reel,) = made(panel, full)
+    assert reel.caption == "De la línea al color" and alts(panel, reel.id) == ["Alt 6", "Alt 7"]
+
+
 def test_an_edit_gets_its_text_before_its_song(panel, full, claude):  # noqa: F811
     (edit,) = make(panel, full, "edit", 1, 2, 3)
     panel.work()

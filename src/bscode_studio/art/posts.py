@@ -164,10 +164,7 @@ def _validate_assets(
     }
     if len(found) != len(asset_ids):
         raise ArtError("Alguna pieza no existe o pertenece a otro lote")
-    assets = [found[aid] for aid in asset_ids]
-    if edit and not any(a.kind == "video" for a in assets):
-        raise ArtError("Un reel editado necesita al menos un video")
-    return assets
+    return [found[aid] for aid in asset_ids]
 
 
 def _reconcile_pieces(
@@ -176,14 +173,9 @@ def _reconcile_pieces(
     pieces: list[tuple[ArtPostItem, ArtAsset]],
     cleanup: list[Path],
 ) -> None:
-    """Demote an edit left without video, drop removed edit cuts, and keep sound consistent."""
+    """Drop the cuts of removed pieces from an edit, and keep sound consistent."""
     if is_edit(post):
-        videos = {a.id for _, a in pieces if a.kind == "video"}
-        if not videos:
-            post.format = None
-            post.edit = {}
-        else:
-            art_edit.drop_pieces(post, {a.id for _, a in pieces}, videos=videos)
+        art_edit.drop_pieces(post, {a.id for _, a in pieces})
     prev_sound = post.sound or {}
     if format_of(post, pieces) != "reel":
         if prev_sound.get("kind") in ("link", "file"):
@@ -558,11 +550,6 @@ def change_cuts(
         total = round(sum(c["seconds"] for c in new_cuts), 2)
         if total < MIN_EDIT or total > MAX_EDIT:
             raise ArtError("Un reel editado dura entre 8 y 60 segundos")
-
-        pieces = load_pieces(session, post.id)
-        videos = {a.id for _, a in pieces if a.kind == "video"}
-        if not any(c["asset_id"] in videos for c in new_cuts):
-            raise ArtError("Un reel editado necesita al menos un video")
 
         post.edit = art_edit.add_version(current_edit, new_cuts, by="hand")
 

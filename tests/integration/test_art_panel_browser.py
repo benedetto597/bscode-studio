@@ -495,7 +495,13 @@ def screens(art, pieces, tmp_path, monkeypatch):
     posts.prepare_post(svc, edited)
     posts.change_cuts(svc, edited, 1, [(n, c["seconds"]) for n, c in enumerate(cuts(svc, edited))])
     posts.prepare_post(svc, edited)
-    paths += [f"/art/posts/{p}" for p in (waiting, edited)]
+    photos, near = fill_batch(svc, pieces[:2], tmp_path)
+    texture(9, (1500, 2000)).save(tmp_path / "big.jpg")
+    near.append(add_asset(svc, photos, tmp_path / "big.jpg"))
+    moving = posts.create_edit(svc, photos, near)
+    posts.set_sound(svc, moving, posts.SoundSpec("none"))
+    posts.prepare_post(svc, moving)
+    paths += [f"/art/posts/{p}" for p in (waiting, edited, moving)]
     for state in ("ready", "used", "thinking", "nothing"):
         lot, _ = fill_batch(svc, [*pieces, *pieces], tmp_path)
         if state in ("ready", "used"):

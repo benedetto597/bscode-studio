@@ -65,13 +65,7 @@ def test_marked_pieces_become_an_edit_that_waits_for_its_song(panel, batch, clau
     card = text(panel.get(f"/art/batches/{batch}"))
     assert "Reel editado" in card and "Falta la canción" in card
     assert panel.row(url.rsplit("/", 1)[1]).edit == {}  # nothing is cut before the song
-    refused = panel.send(f"/art/batches/{batch}/posts", {"asset": [other], "mode": "edit"}, 422)
-    assert "necesita al menos un video" in text(refused.text)
-
-
-def test_a_batch_of_photos_has_no_edit(panel, batch):  # noqa: F811
-    panel.photo(batch)
-    assert "Hacer un reel editado" not in panel.get(f"/art/batches/{batch}")
+    panel.send(f"/art/batches/{batch}/posts", {"asset": [other], "mode": "edit"})
 
 
 def test_the_song_makes_it_and_the_cuts_arrive_with_the_video(panel, edit):  # noqa: F811
