@@ -41,15 +41,18 @@ def delete_batch(svc: Services, batch_id: str) -> None:
             )
             if any(p.status is PubStatus.publishing for p in pubs):
                 raise ArtError(_PUBLISHING_MSG)
-            if pubs:
-                res = session.execute(
-                    delete(ArtPublication).where(
-                        ArtPublication.post_id.in_(post_ids),
-                        ArtPublication.status != PubStatus.publishing,
-                    )
+            res = session.execute(
+                delete(ArtPublication).where(
+                    ArtPublication.post_id.in_(post_ids),
+                    ArtPublication.status != PubStatus.publishing,
                 )
-                if res.rowcount != len(pubs):
-                    raise ArtError(_PUBLISHING_MSG)
+            )
+            still = session.scalar(
+                select(ArtPublication.id).where(ArtPublication.post_id.in_(post_ids)).limit(1)
+            )
+            if res.rowcount != len(pubs) or still is not None:
+                session.rollback()
+                raise ArtError(_PUBLISHING_MSG)
             session.execute(delete(ArtPostItem).where(ArtPostItem.post_id.in_(post_ids)))
 
         session.execute(delete(ArtPost).where(ArtPost.batch_id == batch_id))
