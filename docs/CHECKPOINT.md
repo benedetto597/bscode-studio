@@ -1,6 +1,6 @@
 # Checkpoint — bscode-studio MVP
 
-## Art: move the strokes (branch `feat/arte-mover-trazos`, 2027-01-02)
+## Art: move the strokes (merged to `main`, 2027-01-02)
 
 - Design and plan: private docs repo, `2027-01-02-arte-mover-trazos(-design).md`. Approved by the owner.
 - A button in a reel with photos. Claude marks the pieces (`art/life.py`, `art/life_ask.py`), the studio moves them
@@ -9,7 +9,7 @@
 - Also fixed: the paper added around a grainy photo had thin lines (`framing.extend`).
 - **Rehearsed** with copies of his works and the real Claude in a temporary studio: about 16,000 tokens in and 3,000
   out per photo, 35 s of questions, two minutes in all with four reels at once; also one reel with three photos.
-- **Next**: his opinion on those reels; then `main`, GitHub and the panel, each with his yes.
+- He saw four reels with his works and approved it for `main`, GitHub and the panel.
 - Not done: turning in 3D, moving clips, and doing it by itself in the proposals.
 
 ## A restart of the panel waits for its jobs (merged to `main`, 2027-01-01)
