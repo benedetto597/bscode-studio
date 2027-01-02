@@ -24,9 +24,10 @@
 - **Merged and put in the panel on 2027-01-01** with his yes, after he saw the second version of the reels.
 - **Next**: his first real post from the section, then the short AI video test with one of his works.
   Seen but not done: a tilted sheet still shows a little of the table in a corner.
-- **Without Claude** (`feat/arte-sin-mesa`, NOT in `main`): `art/paper.py` finds the sheet and the work by itself, so the table
-  stays out when Claude does not answer or does not mark a photo. Checked on copies of his six photos: the work is always
-  complete; on a notebook over a dark table, a thin strip of it is left at the sides. Needs his yes before `main`.
+- **Without Claude** (in `main` since 2027-01-02): `art/paper.py` finds the sheet and the work by itself, so the table stays
+  out when Claude does not answer or does not mark a photo. Checked on copies of his six photos: the work is always
+  complete; on a notebook over a dark table, a strip of it is left at the sides. A work that fills the photo is never
+  cropped: `_is_sheet` wants little color, straight sides and a table that goes around it.
 
 ## Art: a short batch page (merged to `main`, 2027-01-01)
 

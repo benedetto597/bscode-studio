@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 from bscode_studio.art.framing import Area, Scene
 
@@ -26,6 +26,9 @@ _INK_TRIM = 0.003
 _CLEAN_INSET = 0.005
 _MIN_TABLE_SHARE = 0.02
 _MIN_INK_PIXELS = 20
+_MAX_PAPER_COLOR = 32.0
+_MIN_SOLID = 0.92
+_MIN_AROUND = 0.3
 _SPECK_PIXELS = 30
 _MIN_CLEAN_SHARE = 0.25
 
@@ -106,6 +109,48 @@ def _find_table(paper: np.ndarray) -> np.ndarray:
         if np.array_equal(grown, table):
             return table
         table = grown
+
+
+def _hull(mask: np.ndarray) -> np.ndarray:
+    """The mask with every dent filled, as a rubber band around it would."""
+    points: list[tuple[int, int]] = []
+    for y in np.flatnonzero(mask.any(axis=1)):
+        xs = np.flatnonzero(mask[y])
+        points += [(int(xs[0]), int(y)), (int(xs[-1]), int(y))]
+    points = sorted(set(points))
+
+    def side(ordered: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        out: list[tuple[int, int]] = []
+        for x, y in ordered:
+            while len(out) > 1:
+                (ax, ay), (bx, by) = out[-2], out[-1]
+                if (bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0:
+                    break
+                out.pop()
+            out.append((x, y))
+        return out[:-1]
+
+    corners = side(points) + side(points[::-1])
+    if len(corners) < 3:
+        return mask
+    canvas = Image.new("1", (mask.shape[1], mask.shape[0]))
+    ImageDraw.Draw(canvas).polygon(corners, fill=1, outline=1)
+    return np.asarray(canvas) | mask
+
+
+def _is_sheet(smooth: np.ndarray, paper: np.ndarray, table: np.ndarray) -> bool:
+    """Whether it is paper on a table, and not the pale part of a work that fills the photo.
+
+    Paper has little color and straight sides, and the table goes around it. A painted sky has
+    the ground on one side only; a painted figure has dents.
+    """
+    color = np.abs(np.median(smooth[paper], axis=0)[1:] - 128.0).max()
+    if color > _MAX_PAPER_COLOR:
+        return False
+    sheet = ~table
+    if sheet.sum() < _MIN_SOLID * _hull(sheet).sum():
+        return False
+    return bool((_hull(table) & sheet).sum() >= _MIN_AROUND * sheet.sum())
 
 
 def _find_ink(small: Image.Image, table: np.ndarray) -> np.ndarray:
@@ -200,7 +245,7 @@ def find_scene(image: Image.Image) -> Scene | None:
         return None
 
     table = _find_table(paper)
-    if float(table.mean()) < _MIN_TABLE_SHARE:
+    if float(table.mean()) < _MIN_TABLE_SHARE or not _is_sheet(smooth, paper, table):
         return None
 
     ink = _find_ink(small, table)

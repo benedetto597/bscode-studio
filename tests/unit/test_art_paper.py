@@ -117,6 +117,37 @@ def test_if_it_is_not_sure_the_photo_stays_complete(image):
     assert find_scene(image) is None
 
 
+def painting(kind: str) -> Image.Image:
+    """A work that fills the photo: there is no sheet and no table in it."""
+    w, h = SIZE
+    if kind == "two colors":
+        image = Image.new("RGB", SIZE, (200, 30, 40))
+        image.paste((30, 60, 190), (w // 2, 0, w, h))
+    elif kind == "sky and ground":
+        image = Image.new("RGB", SIZE, CREAM)
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((0, h * 0.55, w, h), fill=(95, 70, 50))
+        for x in range(60, w, w // 9):
+            draw.polygon([(x - 40, h * 0.56), (x, h * 0.42), (x + 40, h * 0.56)], fill=(40, 70, 50))
+        draw.ellipse((w * 0.6, h * 0.1, w * 0.75, h * 0.2), fill=(200, 90, 60))
+    else:  # a pale figure on a dark background
+        image = Image.new("RGB", SIZE, (50, 40, 60))
+        draw = ImageDraw.Draw(image)
+        skin = (225, 205, 185)
+        draw.ellipse((w * 0.28, h * 0.12, w * 0.72, h * 0.5), fill=skin)
+        draw.polygon(
+            [(w * 0.16, h), (w * 0.33, h * 0.46), (w * 0.67, h * 0.46), (w * 0.86, h)], fill=skin
+        )
+        for x in (0.42, 0.54):
+            draw.ellipse((w * x, h * 0.27, w * (x + 0.05), h * 0.3), fill=(20, 20, 20))
+    return Image.blend(image, texture(4, SIZE).convert("RGB"), 0.04)
+
+
+@pytest.mark.parametrize("kind", ["two colors", "sky and ground", "pale figure"])
+def test_a_work_that_fills_the_photo_is_not_taken_for_a_sheet(kind):
+    assert find_scene(painting(kind)) is None
+
+
 def test_it_reads_any_photo_and_does_not_change_it():
     image, _, _ = photo(DARK)
     before = image.tobytes()
