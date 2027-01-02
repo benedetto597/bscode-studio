@@ -370,3 +370,39 @@ def test_the_rules_always_give_a_reel(sources, room, bpm, found):
         assert seconds <= (15 if len(sources) == 1 else 30) + FRAME
         if room >= 30:
             assert {c.asset_id for c in placed.cuts} == set(kinds)
+
+
+def test_without_claude_it_keeps_to_the_work():
+    """The studio found the paper by itself: no cut shows the table."""
+    found = Scene(Area(0.2, 0.25, 0.8, 0.8), Area(0.15, 0.2, 0.9, 0.9))
+    for sources in ([PHOTO], [PHOTO, OTHER], [CLIP, replace(PHOTO, piece=4)]):
+        cuts = rule_cuts(sources, [], 60, scenes={"p": found})
+        mine = [c.framing.scene for c in cuts if c.asset_id == "p"]
+        assert mine and set(mine) == {found}
+        others = [c.framing for c in cuts if c.asset_id not in ("p", "v")]
+        assert all(f is None or f.scene is None for f in others)
+    for cut in rule_cuts([PHOTO], [], 60, scenes={"p": found}):
+        settled = settle(cut.framing, PHOTO.size, cut.seconds)
+        assert settled.view == cut.framing.view  # the places fit in the work
+
+
+def test_a_work_too_small_to_zoom_into_is_shown_whole_by_the_rules():
+    tiny = Scene(Area(0.4, 0.4, 0.5, 0.45), Area(0.38, 0.38, 0.52, 0.5))
+    small = replace(PHOTO, size=(1200, 1600))
+    (only,) = rule_cuts([small], [], 60, scenes={"p": tiny})
+    assert only.framing == Framing(scene=tiny) and only.finished
+
+
+def test_what_claude_does_not_mark_the_studio_finds():
+    found = Scene(Area(0.2, 0.25, 0.8, 0.8), Area(0.15, 0.2, 0.9, 0.9))
+    asked = []
+
+    def scene_of(asset_id):
+        asked.append(asset_id)
+        return found
+
+    raw = {"why": "w", "works": [], "cuts": list(GOOD)}
+    plan_ = parse_plan(raw, [PHOTO], pulse(), 60, scene_of=scene_of)
+    assert set(scenes(plan_.cuts)) == {found} and asked == ["p"]
+    marked = parse_plan(raw | {"works": [work()]}, [PHOTO], pulse(), 60, scene_of=scene_of)
+    assert found not in scenes(marked.cuts) and asked == ["p"]  # his eyes come first

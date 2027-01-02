@@ -163,6 +163,31 @@ def test_without_claude_it_is_a_reel_too(svc, batch, photo, made, claude):
     assert any("salió sin Claude" in n for n in notices)
 
 
+def on_a_table(size=SIZE) -> Image.Image:
+    """A drawing on a sheet of paper, photographed on a red table."""
+    image = Image.new("RGB", size, (150, 40, 44))
+    image.paste(Image.new("RGB", (1000, 1400), (236, 232, 220)), (250, 300))
+    image.paste(texture(5, (600, 800)), (450, 600))
+    return image
+
+
+@pytest.mark.parametrize("answers", ["nothing", "no works"])
+def test_the_table_is_out_even_if_claude_does_not_help(svc, batch, photo, made, claude, answers):
+    if answers == "nothing":
+        claude.plan = None
+    post_id = posts.create_edit(svc, batch, [photo(on_a_table())])
+    posts.set_sound(svc, post_id, SoundSpec("none"))
+    post = prepare(svc, post_id)
+    (takes,) = made
+    (scene,) = {t.framing.scene for t in takes}
+    clean, work = scene.clean, scene.work
+    assert clean.left >= 0.16 and clean.top >= 0.145
+    assert clean.right <= 0.84 and clean.bottom <= 0.855
+    assert work.left <= 0.305 and work.top <= 0.305 and work.right >= 0.695 and work.bottom >= 0.695
+    assert [from_dict(c["framing"]).scene for c in post.edit["cuts"]] == [scene] * len(takes)
+    assert {t.framing.view for t in takes} >= {"whole", "travel"}
+
+
 def test_a_small_photo_says_so(svc, batch, photo, made):
     post_id = posts.create_edit(svc, batch, [photo(size=(600, 800))])
     posts.set_sound(svc, post_id, SoundSpec("none"))
