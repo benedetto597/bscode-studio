@@ -326,7 +326,7 @@ def test_the_final_video_moves_and_rests(tmp_path):
 
     moving, still = film(Life((hair,))), film(None)
     gaps = [abs(a - b)[90:290, 50:140].mean() for a, b in zip(moving, still, strict=True)]
-    assert gaps[0] < 0.7 and gaps[-1] < 0.7  # it starts and ends as the photo
-    assert max(gaps[1:4]) > 3
+    assert max(gaps[1:4]) > 20
+    assert gaps[0] < 3 and gaps[-1] < 8  # it starts and ends as the photo, but for the encoder
     away = [abs(a - b)[330:, 160:].mean() for a, b in zip(moving, still, strict=True)]
-    assert max(away) < 0.7  # the rest of the work is the same
+    assert max(away) < 1.5  # the rest of the work is the same

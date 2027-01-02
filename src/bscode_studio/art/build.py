@@ -14,9 +14,12 @@ from typing import Literal
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from bscode_studio.art import edit, prepare
+from bscode_studio.art import edit, life_ask, prepare
 from bscode_studio.art.framing import WHOLE
 from bscode_studio.art.intake import ArtError, batch_dir, original_path
+from bscode_studio.art.life import STRENGTHS
+from bscode_studio.art.life import from_dict as life_from_dict
+from bscode_studio.art.motion import Life
 from bscode_studio.art.prepare import (
     CAROUSEL_VIDEO_MAX,
     REEL_MAX,
@@ -241,21 +244,70 @@ def _build_edit(
     placed = edit.ensure_cuts(svc, post_id, pieces, audio_cut)
     if placed is None:
         return False
+    if not life_ask.ensure_life(svc, post_id, pieces, placed.cuts):
+        return False
+
+    with svc.session_factory() as session:
+        current = session.get(ArtPost, post_id)
+        if current is None or current.state is not ArtState.preparing:
+            return False
+        saved_edit = dict(current.edit or {})
+
+    raw_life = saved_edit.get("life")
+    life_on = isinstance(raw_life, dict) and bool(raw_life.get("on"))
+    photos_map = raw_life.get("photos") if life_on else None
+    raw_photos = photos_map if isinstance(photos_map, dict) else {}
+    life_by_asset: dict[str, Life] = {}
+    for asset_id, raw_data in raw_photos.items():
+        parsed = life_from_dict(raw_data)
+        if parsed is not None and any(stroke.on for stroke in parsed.strokes):
+            life_by_asset[asset_id] = parsed
+
+    raw_strength = raw_life.get("strength") if isinstance(raw_life, dict) else None
+    strength = STRENGTHS.get(raw_strength, STRENGTHS["normal"])
+    pulse = saved_edit.get("pulse")
+    beats = (
+        tuple(float(t) for t in pulse.get("times") or ())
+        if isinstance(pulse, dict) and pulse.get("clear")
+        else ()
+    )
 
     by_asset = {
         asset.id: (original_path(svc, asset), asset.kind, item.crop) for item, asset in pieces
     }
-    takes = [
-        prepare.Take(
-            src=by_asset[cut.asset_id][0],
-            kind=by_asset[cut.asset_id][1],  # type: ignore[arg-type]
-            start=cut.start,
-            frames=frames,
-            crop=by_asset[cut.asset_id][2],
-            framing=(cut.framing or WHOLE) if by_asset[cut.asset_id][1] == "photo" else None,
-        )
-        for cut, frames in zip(placed.cuts, placed.frames, strict=True)
-    ]
+    total = sum(placed.frames)
+    offset = 0
+    takes: list[prepare.Take] = []
+    for cut, frames in zip(placed.cuts, placed.frames, strict=True):
+        src, kind, crop = by_asset[cut.asset_id]
+        if kind == "photo":
+            takes.append(
+                prepare.Take(
+                    src=src,
+                    kind="photo",
+                    start=cut.start,
+                    frames=frames,
+                    crop=crop,
+                    framing=cut.framing or WHOLE,
+                    life=life_by_asset.get(cut.asset_id),
+                    strength=strength,
+                    at=offset,
+                    total=total,
+                    beats=beats,
+                )
+            )
+        else:
+            takes.append(
+                prepare.Take(
+                    src=src,
+                    kind="video",
+                    start=cut.start,
+                    frames=frames,
+                    crop=crop,
+                    framing=None,
+                )
+            )
+        offset += frames
     raw_video = work_dir / "video.mp4"
     span = prepare.join_takes(takes, raw_video, REEL_SIZE, work_dir / "takes")
     fade = _REEL_FADE_OUT if audio_cut is not None else 0.0

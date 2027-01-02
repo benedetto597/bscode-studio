@@ -14,7 +14,7 @@ from typing import Literal
 
 from PIL import Image, ImageOps
 
-from bscode_studio.art.framing import Area, Box, Framing, cover, settle, windows
+from bscode_studio.art.framing import Area, Box, Framing, _clean_grid, cover, settle, windows
 from bscode_studio.art.intake import (
     HDR_TONEMAP,
     PAPER,
@@ -24,6 +24,7 @@ from bscode_studio.art.intake import (
     open_photo,
     probe_video,
 )
+from bscode_studio.art.motion import Life, Motion, envelope
 from bscode_studio.files import put_in_place
 from bscode_studio.voice.clean import FFmpegError, run_ffmpeg, stream_ffmpeg
 
@@ -77,6 +78,11 @@ class Take:
     frames: int  # at 30 per second
     crop: bool = False
     framing: Framing | None = None
+    life: Life | None = None
+    strength: float = 1.0
+    at: int = 0
+    total: int = 0
+    beats: tuple[float, ...] = ()
 
 
 def _part_path(out: Path) -> Path:
@@ -243,8 +249,8 @@ def _render_take(input_args: list[str], vf: str, frames: int, dst: Path) -> None
     run_ffmpeg(_take_args(input_args, vf, frames, dst), timeout=_ENCODE_TIMEOUT)
 
 
-def _iter_frames[T](items: Sequence[T], render: Callable[[T], bytes]) -> Iterator[bytes]:
-    """Render frames in order on a small thread pool with bounded in-flight memory."""
+def _iter_frames[T, R](items: Sequence[T], render: Callable[[T], R]) -> Iterator[R]:
+    """Render items in order on a small thread pool with bounded in-flight memory."""
     if not items:
         return
     workers = min(_FRAME_WORKERS, len(items))
@@ -252,7 +258,7 @@ def _iter_frames[T](items: Sequence[T], render: Callable[[T], bytes]) -> Iterato
         for item in items:
             yield render(item)
         return
-    pending: deque[Future[bytes]] = deque()
+    pending: deque[Future[R]] = deque()
     it = iter(items)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         try:
@@ -274,6 +280,12 @@ def _window_frames(
     size: tuple[int, int],
     boxes: Sequence[Box],
     clean: Area | None = None,
+    *,
+    life: Life | None = None,
+    strength: float = 1.0,
+    at: int = 0,
+    total: int = 0,
+    beats: tuple[float, ...] = (),
 ) -> Iterator[bytes]:
     """Yield RGB24 frames cropped and scaled from ``image`` along float ``boxes``."""
     if not boxes:
@@ -293,15 +305,64 @@ def _window_frames(
     canvas, inside = cover(source, scaled, clean)
     canvas.load()
 
-    def _draw(box: Box) -> bytes:
-        return canvas.resize(
+    def _draw_from(base: Image.Image, box: Box) -> bytes:
+        return base.resize(
             size,
             Image.Resampling.LANCZOS,
             box=box,
             reducing_gap=_REDUCING_GAP,
         ).tobytes()
 
-    return _iter_frames(inside, _draw)
+    if life is None:
+        return _iter_frames(inside, lambda box: _draw_from(canvas, box))
+
+    motion = Motion(source, life, strength=strength)
+    if motion.box is None:
+        return _iter_frames(inside, lambda box: _draw_from(canvas, box))
+
+    shift_x = math.floor(min(box[0] for box in scaled))
+    shift_y = math.floor(min(box[1] for box in scaled))
+    c_left, c_top, c_right, c_bottom = _clean_grid(source.size, clean)
+    bx0, by0, bx1, by1 = motion.box
+    px0 = max(bx0, c_left, shift_x)
+    py0 = max(by0, c_top, shift_y)
+    px1 = min(bx1, c_right, shift_x + canvas.width)
+    py1 = min(by1, c_bottom, shift_y + canvas.height)
+    if px0 >= px1 or py0 >= py1:
+        return _iter_frames(inside, lambda box: _draw_from(canvas, box))
+
+    crop_box = (px0 - bx0, py0 - by0, px1 - bx0, py1 - by0)
+    full_patch = crop_box == (0, 0, bx1 - bx0, by1 - by0)
+    paste_at = (px0 - shift_x, py0 - shift_y)
+    total_sec = total / _FPS
+
+    groups: list[tuple[int, list[Box]]] = []
+    for k, box in enumerate(inside):
+        pose_frame = ((at + k) // 2) * 2
+        if groups and groups[-1][0] == pose_frame:
+            groups[-1][1].append(box)
+        else:
+            groups.append((pose_frame, [box]))
+
+    def _draw_group(group: tuple[int, list[Box]]) -> list[bytes]:
+        pose_frame, group_boxes = group
+        second = pose_frame / _FPS
+        env = envelope(second, total_sec)
+        if env == 0.0:
+            frame_canvas = canvas
+        else:
+            patch = motion.patch(second, env=env, beats=beats)
+            if not full_patch:
+                patch = patch.crop(crop_box)
+            frame_canvas = canvas.copy()
+            frame_canvas.paste(patch, paste_at)
+        return [_draw_from(frame_canvas, box) for box in group_boxes]
+
+    def _chunks() -> Iterator[bytes]:
+        for batch in _iter_frames(groups, _draw_group):
+            yield from batch
+
+    return _chunks()
 
 
 def _cut_camera_take(take: Take, index: int, size: tuple[int, int], work: Path) -> Path:
@@ -329,7 +390,17 @@ def _cut_camera_take(take: Take, index: int, size: tuple[int, int], work: Path) 
         settled = settle(take.framing, image.size, take.frames / _FPS)
         boxes = windows(settled, image.size, take.frames)
         clean = settled.scene.clean if settled.scene is not None else None
-        chunks = _window_frames(image, size, boxes, clean)
+        chunks = _window_frames(
+            image,
+            size,
+            boxes,
+            clean,
+            life=take.life,
+            strength=take.strength,
+            at=take.at,
+            total=take.total,
+            beats=take.beats,
+        )
         stream_ffmpeg(args, chunks, timeout=_ENCODE_TIMEOUT)
         put_in_place(part, dst)
     except (FFmpegError, ArtError, OSError, ValueError) as exc:

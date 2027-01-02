@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import re
 import shutil
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -36,6 +36,7 @@ from bscode_studio.art.build import post_format as post_format
 from bscode_studio.art.calendar import load_rhythm, next_free
 from bscode_studio.art.cuts import MAX_EDIT, MIN_EDIT
 from bscode_studio.art.intake import MAX_PIECES, ArtError
+from bscode_studio.art.life import STRENGTHS
 from bscode_studio.art.prepare import CAROUSEL_VIDEO_MAX, REEL_MAX, REEL_MIN
 from bscode_studio.art.prepare import fit_photo as fit_photo
 from bscode_studio.art.prepare import fit_video as fit_video
@@ -574,6 +575,95 @@ def use_version(svc: Services, post_id: str, n: int) -> None:
         if not is_edit(post) or isinstance(n, bool) or not any(v.get("n") == n for v in versions):
             raise ArtError("Esa versión ya no existe")
         post.edit = {**current_edit, "current": int(n), "unanswered": False, "ask": None}
+
+
+def set_life(svc: Services, post_id: str, on: bool) -> None:
+    """Turn stroke motion on or off for an edited reel, keeping saved marks and strength."""
+    enable = bool(on)
+    with _edit_post(svc, post_id) as (session, post, _cleanup):
+        current_edit = post.edit or {}
+        if not is_edit(post) or current_edit.get("current") is None:
+            raise ArtError("Este edit todavía no tiene una versión")
+        if enable:
+            pieces = load_pieces(session, post.id)
+            if not any(asset.kind == "photo" for _, asset in pieces):
+                raise ArtError("Solo los reels con fotos pueden mover sus trazos")
+        raw_life = current_edit.get("life")
+        life = raw_life if isinstance(raw_life, dict) else {}
+        strength = life.get("strength")
+        photos = life.get("photos")
+        post.edit = {
+            **current_edit,
+            "life": {
+                "on": enable,
+                "strength": strength if strength in STRENGTHS else "normal",
+                "unanswered": False,
+                "nothing": False,
+                "photos": dict(photos) if isinstance(photos, dict) else {},
+            },
+        }
+
+
+def adjust_life(
+    svc: Services,
+    post_id: str,
+    strength: str,
+    on: Collection[tuple[str, int]],
+) -> None:
+    """Set motion strength and per-stroke flags; an empty selection only turns motion off."""
+    with _edit_post(svc, post_id) as (_session, post, _cleanup):
+        current_edit = post.edit or {}
+        raw_life = current_edit.get("life")
+        raw_photos = raw_life.get("photos") if isinstance(raw_life, dict) else None
+        if (
+            not is_edit(post)
+            or not isinstance(raw_life, dict)
+            or not isinstance(raw_photos, dict)
+            or not raw_photos
+        ):
+            raise ArtError("Este edit todavía no tiene trazos para ajustar")
+        if not isinstance(strength, str) or strength not in STRENGTHS:
+            raise ArtError("Esa intensidad de movimiento no es válida")
+
+        selected: set[tuple[str, int]] = set()
+        for pair in on:
+            if not isinstance(pair, tuple) or len(pair) != 2:
+                raise ArtError("Ese trazo ya no existe")
+            asset_id, idx = pair
+            photo_data = raw_photos.get(asset_id) if isinstance(asset_id, str) else None
+            strokes = photo_data.get("strokes") if isinstance(photo_data, dict) else None
+            if (
+                isinstance(idx, bool)
+                or not isinstance(idx, int)
+                or not isinstance(strokes, list)
+                or not 0 <= idx < len(strokes)
+            ):
+                raise ArtError("Ese trazo ya no existe")
+            selected.add((asset_id, idx))
+
+        if not selected:
+            post.edit = {**current_edit, "life": {**raw_life, "on": False}}
+            return
+
+        new_photos = {
+            asset_id: {
+                **photo_data,
+                "strokes": [
+                    {**stroke, "on": (asset_id, idx) in selected}
+                    for idx, stroke in enumerate(photo_data.get("strokes") or ())
+                ],
+            }
+            for asset_id, photo_data in raw_photos.items()
+        }
+        post.edit = {
+            **current_edit,
+            "life": {
+                **raw_life,
+                "on": True,
+                "strength": strength,
+                "photos": new_photos,
+            },
+        }
 
 
 def set_piece(

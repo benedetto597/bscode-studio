@@ -15,6 +15,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from bscode_studio.art.framing import Area
 from bscode_studio.art.intake import HDR_TONEMAP, ArtError, open_photo, original_path, probe_video
 from bscode_studio.db.models import ArtAsset
 from bscode_studio.pipeline.services import Services
@@ -38,6 +39,7 @@ _TEXT_RGB = (240, 240, 245)
 _TICK_RGB = (140, 140, 155)
 _MAX_RULERS = 10
 _RULER_PHOTO_SIDE = 1000
+_WORK_RULER_SIDE = 1400
 _RULER_HEADER_H = 32
 _RULER_TOP_BAND = 40
 _RULER_TOP = _RULER_HEADER_H + _RULER_TOP_BAND
@@ -293,19 +295,34 @@ def batch_look(svc: Services, assets: Sequence[tuple[int, ArtAsset]]) -> Look:
     return _build_look(tasks)
 
 
-def _render_ruler(piece: int, path: Path, title_font: Any, tick_font: Any) -> bytes | None:
-    """Render one complete photo (~1000 px long side) with 0-100 top and left rulers outside it."""
-    try:
-        image = open_photo(path)
-    except (ArtError, OSError) as exc:
-        log.warning("skipping unreadable photo %s: %s", path.name, exc)
-        return None
+def crop_area(image: Image.Image, area: Area) -> Image.Image:
+    """Crop ``area`` (0..1 fractions) from ``image``, clamped to at least one pixel."""
+    w, h = image.size
+    left = max(0, min(w - 1, round(area.left * w)))
+    top = max(0, min(h - 1, round(area.top * h)))
+    right = max(left + 1, min(w, round(area.right * w)))
+    bottom = max(top + 1, min(h, round(area.bottom * h)))
+    return image.crop((left, top, right, bottom))
 
-    fitted = ImageOps.contain(
-        image, (_RULER_PHOTO_SIDE, _RULER_PHOTO_SIDE), method=Image.Resampling.LANCZOS
-    )
+
+def _draw_ruler(
+    image: Image.Image,
+    *,
+    side: int,
+    tick_step: int,
+    label_step: int,
+    title: str | None = None,
+    title_font: Any = None,
+    tick_font: Any = None,
+) -> bytes:
+    """Render ``image`` scaled to ``side`` px long side with 0-100 top and left rulers."""
+    fitted = ImageOps.contain(image, (side, side), method=Image.Resampling.LANCZOS)
     pw, ph = fitted.size
-    x0, y0 = _RULER_LEFT, _RULER_TOP
+    x0 = _RULER_LEFT
+    y0 = _RULER_TOP if title is not None else _RULER_TOP_BAND
+    if tick_font is None:
+        tick_font = ImageFont.load_default(size=18)
+
     canvas = Image.new(
         "RGB",
         (x0 + pw + _RULER_PAD, y0 + ph + _RULER_PAD),
@@ -314,18 +331,19 @@ def _render_ruler(piece: int, path: Path, title_font: Any, tick_font: Any) -> by
     canvas.paste(fitted, (x0, y0))
     draw = ImageDraw.Draw(canvas)
 
-    draw.text(
-        (x0, _RULER_HEADER_H / 2),
-        f"piece {piece}",
-        fill=_TEXT_RGB,
-        font=title_font,
-        anchor="lm",
-    )
+    if title is not None:
+        draw.text(
+            (x0, _RULER_HEADER_H / 2),
+            title,
+            fill=_TEXT_RGB,
+            font=title_font or ImageFont.load_default(size=22),
+            anchor="lm",
+        )
     draw.line((x0, y0 - 1, x0 + pw - 1, y0 - 1), fill=_TICK_RGB, width=1)
     draw.line((x0 - 1, y0, x0 - 1, y0 + ph - 1), fill=_TICK_RGB, width=1)
 
-    for pct in range(0, 101, 10):
-        major = pct % 20 == 0
+    for pct in range(0, 101, tick_step):
+        major = pct % label_step == 0
         tick_len = _RULER_MAJOR_TICK if major else _RULER_MINOR_TICK
         color = _TEXT_RGB if major else _TICK_RGB
         width = 2 if major else 1
@@ -355,6 +373,34 @@ def _render_ruler(piece: int, path: Path, title_font: Any, tick_font: Any) -> by
     buf = io.BytesIO()
     canvas.save(buf, format="JPEG", quality=86)
     return buf.getvalue()
+
+
+def work_ruler(path: Path, area: Area) -> bytes:
+    """Render ``area`` of a photo at 1400 px long side with 5-step ticks and 10-step labels."""
+    return _draw_ruler(
+        crop_area(open_photo(path), area),
+        side=_WORK_RULER_SIDE,
+        tick_step=5,
+        label_step=10,
+    )
+
+
+def _render_ruler(piece: int, path: Path, title_font: Any, tick_font: Any) -> bytes | None:
+    """Render one complete photo (~1000 px long side) with 0-100 top and left rulers outside it."""
+    try:
+        image = open_photo(path)
+    except (ArtError, OSError) as exc:
+        log.warning("skipping unreadable photo %s: %s", path.name, exc)
+        return None
+    return _draw_ruler(
+        image,
+        side=_RULER_PHOTO_SIDE,
+        tick_step=10,
+        label_step=20,
+        title=f"piece {piece}",
+        title_font=title_font,
+        tick_font=tick_font,
+    )
 
 
 def _build_rulers(photos: Sequence[tuple[int, Path]]) -> list[bytes]:

@@ -196,6 +196,12 @@ def drop_pieces(post: ArtPost, kept: set[str]) -> None:
     if current is None:
         new_edit["shortened"] = False
         new_edit.pop("cover", None)
+    life = edit.get("life")
+    if isinstance(life, dict) and isinstance(life.get("photos"), dict):
+        new_edit["life"] = {
+            **life,
+            "photos": {aid: data for aid, data in life["photos"].items() if aid in kept},
+        }
     post.edit = new_edit
 
 
@@ -438,6 +444,15 @@ def edit_notices(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) 
         )
     if edit.get("shortened"):
         out.append(f"La canción se acaba antes: acorté el {noun}")
+    life = edit.get("life")
+    if isinstance(life, dict):
+        if life.get("unanswered"):
+            out.append(
+                "Claude no respondió: los trazos siguen quietos. "
+                "Pulsa «Mover los trazos» para reintentar"
+            )
+        if life.get("nothing"):
+            out.append("Esta obra queda mejor quieta: no encontré nada que mover")
 
     raw_cuts = edit.get("cuts") or ()
     used = {c.get("asset_id") for c in raw_cuts}
