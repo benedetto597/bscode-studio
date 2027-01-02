@@ -20,7 +20,7 @@
 - **Meta app:**
   - App "BSCode Studio" is in Development mode; Edgar is admin.
   - `META_APP_ID` goes in `.env` (placeholder only in `.env.example`). `META_APP_SECRET` is only ever in `.env`, typed `SecretStr`, never logged, never printed, never in tests (use fake values).
-- **Callback:** the redirect URI is exactly the `META_REDIRECT_URI` setting (Edgar's value: `https://benedetto.tail40eac4.ts.net/auth/meta/callback`). The route path is exactly `/auth/meta/callback`; strict mode means byte-for-byte equality.
+- **Callback:** the redirect URI is exactly the `META_REDIRECT_URI` setting (Edgar's value: `https://host.example.ts.net/auth/meta/callback`). The route path is exactly `/auth/meta/callback`; strict mode means byte-for-byte equality.
 - **Requested scopes:** `instagram_basic,instagram_content_publish,pages_show_list,pages_read_engagement,pages_manage_posts,business_management`.
 - **Accounts:**
   - Page named by `META_PAGE_NAME` (default `BSCode`), or `META_PAGE_ID` if set.
@@ -138,7 +138,7 @@
 
 No TDD; this records facts. **Files:** Create `docs/spikes/2026-12-meta-graph.md`.
 
-- [ ] Step 1: Edgar sets `META_APP_SECRET` and `META_REDIRECT_URI` in `.env` and restarts the panel. He opens `https://benedetto.tail40eac4.ts.net/auth/meta/start` and consents. The status page shows "conectado".
+- [ ] Step 1: Edgar sets `META_APP_SECRET` and `META_REDIRECT_URI` in `.env` and restarts the panel. He opens `https://host.example.ts.net/auth/meta/start` and consents. The status page shows "conectado".
 - [ ] Step 2: Using a throwaway script with the stored token, and **without publishing anything**:
   - **(a)** IG container for a 5 s test MP4 with `media_type=REELS, upload_type=resumable` → `rupload` → poll `status_code` until FINISHED. Record the field names and timings. Do not call `media_publish`; the container expires after 24 h.
   - **(b)** FB `video_reels?upload_phase=start` → `rupload` → **do not** call `finish`. Record the response shapes.

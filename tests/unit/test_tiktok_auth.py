@@ -33,7 +33,7 @@ from bscode_studio.publish.token_store import load_json
 from bscode_studio.publish.youtube_auth import AuthMissing
 from bscode_studio.web import app as web_app
 
-REDIRECT = "https://benedetto.tail40eac4.ts.net/auth/tiktok/callback"
+REDIRECT = "https://host.example.ts.net/auth/tiktok/callback"
 CLIENT_KEY = "fake-tiktok-key"
 SECRET = "fake-tiktok-secret-value"
 CODE = "fake-tt-code-123"

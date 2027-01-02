@@ -20,7 +20,7 @@ from bscode_studio.publish.meta_auth import (
 from bscode_studio.publish.youtube_auth import AuthMissing
 
 BASE = "https://graph.facebook.com/v23.0"
-REDIRECT = "https://benedetto.tail40eac4.ts.net/auth/meta/callback"
+REDIRECT = "https://host.example.ts.net/auth/meta/callback"
 SECRET = "fake-secret"
 CODE = "fake-code-123"
 
@@ -82,7 +82,7 @@ def test_auth_url_has_exact_redirect_state_and_scopes():
     )
     q = parse_qs(parts.query)
     assert q["redirect_uri"] == [REDIRECT]
-    assert "redirect_uri=https%3A%2F%2Fbenedetto.tail40eac4.ts.net%2Fauth%2Fmeta%2Fcallback" in url
+    assert "redirect_uri=https%3A%2F%2Fhost.example.ts.net%2Fauth%2Fmeta%2Fcallback" in url
     assert q["client_id"] == ["111"] and q["state"] == ["st4te"]
     assert q["response_type"] == ["code"]
     assert q["scope"] == [

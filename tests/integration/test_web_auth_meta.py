@@ -18,7 +18,7 @@ from bscode_studio.web import app as web_app
 
 BASE = "http://127.0.0.1"
 GRAPH = "https://graph.facebook.com/v23.0"
-REDIRECT = "https://benedetto.tail40eac4.ts.net/auth/meta/callback"
+REDIRECT = "https://host.example.ts.net/auth/meta/callback"
 SECRET = "fake-secret"
 CODE = "fake-code-123"
 

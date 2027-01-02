@@ -36,7 +36,7 @@ Scheduling: these APIs either have no native schedule or one we don't need. The 
 | Meta (IG + FB) | Facebook Login, authorization code, `state` CSRF | `https://<host>.ts.net/auth/meta/callback` | long-lived user token (60 days) → **Page access token** (no expiry while the user token/app stay valid) + `ig_user_id`, `page_id` → `meta_token.json` |
 | TikTok | Login Kit v2, authorization code + PKCE, `state` | `https://<host>.ts.net/auth/tiktok/callback` | access token (~24 h) + refresh token (~365 days) → `tiktok_token.json`, auto-refresh |
 
-**Callback routes:** the proposed `https://benedetto.tail40eac4.ts.net/auth/meta/callback` and `/auth/tiktok/callback` are confirmed.
+**Callback routes:** the proposed `https://host.example.ts.net/auth/meta/callback` and `/auth/tiktok/callback` are confirmed.
 - They work because OAuth redirects go through the browser. Meta and TikTok never need to reach the laptop; the browser just has to be on the tailnet (PC or S23).
 - Both are exact-match redirect URIs: register them exactly, with no trailing slash.
 - The panel adds `GET /auth/{meta|tiktok}/start` and `GET /auth/{meta|tiktok}/callback`. These GETs are the only routes outside the same-origin POST rule, and they are protected by a one-time `state` that expires after 10 minutes.
