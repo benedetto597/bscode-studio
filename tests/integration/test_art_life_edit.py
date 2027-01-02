@@ -41,9 +41,14 @@ def box(left, top, right, bottom) -> list[dict]:
 
 
 def mark(name="cabello", outline=None, move="sway") -> dict:
-    outline = outline or box(20, 20, 50, 60)
-    return {"name": name, "move": move, "outline": outline,
-            "anchor": {"x": 35, "y": 20}, "toward": {"x": 35, "y": 60}, "why": "viento"}  # fmt: skip
+    return {
+        "name": name,
+        "move": move,
+        "outline": outline or box(20, 20, 50, 60),
+        "anchor": {"x": 35, "y": 20},
+        "toward": {"x": 35, "y": 60},
+        "why": "viento",
+    }
 
 
 class Claude:
