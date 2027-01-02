@@ -14,6 +14,7 @@ from bscode_studio.voice.clean import run_ffmpeg
 from tests.art_support import BLUE, CORNERS, GREEN, RED, artwork, close, phone_exif
 
 pytestmark = pytest.mark.render
+PAPER_RGB = (0xF7, 0xF3, 0xEA)
 SIZE = (216, 384)
 
 
@@ -60,8 +61,8 @@ def test_the_whole_work_ends_complete(tmp_path, film, size):
     frames = film(Take(photo, "photo", 0, 45, framing=WHOLE))
     assert len(frames) == 45
     _complete(frames[-1], *size)
-    for frame in (frames[0], frames[-1]):  # no margins: what is at the edge of the photo goes on
-        assert close(_at(frame, 1, 1), RED, 40) and close(_at(frame, 214, 382), CORNERS[-1], 40)
+    for frame in (frames[0], frames[-1]):  # no margins of paper color
+        assert not any(close(_at(frame, *spot), PAPER_RGB, 12) for spot in ((1, 1), (214, 382)))
 
 
 def test_a_photo_held_sideways_comes_out_upright(tmp_path, film):

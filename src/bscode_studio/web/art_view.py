@@ -28,7 +28,7 @@ from bscode_studio.art.build import (
 )
 from bscode_studio.art.calendar import load_rhythm, next_free
 from bscode_studio.art.cuts import Cut, Source, cut_limits
-from bscode_studio.art.intake import MAX_PIECES, PAPER_RGB, batch_assets
+from bscode_studio.art.intake import MAX_PIECES, batch_assets
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem, ArtPublication
 from bscode_studio.domain.enums import ArtState, Platform, PubStatus
 from bscode_studio.lyrics.fragment import clock
@@ -622,32 +622,34 @@ def _clean_number(value: float, places: int = 3) -> str:
     return f"{rounded:.{places}f}".rstrip("0").rstrip(".")
 
 
-def _frame_url(asset_id: str, spot: framing.Spot | None = None) -> str:
+def _frame_url(
+    asset_id: str,
+    spot: framing.Spot | None = None,
+    scene: framing.Scene | None = None,
+) -> str:
     """Address of a 9:16 preview of ``asset_id``: whole work or one camera spot."""
-    if spot is None:
-        return f"/art/assets/{asset_id}/frame"
-    x = _clean_number(spot.x, 4)
-    y = _clean_number(spot.y, 4)
-    w = _clean_number(spot.width, 4)
-    return f"/art/assets/{asset_id}/frame?x={x}&y={y}&w={w}"
+    params: list[str] = []
+    if spot is not None:
+        params.append(f"x={_clean_number(spot.x, 4)}")
+        params.append(f"y={_clean_number(spot.y, 4)}")
+        params.append(f"w={_clean_number(spot.width, 4)}")
+    if scene is not None:
+        numbers = (*scene.work.as_list(), *scene.clean.as_list())
+        params.append("scene=" + ",".join(_clean_number(v, 4) for v in numbers))
+    query = f"?{'&'.join(params)}" if params else ""
+    return f"/art/assets/{asset_id}/frame{query}"
 
 
 def draw_frame(
-    image: Image.Image, spot: framing.Spot | None = None, size: tuple[int, int] = FRAME_SIZE
+    image: Image.Image, view: framing.Framing, photo_size: tuple[int, int]
 ) -> Image.Image:
-    """Render a 9:16 preview of one camera spot, or the whole photo centred on paper."""
-    fw, fh = size
-    rgb = image.convert("RGB") if image.mode != "RGB" else image
-    if spot is not None:
-        box = framing.windows(framing.Framing("detail", spot), rgb.size, 1)[0]
-        return rgb.resize((fw, fh), Image.Resampling.LANCZOS, box=box)
-    scale = min(fw / rgb.width, fh / rgb.height)
-    new_w = max(1, min(fw, round(rgb.width * scale)))
-    new_h = max(1, min(fh, round(rgb.height * scale)))
-    fitted = rgb.resize((new_w, new_h), Image.Resampling.LANCZOS)
-    canvas = Image.new("RGB", (fw, fh), PAPER_RGB)
-    canvas.paste(fitted, ((fw - new_w) // 2, (fh - new_h) // 2))
-    return canvas
+    """Render what the reel shows of a photo of ``photo_size``, from a smaller copy of it."""
+    sx, sy = image.width / photo_size[0], image.height / photo_size[1]
+    left, top, right, bottom = framing.windows(view, photo_size, 1)[0]
+    box = (left * sx, top * sy, right * sx, bottom * sy)
+    clean = view.scene.clean if view.scene is not None else None
+    canvas, (inside,) = framing.cover(image.convert("RGB"), [box], clean)
+    return canvas.resize(FRAME_SIZE, Image.Resampling.LANCZOS, box=inside)
 
 
 def _fmt_sec(seconds: float) -> str:
@@ -715,17 +717,21 @@ def _edit_cuts(post: ArtPost, pieces: Pieces) -> EditCuts | None:
             said = "" if title == view_name else view_name  # not twice
             piece = f"pieza {piece_num}" if many else ""
             detail = ", ".join(part for part in (said, piece) if part).capitalize()
+            scene = settled.scene if settled is not None else None
             if settled is not None and settled.view == "detail" and settled.a is not None:
-                frames: tuple[str, ...] = (_frame_url(asset.id, settled.a),)
+                frames: tuple[str, ...] = (_frame_url(asset.id, settled.a, scene),)
             elif (
                 settled is not None
                 and settled.view == "travel"
                 and settled.a is not None
                 and settled.b is not None
             ):
-                frames = (_frame_url(asset.id, settled.a), _frame_url(asset.id, settled.b))
+                frames = (
+                    _frame_url(asset.id, settled.a, scene),
+                    _frame_url(asset.id, settled.b, scene),
+                )
             else:
-                frames = (_frame_url(asset.id),)
+                frames = (_frame_url(asset.id, scene=scene),)
         else:
             title = shows or _piece_label(piece_num, asset)
             detail = f"Pieza {piece_num}, desde {_moment(float(cut.get('start', 0.0)))}"

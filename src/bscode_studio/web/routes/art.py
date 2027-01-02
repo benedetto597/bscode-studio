@@ -23,7 +23,7 @@ from starlette.datastructures import FormData, UploadFile
 from bscode_studio.art import batches, plans, posts, runner, write
 from bscode_studio.art.build import expected_copies, load_pieces, needs_song, post_dir
 from bscode_studio.art.calendar import Rhythm, save_rhythm
-from bscode_studio.art.framing import Spot
+from bscode_studio.art.framing import Framing, Scene, Spot, scene_from_dict
 from bscode_studio.art.intake import (
     MAX_VIDEO_BYTES,
     ArtError,
@@ -696,6 +696,19 @@ def _parse_spot(x: str | None, y: str | None, w: str | None) -> Spot | None:
     return Spot(fx, fy, fw)
 
 
+def _parse_scene(raw: str | None) -> Scene | None:
+    if raw is None:
+        return None
+    try:
+        numbers = [float(part) for part in raw.split(",")]
+    except ValueError as exc:
+        raise HTTPException(404) from exc
+    scene = scene_from_dict({"work": numbers[:4], "clean": numbers[4:]})
+    if scene is None:
+        raise HTTPException(404)
+    return scene
+
+
 @router.get("/assets/{asset_id}/frame")
 def asset_frame(
     request: Request,
@@ -703,16 +716,19 @@ def asset_frame(
     x: str | None = None,
     y: str | None = None,
     w: str | None = None,
+    scene: str | None = None,
 ):
     if asset.kind != "photo":
         raise HTTPException(404)
     spot = _parse_spot(x, y, w)
+    view = Framing("whole" if spot is None else "detail", spot, scene=_parse_scene(scene))
     try:
         path = thumbnail(svc_of(request), asset)
     except ArtError as exc:
         raise HTTPException(404) from exc
     with Image.open(path) as img:
-        canvas = art_view.draw_frame(img, spot)
+        size = (asset.width or img.width, asset.height or img.height)
+        canvas = art_view.draw_frame(img, view, size)
     buf = io.BytesIO()
     canvas.save(buf, format="JPEG", quality=82)
     return Response(buf.getvalue(), media_type="image/jpeg", headers={"Cache-Control": THUMB_CACHE})

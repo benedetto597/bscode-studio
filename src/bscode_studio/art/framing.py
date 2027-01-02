@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 MIN_WINDOW = 400  # a pen stroke still looks clean, also in photos sent by chat
 MAX_SPEED = 0.45
@@ -17,6 +17,13 @@ PUSH = 0.88
 
 _ASPECT = 9.0 / 16.0
 _FPS = 30
+_WORK_MARGIN = 1.06
+_MAX_SOFT = 0.25  # share of a window that may be soft extended paper
+_EXTEND_RAMP = 0.04  # shares of the width: where the edge is already soft...
+_EXTEND_FADE = 0.15  # ...and where only the color of the paper is left
+_SIDE_DEPTH = 0.15
+_EXTEND_BLUR = 0.05
+_EXTEND_DOWN = 8
 _ANALYSIS_SIDE = 400
 _COLOR_SIDE = 64
 _EMPTY_P90 = 3.0
@@ -26,6 +33,33 @@ _SAME_VIEW = 0.55  # two windows that share more than this are the same picture
 _VIEWS = frozenset({"whole", "detail", "travel"})
 
 View = Literal["whole", "detail", "travel"]
+Box = tuple[float, float, float, float]  # left, top, right, bottom in pixels
+
+
+@dataclass(frozen=True)
+class Area:
+    """Axis-aligned rectangle as fractions of the photo."""
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+    def as_list(self) -> list[float]:
+        """Serialize this area as ``[left, top, right, bottom]``."""
+        return [float(self.left), float(self.top), float(self.right), float(self.bottom)]
+
+
+@dataclass(frozen=True)
+class Scene:
+    """Where the drawn work is, and the clean paper area around it that contains it."""
+
+    work: Area
+    clean: Area
+
+    def as_dict(self) -> dict[str, list[float]]:
+        """Serialize this scene as a plain JSON-friendly dict."""
+        return {"work": self.work.as_list(), "clean": self.clean.as_list()}
 
 
 @dataclass(frozen=True)
@@ -48,6 +82,7 @@ class Framing:
     view: View = "whole"
     a: Spot | None = None
     b: Spot | None = None
+    scene: Scene | None = None
 
     def as_dict(self) -> dict[str, Any]:
         """Serialize this framing as a plain JSON-friendly dict."""
@@ -56,6 +91,8 @@ class Framing:
             data["a"] = self.a.as_dict()
         if self.b is not None:
             data["b"] = self.b.as_dict()
+        if self.scene is not None:
+            data["scene"] = self.scene.as_dict()
         return data
 
 
@@ -67,6 +104,29 @@ def _finite_float(value: Any) -> float | None:
         return None
     out = float(value)
     return out if math.isfinite(out) else None
+
+
+def _area_from_seq(raw: Any) -> Area | None:
+    if not isinstance(raw, (list, tuple)) or len(raw) != 4:
+        return None
+    vals = [_finite_float(v) for v in raw]
+    if any(v is None or not 0.0 <= v <= 1.0 for v in vals):
+        return None
+    left, top, right, bottom = (float(v) for v in vals)  # type: ignore[arg-type]
+    if right <= left or bottom <= top:
+        return None
+    return Area(left, top, right, bottom)
+
+
+def scene_from_dict(raw: Any) -> Scene | None:
+    """Parse a serialized scene; None when it is missing or invalid."""
+    if not isinstance(raw, Mapping):
+        return None
+    work = _area_from_seq(raw.get("work"))
+    clean = _area_from_seq(raw.get("clean"))
+    if work is None or clean is None:
+        return None
+    return Scene(work, clean)
 
 
 def _spot_from_dict(raw: Any) -> Spot | None:
@@ -90,73 +150,140 @@ def _spot_is_finite(spot: Spot | None) -> bool:
 
 
 def from_dict(raw: Any) -> Framing:
-    """Parse a serialized framing, falling back to :data:`WHOLE` on missing or invalid input."""
+    """Parse a serialized framing, falling back to whole on missing or invalid input."""
     if not isinstance(raw, Mapping):
         return WHOLE
+    scene = scene_from_dict(raw.get("scene"))
+    whole = Framing(scene=scene)
     view = raw.get("view")
-    if view not in _VIEWS:
-        return WHOLE
-    if view == "whole":
-        return WHOLE
+    if view not in _VIEWS or view == "whole":
+        return whole
     a = _spot_from_dict(raw.get("a"))
     if a is None:
-        return WHOLE
+        return whole
     if view == "detail":
-        return Framing("detail", a)
+        return Framing("detail", a, scene=scene)
     b = _spot_from_dict(raw.get("b"))
     if b is None:
-        return WHOLE
-    return Framing("travel", a, b)
+        return whole
+    return Framing("travel", a, b, scene)
 
 
 def _smoothstep(t: float) -> float:
     return 3.0 * t * t - 2.0 * t * t * t
 
 
-def limits(size: tuple[int, int]) -> tuple[float, float] | None:
+def _place_axis(center: float, length: float, lo: float, hi: float) -> float:
+    """Start of an interval of ``length`` near ``center``: inside ``[lo, hi]`` or centred on it."""
+    if length >= hi - lo:
+        return (lo + hi - length) / 2.0
+    return max(lo, min(hi - length, center - length / 2.0))
+
+
+def _area_pixels(area: Area, size: tuple[int, int]) -> Box:
+    width, height = float(size[0]), float(size[1])
+    return (area.left * width, area.top * height, area.right * width, area.bottom * height)
+
+
+def _clean_pixels(size: tuple[int, int], scene: Scene | None) -> Box:
+    if scene is None:
+        return (0.0, 0.0, float(size[0]), float(size[1]))
+    return _area_pixels(scene.clean, size)
+
+
+def stage(size: tuple[int, int], scene: Scene | None = None) -> Box:
+    """Return the 9:16 pixel rectangle where the camera moves; it may go beyond the photo."""
+    clean_l, clean_t, clean_r, clean_b = clean = _clean_pixels(size, scene)
+    work_l, work_t, work_r, work_b = clean if scene is None else _area_pixels(scene.work, size)
+    margin = 1.0 if scene is None else _WORK_MARGIN
+
+    base_w = max(work_r - work_l, (work_b - work_t) * _ASPECT) * margin / WHOLE_FROM
+    clean_fit = min(clean_r - clean_l, (clean_b - clean_t) * _ASPECT)
+    win_w = max(base_w, min(MIN_WINDOW / WHOLE_FROM, clean_fit))
+    win_h = win_w / _ASPECT
+    left = _place_axis((work_l + work_r) / 2.0, win_w, clean_l, clean_r)
+    top = _place_axis((work_t + work_b) / 2.0, win_h, clean_t, clean_b)
+    return (left, top, left + win_w, top + win_h)
+
+
+def limits(size: tuple[int, int], scene: Scene | None = None) -> tuple[float, float] | None:
     """Return ``(narrowest, widest)`` 9:16 window width fractions, or None if too small."""
     width, height = size
     if width <= 0 or height <= 0:
         return None
-    widest = min(1.0, (height * _ASPECT) / width)
+    if scene is None:
+        widest = min(1.0, (height * _ASPECT) / width)
+    else:
+        s_left, _, s_right, _ = stage(size, scene)
+        clean_l, clean_t, clean_r, clean_b = _area_pixels(scene.clean, size)
+        clean_fit = min(clean_r - clean_l, (clean_b - clean_t) * _ASPECT)
+        widest = min((s_right - s_left) * WHOLE_FROM, clean_fit / (1.0 - _MAX_SOFT)) / width
     narrowest = MIN_WINDOW / width
     if narrowest > PUSH * widest:
         return None
     return (narrowest, widest)
 
 
-def _clamp_spot(spot: Spot, size: tuple[int, int], min_w: float, max_w: float) -> Spot:
-    width, height = size
+def _place_box(
+    cx: float,
+    cy: float,
+    w_frac: float,
+    size: tuple[int, int],
+    scene: Scene | None,
+    home: Box,
+) -> Box:
+    width, height = float(size[0]), float(size[1])
+    s_left, s_top, s_right, s_bottom = home
+    clean_l, clean_t, clean_r, clean_b = _clean_pixels(size, scene)
+    win_w = min(s_right - s_left, max(1e-6, w_frac * width))
+    win_h = win_w / _ASPECT
+    left = _place_axis(cx * width, win_w, clean_l, clean_r)
+    top = _place_axis(cy * height, win_h, clean_t, clean_b)
+    left = max(s_left, min(s_right - win_w, left))
+    top = max(s_top, min(s_bottom - win_h, top))
+    return (left, top, left + win_w, top + win_h)
+
+
+def _clamp_spot(
+    spot: Spot,
+    size: tuple[int, int],
+    min_w: float,
+    max_w: float,
+    scene: Scene | None = None,
+) -> Spot:
     w = max(min_w, min(max_w, float(spot.width)))
-    h_frac = w * (width / height) / _ASPECT
-    half_w = min(0.5, w / 2.0)
-    half_h = min(0.5, h_frac / 2.0)
-    x = max(half_w, min(1.0 - half_w, float(spot.x)))
-    y = max(half_h, min(1.0 - half_h, float(spot.y)))
-    return Spot(x, y, w)
+    home = stage(size, scene)
+    left, top, right, bottom = _place_box(float(spot.x), float(spot.y), w, size, scene, home)
+    return Spot((left + right) / 2.0 / size[0], (top + bottom) / 2.0 / size[1], w)
 
 
 def settle(framing: Framing, size: tuple[int, int], seconds: float) -> Framing:
-    """Clamp ``framing`` so every window is inside ``size``, sharp, and within :data:`MAX_SPEED`."""
+    """Clamp ``framing`` so every window is inside stage, sharp, and within :data:`MAX_SPEED`."""
+    scene = framing.scene
+    whole = Framing(scene=scene)
     if framing.view == "whole":
-        return WHOLE
-    bound = limits(size)
+        return whole
+    bound = limits(size, scene)
     if bound is None:
-        return WHOLE
+        return whole
     narrowest, widest = bound
 
     if framing.view == "detail":
         if not _spot_is_finite(framing.a):
-            return WHOLE
+            return whole
         assert framing.a is not None
-        return Framing("detail", _clamp_spot(framing.a, size, narrowest / PUSH, widest))
+        return Framing(
+            "detail",
+            _clamp_spot(framing.a, size, narrowest / PUSH, widest, scene),
+            scene=scene,
+        )
 
     if framing.view == "travel":
         if not _spot_is_finite(framing.a) or not _spot_is_finite(framing.b):
-            return WHOLE
+            return whole
         assert framing.a is not None and framing.b is not None
-        a = _clamp_spot(framing.a, size, narrowest, widest)
-        b = _clamp_spot(framing.b, size, narrowest, widest)
+        a = _clamp_spot(framing.a, size, narrowest, widest, scene)
+        b = _clamp_spot(framing.b, size, narrowest, widest, scene)
 
         frames = (
             max(1, round(float(seconds) * _FPS)) if math.isfinite(seconds) and seconds > 0 else 1
@@ -185,58 +312,122 @@ def settle(framing: Framing, size: tuple[int, int], seconds: float) -> Framing:
                     mid_y + (b.y - mid_y) * factor,
                     mid_w + (b.width - mid_w) * factor,
                 )
-        return Framing("travel", a, b)
+                a = _clamp_spot(a, size, narrowest, widest, scene)
+                b = _clamp_spot(b, size, narrowest, widest, scene)
+        return Framing("travel", a, b, scene)
 
-    return WHOLE
-
-
-def _pixel_box(
-    cx: float, cy: float, w_frac: float, size: tuple[int, int]
-) -> tuple[float, float, float, float]:
-    width, height = float(size[0]), float(size[1])
-    max_win_w = min(width, height * _ASPECT)
-    win_w = min(max_win_w, max(1e-6, w_frac * width))
-    win_h = win_w / _ASPECT
-    left = max(0.0, min(max(0.0, width - win_w), cx * width - win_w / 2.0))
-    top = max(0.0, min(max(0.0, height - win_h), cy * height - win_h / 2.0))
-    return (left, top, left + win_w, top + win_h)
+    return whole
 
 
-def windows(
-    framing: Framing, size: tuple[int, int], frames: int
-) -> list[tuple[float, float, float, float]]:
+def windows(framing: Framing, size: tuple[int, int], frames: int) -> list[Box]:
     """Return one ``(left, top, right, bottom)`` 9:16 pixel box per frame."""
     if frames <= 0:
         return []
+    scene = framing.scene
+    home = stage(size, scene)
     us = [1.0] if frames == 1 else [_smoothstep(i / (frames - 1)) for i in range(frames)]
 
     if framing.view == "detail" and framing.a is not None:
         a = framing.a
-        return [_pixel_box(a.x, a.y, a.width * (1.0 - (1.0 - PUSH) * u), size) for u in us]
+        return [
+            _place_box(a.x, a.y, a.width * (1.0 - (1.0 - PUSH) * u), size, scene, home) for u in us
+        ]
 
     if framing.view == "travel" and framing.a is not None and framing.b is not None:
         a, b = framing.a, framing.b
         return [
-            _pixel_box(
+            _place_box(
                 a.x + (b.x - a.x) * u,
                 a.y + (b.y - a.y) * u,
                 a.width + (b.width - a.width) * u,
                 size,
+                scene,
+                home,
             )
             for u in us
         ]
 
-    widest = min(1.0, (size[1] * _ASPECT) / size[0])
-    return [_pixel_box(0.5, 0.5, widest * (1.0 - (1.0 - WHOLE_FROM) * u), size) for u in us]
+    stage_w_frac = (home[2] - home[0]) / float(size[0])
+    if scene is None:
+        cx, cy = 0.5, 0.5
+    else:
+        cx = (scene.work.left + scene.work.right) / 2.0
+        cy = (scene.work.top + scene.work.bottom) / 2.0
+    return [
+        _place_box(cx, cy, stage_w_frac * (1.0 - (1.0 - WHOLE_FROM) * u), size, scene, home)
+        for u in us
+    ]
 
 
-def scales(frames: int) -> list[float]:
-    """Scale factors for the whole work, growing smoothly from :data:`WHOLE_FROM` to 1.0."""
-    if frames <= 0:
-        return []
-    if frames == 1:
-        return [1.0]
-    return [WHOLE_FROM + (1.0 - WHOLE_FROM) * _smoothstep(i / (frames - 1)) for i in range(frames)]
+def extend(
+    image: Image.Image, box: tuple[int, int, int, int], clean: Area | None = None
+) -> Image.Image:
+    """Crop ``box`` from an RGB photo; outside ``clean`` its edge melts into the paper color."""
+    left, top, right, bottom = box
+    c_left, c_top, c_right, c_bottom = _clean_grid(image.size, clean)
+    if left >= c_left and top >= c_top and right <= c_right and bottom <= c_bottom:
+        return image.crop(box)
+
+    size = (right - left, bottom - top)
+    xs, ys = np.arange(left, right), np.arange(top, bottom)
+    near_x, near_y = np.clip(xs, c_left, c_right - 1), np.clip(ys, c_top, c_bottom - 1)
+    photo = np.asarray(image)
+    sharp = Image.fromarray(photo[near_y][:, near_x])
+    away = np.maximum(np.abs(xs - near_x)[None, :], np.abs(ys - near_y)[:, None]) / size[0]
+
+    step = _EXTEND_DOWN
+    blur = ImageFilter.GaussianBlur(_EXTEND_BLUR * size[0] / step)
+    small_xs, small_ys = xs[step // 2 :: step], ys[step // 2 :: step]
+    reduced = (len(small_xs), len(small_ys))
+    if 0 in reduced:
+        return sharp
+    sides = _side_colors(photo[c_top:c_bottom, c_left:c_right])
+    paper = np.where(small_xs[None, :, None] < (c_left + c_right) / 2, sides[0], sides[2])
+    paper = np.where(small_ys[:, None, None] < c_top, sides[1], paper)
+    paper = np.where(small_ys[:, None, None] >= c_bottom, sides[3], paper)
+    soft = Image.composite(
+        Image.fromarray(paper.astype(np.uint8)).filter(blur),
+        sharp.resize(reduced, Image.Resampling.BOX).filter(blur),
+        _mask(away[step // 2 :: step, step // 2 :: step] / _EXTEND_FADE),
+    )
+    return Image.composite(
+        soft.resize(size, Image.Resampling.BICUBIC), sharp, _mask(away / _EXTEND_RAMP)
+    )
+
+
+def _mask(share: np.ndarray) -> Image.Image:
+    return Image.fromarray((np.minimum(share, 1.0) * 255.0).astype(np.uint8))
+
+
+def _side_colors(photo: np.ndarray) -> list[np.ndarray]:
+    """Usual color next to each side: left, top, right, bottom. A dark corner does not count."""
+    depth = max(1, round(_SIDE_DEPTH * min(photo.shape[:2])))
+    strips = (photo[:, :depth], photo[:depth], photo[:, -depth:], photo[-depth:])
+    return [np.median(strip, axis=(0, 1)) for strip in strips]
+
+
+def _clean_grid(size: tuple[int, int], clean: Area | None) -> tuple[int, int, int, int]:
+    """Whole pixels inside ``clean``, at least one; the complete photo without it."""
+    width, height = size
+    if clean is None:
+        return (0, 0, width, height)
+    left = min(width - 1, math.ceil(clean.left * width - 1e-6))
+    top = min(height - 1, math.ceil(clean.top * height - 1e-6))
+    right = max(left + 1, math.floor(clean.right * width + 1e-6))
+    bottom = max(top + 1, math.floor(clean.bottom * height + 1e-6))
+    return (left, top, right, bottom)
+
+
+def cover(
+    image: Image.Image, boxes: Sequence[Box], clean: Area | None = None
+) -> tuple[Image.Image, list[Box]]:
+    """One picture that holds every box, extended where needed, and the boxes inside it."""
+    left = math.floor(min(box[0] for box in boxes))
+    top = math.floor(min(box[1] for box in boxes))
+    right = math.ceil(max(box[2] for box in boxes))
+    bottom = math.ceil(max(box[3] for box in boxes))
+    inside = [(a - left, b - top, c - left, d - top) for a, b, c, d in boxes]
+    return extend(image, (left, top, right, bottom), clean), inside
 
 
 def looks_the_same(before: Framing, after: Framing, size: tuple[int, int]) -> bool:

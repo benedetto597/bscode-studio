@@ -158,6 +158,14 @@ def test_the_paper_goes_on_where_the_table_was():
     assert np.abs(got - np.array(PAPER)).max() <= 6  # and nothing of the table is left
 
 
+def test_a_corner_of_the_table_does_not_go_on():
+    """A tilted sheet: its clean area still has a little of the table in a corner."""
+    image = _on_a_red_table()
+    image.paste(Image.new("RGB", (70, 120), (20, 20, 40)), (60, 80))
+    out = np.asarray(extend(image, (-60, -400, 660, 1200), CLEAN), np.int16)
+    assert np.abs(out[:340] - np.array(PAPER)).max() <= 6  # above it there is only paper
+
+
 def test_a_piece_of_the_photo_is_only_cut():
     image = _on_a_red_table()
     box = (150, 200, 375, 600)
@@ -169,5 +177,5 @@ def test_without_a_scene_its_edges_go_on():
     image = Image.new("RGB", (400, 300), (30, 60, 190))
     image.paste(Image.new("RGB", (400, 150), RED), (0, 0))
     out = np.asarray(extend(image, (0, -200, 400, 500)), np.int16)
-    assert np.abs(out[:200] - np.array(RED)).max() <= 4
-    assert np.abs(out[500:] - np.array((30, 60, 190))).max() <= 4
+    assert np.abs(out[:200] - np.array(RED)).max() <= 6
+    assert np.abs(out[500:] - np.array((30, 60, 190))).max() <= 6

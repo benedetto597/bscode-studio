@@ -138,6 +138,8 @@ def test_the_table_is_not_in_the_pictures(panel, batch, claude):  # noqa: F811
     drawn = {"left": 26, "top": 25, "right": 74, "bottom": 65}
     paper = {"left": 14, "top": 16, "right": 86, "bottom": 79}
     claude.works = [{"piece": 1, "work": drawn, "clean": paper}]
+    up, down = {"x": 38, "y": 35, "width": 31}, {"x": 62, "y": 55, "width": 31}
+    claude.plan = [row(), row("detail", 5, [up]), row("travel", 9, [down, up]), row()]
     post_id = posts.create_edit(panel.svc, batch, [add_asset(panel.svc, batch, path)])
     posts.set_sound(panel.svc, post_id, SoundSpec("none"))
     posts.prepare_post(panel.svc, post_id)
@@ -165,7 +167,7 @@ def test_strange_frames_are_refused(panel, batch, ready):  # noqa: F811
 
 
 def test_cuts_of_photos_are_changed_like_the_others(panel, ready):  # noqa: F811
-    data = {"version": "1", "cut": ["2", "3"], "seconds": ["4.5", "2"]}
+    data = {"version": "1", "cut": ["2", "3"], "seconds": ["4.5", "4"]}
     panel.send(f"/art/posts/{ready}/cuts", data)
     panel.work()
     listed = part(panel.get(f"/art/posts/{ready}"), "cuts")
@@ -229,7 +231,7 @@ def test_from_the_photos_to_the_reel_on_a_phone(art, phone, tmp_path, monkeypatc
     shorter = phone.get_by_role("button", name="Acortar el tramo 3", exact=True)
     while shorter.is_enabled():
         shorter.click()
-    assert float(rows.nth(2).locator("output").inner_text().split()[0]) >= 3
+    assert float(rows.nth(2).locator("output").inner_text().split()[0]) >= 2
     phone.get_by_role("button", name="Quitar el tramo 1", exact=True).click()
     phone.get_by_role("button", name="Alargar el tramo 2", exact=True).click()
     phone.get_by_role("button", name="Aplicar cambios").press("Enter")

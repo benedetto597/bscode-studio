@@ -27,7 +27,7 @@ from bscode_studio.art.cuts import (
     place,
     rule_cuts,
 )
-from bscode_studio.art.framing import Spot, busiest, from_dict, is_empty
+from bscode_studio.art.framing import Scene, Spot, busiest, from_dict, is_empty
 from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.intake import ArtError, open_photo, original_path
 from bscode_studio.art.look import edit_look
@@ -58,6 +58,12 @@ def _sources(pieces: Sequence[tuple[ArtPostItem, ArtAsset] | ArtAsset]) -> list[
             )
         )
     return out
+
+
+def _cut_to_dict(cut: Cut) -> dict[str, Any]:
+    data = asdict(cut)
+    data["framing"] = cut.framing.as_dict() if cut.framing is not None else None
+    return data
 
 
 def _cut_from_dict(raw: dict[str, Any]) -> Cut:
@@ -151,7 +157,7 @@ def add_version(
     """Append a new version, make it current, keep the last ``KEEP_VERSIONS``, and clear ask."""
     versions = list(edit.get("versions") or ())
     next_n = max((int(v["n"]) for v in versions), default=0) + 1
-    serialized = [asdict(c) if isinstance(c, Cut) else dict(c) for c in cuts]
+    serialized = [_cut_to_dict(c) if isinstance(c, Cut) else dict(c) for c in cuts]
     entry = {"n": next_n, "by": by, "hint": hint, "why": why, "cuts": serialized}
     return {
         **edit,
@@ -323,7 +329,7 @@ def ensure_cuts(
     except ValueError as exc:
         raise ArtError("No pude cuadrar este edit con la canción: pide otra versión") from exc
 
-    new_cuts = [asdict(c) for c in placed.cuts]
+    new_cuts = [_cut_to_dict(c) for c in placed.cuts]
     new_cover_second = None if (old_cuts and new_cuts != old_cuts) else old_cover_second
     new_edit = {
         **edit_state,
@@ -399,7 +405,15 @@ def edit_notices(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) 
     if edit.get("shortened"):
         out.append(f"La canción se acaba antes: acorté el {noun}")
 
-    used = {c.get("asset_id") for c in edit.get("cuts") or ()}
+    raw_cuts = edit.get("cuts") or ()
+    used = {c.get("asset_id") for c in raw_cuts}
+    scenes_by_asset: dict[str, Scene] = {}
+    for raw_cut in raw_cuts:
+        aid = raw_cut.get("asset_id")
+        if isinstance(aid, str) and aid not in scenes_by_asset and raw_cut.get("framing"):
+            scene = from_dict(raw_cut["framing"]).scene
+            if scene is not None:
+                scenes_by_asset[aid] = scene
     small = [
         pos + 1
         for pos, (_, asset) in enumerate(pieces)
@@ -407,7 +421,7 @@ def edit_notices(post: ArtPost, pieces: Sequence[tuple[ArtPostItem, ArtAsset]]) 
         and asset.kind == "photo"
         and asset.width
         and asset.height
-        and framing_limits((asset.width, asset.height)) is None
+        and framing_limits((asset.width, asset.height), scenes_by_asset.get(asset.id)) is None
     ]
     if small:
         out.append(_format_small(small, single_piece=(len(pieces) == 1)))

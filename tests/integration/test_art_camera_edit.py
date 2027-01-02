@@ -193,11 +193,11 @@ def test_bare_paper_is_left_out(svc, batch, photo, made, claude):
 
 def test_what_he_changes_wins(svc, ready, made):
     shown = get(svc, ready).edit["cuts"]
-    rows = [(2, 4.5), (1, shown[1]["seconds"])]  # the whole work is gone, he wants it so
+    rows = [(0, 2.0), (2, 4.5), (1, shown[1]["seconds"])]  # he does not want it whole at the end
     posts.change_cuts(svc, ready, 1, rows)
     prepare(svc, ready)
-    assert views(svc, ready) == ["travel", "detail"]
-    assert [t.framing.view for t in made[-1]] == ["travel", "detail"]
+    assert views(svc, ready) == ["whole", "travel", "detail"]
+    assert [t.framing.view for t in made[-1]] == ["whole", "travel", "detail"]
 
 
 def test_an_edit_from_before_is_shown_whole(svc, batch, photo, made, tmp_path, claude):

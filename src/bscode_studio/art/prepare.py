@@ -12,10 +12,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-import numpy as np
 from PIL import Image, ImageOps
 
-from bscode_studio.art.framing import Framing, scales, settle, windows
+from bscode_studio.art.framing import Area, Box, Framing, cover, settle, windows
 from bscode_studio.art.intake import (
     HDR_TONEMAP,
     PAPER,
@@ -45,7 +44,6 @@ _FRAME_WORKERS = 4
 _IN_FLIGHT = _FRAME_WORKERS * 2
 _WINDOW_OVERSAMPLE = 1.25
 _REDUCING_GAP = 3.0
-_WHOLE_PAD = 2
 _SENTINEL = object()
 _BT709_PARAMS = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
 _BT709_TAIL = f"setsar=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{_BT709_PARAMS}"
@@ -274,10 +272,13 @@ def _iter_frames[T](items: Sequence[T], render: Callable[[T], bytes]) -> Iterato
 def _window_frames(
     image: Image.Image,
     size: tuple[int, int],
-    boxes: Sequence[tuple[float, float, float, float]],
+    boxes: Sequence[Box],
+    clean: Area | None = None,
 ) -> Iterator[bytes]:
     """Yield RGB24 frames cropped and scaled from ``image`` along float ``boxes``."""
-    min_box_w = min((right - left for left, _, right, _ in boxes), default=0.0)
+    if not boxes:
+        return iter(())
+    min_box_w = min(right - left for left, _, right, _ in boxes)
     scale = min(1.0, (size[0] * _WINDOW_OVERSAMPLE) / min_box_w) if min_box_w > 0 else 1.0
     if scale < 0.95:
         work_w = max(1, round(image.width * scale))
@@ -287,72 +288,20 @@ def _window_frames(
         sy = source.height / image.height
     else:
         source, sx, sy = image, 1.0, 1.0
-    source.load()
 
-    def _draw(box: tuple[float, float, float, float]) -> bytes:
-        left, top, right, bottom = box
-        scaled = (left * sx, top * sy, right * sx, bottom * sy)
-        return source.resize(
+    scaled = [(left * sx, top * sy, right * sx, bottom * sy) for left, top, right, bottom in boxes]
+    canvas, inside = cover(source, scaled, clean)
+    canvas.load()
+
+    def _draw(box: Box) -> bytes:
+        return canvas.resize(
             size,
             Image.Resampling.LANCZOS,
-            box=scaled,
+            box=box,
             reducing_gap=_REDUCING_GAP,
         ).tobytes()
 
-    return _iter_frames(boxes, _draw)
-
-
-def _whole_frames(
-    image: Image.Image, size: tuple[int, int], factors: Sequence[float]
-) -> Iterator[bytes]:
-    """Yield RGB24 frames of the whole photo centered on PAPER at sub-pixel ``factors``."""
-    out_w, out_h = size
-    fit_scale = min(out_w / image.width, out_h / image.height)
-    fit_w = image.width * fit_scale
-    fit_h = image.height * fit_scale
-    base_w = min(image.width, max(1, round(fit_w)))
-    base_h = min(image.height, max(1, round(fit_h)))
-    base = (
-        image.resize((base_w, base_h), Image.Resampling.LANCZOS)
-        if (base_w, base_h) != image.size
-        else image
-    )
-    padded = Image.fromarray(
-        np.pad(
-            np.asarray(base, dtype=np.uint8),
-            ((_WHOLE_PAD, _WHOLE_PAD), (_WHOLE_PAD, _WHOLE_PAD), (0, 0)),
-            mode="edge",
-        )
-    )
-    padded.load()
-    paper_bg = Image.new("RGB", size, PAPER_RGB)
-    paper_bg.load()
-    xs = np.arange(out_w, dtype=np.float32)
-    ys = np.arange(out_h, dtype=np.float32)
-
-    def _draw(factor: float) -> bytes:
-        dw = fit_w * factor
-        dh = fit_h * factor
-        left = (out_w - dw) / 2.0
-        top = (out_h - dh) / 2.0
-        a = base_w / dw
-        e = base_h / dh
-        warped = padded.transform(
-            size,
-            Image.Transform.AFFINE,
-            (a, 0.0, -left * a + _WHOLE_PAD, 0.0, e, -top * e + _WHOLE_PAD),
-            resample=Image.Resampling.BICUBIC,
-            fillcolor=PAPER_RGB,
-        )
-        cov_x = np.clip(np.minimum(xs + 1.0, left + dw) - np.maximum(xs, left), 0.0, 1.0)
-        cov_y = np.clip(np.minimum(ys + 1.0, top + dh) - np.maximum(ys, top), 0.0, 1.0)
-        mask = Image.fromarray(
-            np.rint(cov_y[:, None] * cov_x[None, :] * 255.0).astype(np.uint8),
-            mode="L",
-        )
-        return Image.composite(warped, paper_bg, mask).tobytes()
-
-    return _iter_frames(factors, _draw)
+    return _iter_frames(inside, _draw)
 
 
 def _cut_camera_take(take: Take, index: int, size: tuple[int, int], work: Path) -> Path:
@@ -378,10 +327,9 @@ def _cut_camera_take(take: Take, index: int, size: tuple[int, int], work: Path) 
         image = open_photo(take.src)
         image.info.clear()
         settled = settle(take.framing, image.size, take.frames / _FPS)
-        if settled.view == "whole" and not take.crop:
-            chunks = _whole_frames(image, size, scales(take.frames))
-        else:
-            chunks = _window_frames(image, size, windows(settled, image.size, take.frames))
+        boxes = windows(settled, image.size, take.frames)
+        clean = settled.scene.clean if settled.scene is not None else None
+        chunks = _window_frames(image, size, boxes, clean)
         stream_ffmpeg(args, chunks, timeout=_ENCODE_TIMEOUT)
         put_in_place(part, dst)
     except (FFmpegError, ArtError, OSError, ValueError) as exc:

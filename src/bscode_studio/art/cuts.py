@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from bscode_studio.art.beats import STEP, Pulse
-from bscode_studio.art.framing import WHOLE, Framing, Spot, looks_the_same
+from bscode_studio.art.framing import WHOLE, Area, Framing, Scene, Spot, looks_the_same
 from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.look import Look, Shot
 from bscode_studio.authoring.base import load_template, render_prompt
@@ -36,6 +36,8 @@ _MULTI_PHOTO_MAX = 30.0
 _TOO_LONG = 1.25  # a photo plan over this share of its maximum goes back to Claude
 _CALM_SPOTS = (Spot(0.5, 1.0 / 3.0, 0.5), Spot(0.5, 2.0 / 3.0, 0.5))
 _MAX_PLAN_CUTS = 60
+_MIN_WORK = 0.05
+_CLEAN_INSET = 0.01
 
 
 @dataclass(frozen=True)
@@ -80,6 +82,19 @@ class EditPlan:
     cuts: list[Cut]
 
 
+class _RawBox(BaseModel):
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+
+class _RawWork(BaseModel):
+    piece: int
+    work: _RawBox
+    clean: _RawBox
+
+
 class _RawZone(BaseModel):
     x: float
     y: float
@@ -100,13 +115,16 @@ class _RawCut(BaseModel):
 
 class _RawPlan(BaseModel):
     why: str
+    works: list[_RawWork] = Field(default_factory=list)
     cuts: list[_RawCut]
 
 
-def _is_small(source: Source) -> bool:
-    """Return whether ``source`` is a photo too small to zoom into."""
+def _is_small(source: Source, scene: Scene | None = None) -> bool:
+    """Return whether ``source`` (within ``scene``) is a photo too small to zoom into."""
     return (
-        source.kind == "photo" and source.size is not None and framing_limits(source.size) is None
+        source.kind == "photo"
+        and source.size is not None
+        and framing_limits(source.size, scene) is None
     )
 
 
@@ -123,6 +141,31 @@ def material(sources: Sequence[Source]) -> float:
 
 def edit_schema(sources: Sequence[Source]) -> dict[str, Any]:
     """Return a strict JSON Schema allowing only the piece numbers of ``sources``."""
+    photo_pieces = [int(s.piece) for s in sources if s.kind == "photo"]
+    box_item: dict[str, Any] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["left", "top", "right", "bottom"],
+        "properties": {
+            "left": {"type": "number", "minimum": 0, "maximum": 100},
+            "top": {"type": "number", "minimum": 0, "maximum": 100},
+            "right": {"type": "number", "minimum": 0, "maximum": 100},
+            "bottom": {"type": "number", "minimum": 0, "maximum": 100},
+        },
+    }
+    work_piece: dict[str, Any] = {"type": "integer"}
+    if photo_pieces:
+        work_piece["enum"] = photo_pieces
+    work_item: dict[str, Any] = {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["piece", "work", "clean"],
+        "properties": {
+            "piece": work_piece,
+            "work": box_item,
+            "clean": box_item,
+        },
+    }
     zone_item: dict[str, Any] = {
         "type": "object",
         "additionalProperties": False,
@@ -162,9 +205,15 @@ def edit_schema(sources: Sequence[Source]) -> dict[str, Any]:
     return {
         "type": "object",
         "additionalProperties": False,
-        "required": ["why", "cuts"],
+        "required": ["why", "works", "cuts"],
         "properties": {
             "why": {"type": "string"},
+            "works": {
+                "type": "array",
+                "minItems": len(photo_pieces),
+                "maxItems": len(photo_pieces),
+                "items": work_item,
+            },
             "cuts": {
                 "type": "array",
                 "minItems": 1,
@@ -347,13 +396,14 @@ def cut_limits(cut: Cut, source: Source, *, is_last: bool = False) -> tuple[floa
         lo, hi = MIN_CUT, MAX_CUT
     else:
         view = cut.framing.view if cut.framing is not None else "whole"
+        scene = cut.framing.scene if cut.framing is not None else None
         if view == "detail":
             lo, hi = MIN_DETAIL, MAX_DETAIL
         elif view == "travel":
             lo, hi = MIN_TRIP, MAX_TRIP
         else:
             lo = MIN_WHOLE
-            hi = MAX_SMALL if _is_small(source) else MAX_WHOLE
+            hi = MAX_SMALL if _is_small(source, scene) else MAX_WHOLE
     if is_last:
         lo = max(lo, MIN_CLOSE)
     return lo, hi
@@ -541,6 +591,50 @@ def place(cuts: Sequence[Cut], sources: Sequence[Source], pulse: Pulse, room: fl
 # --- Plan parsing -----------------------------------------------------------------------
 
 
+def _parse_box(raw: _RawBox) -> Area | None:
+    vals = (raw.left, raw.top, raw.right, raw.bottom)
+    if not all(math.isfinite(v) for v in vals):
+        return None
+    left, top, right, bottom = (min(1.0, max(0.0, v / 100.0)) for v in vals)
+    if right <= left or bottom <= top:
+        return None
+    return Area(left, top, right, bottom)
+
+
+def _parse_works(raw_works: Sequence[_RawWork], by_piece: dict[int, Source]) -> dict[int, Scene]:
+    """Build one validated :class:`Scene` per photo piece from Claude's ``works`` list."""
+    seen: set[int] = set()
+    scenes: dict[int, Scene] = {}
+    for item in raw_works:
+        src = by_piece.get(item.piece)
+        if src is None or src.kind != "photo" or item.piece in seen:
+            continue
+        seen.add(item.piece)
+        work = _parse_box(item.work)
+        if (
+            work is None
+            or work.right - work.left < _MIN_WORK - _EPS
+            or work.bottom - work.top < _MIN_WORK - _EPS
+        ):
+            continue
+        clean = _parse_box(item.clean)
+        if clean is None:
+            clean = Area(0.0, 0.0, 1.0, 1.0)
+        else:
+            left = clean.left + _CLEAN_INSET if clean.left > 0.0 else 0.0
+            top = clean.top + _CLEAN_INSET if clean.top > 0.0 else 0.0
+            right = clean.right - _CLEAN_INSET if clean.right < 1.0 else 1.0
+            bottom = clean.bottom - _CLEAN_INSET if clean.bottom < 1.0 else 1.0
+            clean = Area(
+                min(left, work.left),
+                min(top, work.top),
+                max(right, work.right),
+                max(bottom, work.bottom),
+            )
+        scenes[item.piece] = Scene(work, clean)
+    return scenes
+
+
 def _parse_zones(raw_zones: Sequence[_RawZone]) -> list[Spot]:
     """Convert raw percent zones into clamped fraction spots, dropping invalid ones."""
     spots: list[Spot] = []
@@ -556,13 +650,15 @@ def _parse_zones(raw_zones: Sequence[_RawZone]) -> list[Spot]:
     return spots
 
 
-def _photo_framing(view: str, spots: Sequence[Spot], source: Source) -> Framing:
+def _photo_framing(
+    view: str, spots: Sequence[Spot], source: Source, scene: Scene | None = None
+) -> Framing:
     """Normalize a photo cut's requested view and spots into a valid :class:`Framing`."""
-    if _is_small(source) or view == "whole" or not spots:
-        return WHOLE
+    if _is_small(source, scene) or view == "whole" or not spots:
+        return Framing(scene=scene)
     if view == "detail" or len(spots) == 1:
-        return Framing("detail", spots[0])
-    return Framing("travel", spots[0], spots[1])
+        return Framing("detail", spots[0], scene=scene)
+    return Framing("travel", spots[0], spots[1], scene=scene)
 
 
 def _is_empty_framing(
@@ -663,6 +759,7 @@ def parse_plan(
     """Validate Claude's JSON edit plan against ``sources``, ``pulse``, and ``room``."""
     parsed = _RawPlan.model_validate(raw)
     by_piece = {s.piece: s for s in sources}
+    scenes = _parse_works(parsed.works, by_piece)
 
     kept: list[tuple[int, Cut]] = []
     dropped_empty: list[int] = []
@@ -677,7 +774,7 @@ def parse_plan(
         framing: Framing | None = None
         if src.kind == "photo":
             spots = _parse_zones(row.zones)
-            framing = _photo_framing(row.view, spots, src)
+            framing = _photo_framing(row.view, spots, src, scenes.get(row.piece))
             if _is_empty_framing(src.asset_id, framing, empty):
                 dropped_empty.append(row.piece)
                 continue
@@ -710,6 +807,7 @@ def parse_plan(
     kept = _merge_wholes(kept, by_piece)
     kept, joined_same = _merge_same_views(kept, by_piece)
 
+    asked_total = sum(cut.seconds for _, cut in kept)
     last_piece, last_cut = kept[-1]
     last_src = by_piece[last_piece]
     if (
@@ -726,7 +824,7 @@ def parse_plan(
                     seconds=_TARGET_CLOSE,
                     shows="Obra completa",
                     finished=True,
-                    framing=WHOLE,
+                    framing=Framing(scene=scenes.get(last_piece)),
                 ),
             )
         )
@@ -734,8 +832,10 @@ def parse_plan(
     total = sum(cut.seconds for _, cut in kept)
     if all(s.kind == "photo" for s in sources):
         longest = _ONE_PHOTO_MAX if len(sources) == 1 else _MULTI_PHOTO_MAX
-        if total > longest * _TOO_LONG + _EPS:
-            raise ValueError(f"edit plan is too long ({total:.1f} s; maximum is {longest:g} s)")
+        if asked_total > longest * _TOO_LONG + _EPS:
+            raise ValueError(
+                f"edit plan is too long ({asked_total:.1f} s; maximum is {longest:g} s)"
+            )
         if total > longest:
             kept = [(p, _shorten(cut, by_piece[p], longest / total)) for p, cut in kept]
             total = sum(cut.seconds for _, cut in kept)
@@ -965,9 +1065,7 @@ def _photo_rule_cuts(
     has_close = not _is_small(sources[-1])
     close_sec = _TARGET_CLOSE if has_close else 0.0
     body_budget = max(0.0, target - close_sec)
-    n_small = sum(_is_small(s) for s in sources)
-    n_reg = len(sources) - n_small
-    use_travel = body_budget >= n_reg * 4.0 + n_small * 2.5 - _EPS
+    use_travel = body_budget >= len(sources) * 2.5 - _EPS
 
     framings: list[Framing] = []
     bounds: list[tuple[float, float, float]] = []
@@ -979,11 +1077,11 @@ def _photo_rule_cuts(
         elif use_travel:
             a, b = _two_spots(src, spots)
             framings.append(Framing("travel", a, b))
-            bounds.append((MIN_TRIP, 5.5, MAX_TRIP))
+            bounds.append((MIN_TRIP, 4.0, MAX_TRIP))
         else:
             a, _ = _two_spots(src, spots)
             framings.append(Framing("detail", a))
-            bounds.append((MIN_DETAIL, 3.0, MAX_DETAIL))
+            bounds.append((MIN_DETAIL, 2.0, MAX_DETAIL))
 
     min_total = min(target, _PHOTO_ONLY_MIN)
     desired_total = sum(w for _, w, _ in bounds) + close_sec
