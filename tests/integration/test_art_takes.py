@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
+from bscode_studio.art.framing import WHOLE
 from bscode_studio.art.intake import ArtError
 from bscode_studio.art.prepare import REEL_SIZE, Take, join_takes
 from bscode_studio.voice.clean import run_ffmpeg
@@ -165,3 +166,31 @@ def test_a_broken_clip_says_so_and_leaves_nothing(tmp_path, work):
 def test_nothing_to_join(tmp_path, work):
     with pytest.raises(ArtError, match="No pude armar el edit"):
         join_takes([], tmp_path / "out.mp4", SMALL, work)
+
+
+@pytest.mark.parametrize("size", [(1080, 1920), (270, 480)])
+@pytest.mark.parametrize("label", ["bt709", "smpte170m", None])
+def test_photos_and_clips_keep_their_colors(tmp_path, work, size, label):
+    """Also the clips of apps that drop the label. Players then go by the size."""
+    still = tmp_path / "c.png"
+    Image.new("RGB", size, RED).save(still)
+    matrix = label or ("bt709" if size[0] >= 720 else "smpte170m")
+    vf = f"scale=out_color_matrix={matrix}:out_range=tv,format=yuv420p"
+    vf += "" if label else ",setparams=colorspace=unknown:color_primaries=unknown:color_trc=unknown"
+    video = tmp_path / "c.mp4"
+    run_ffmpeg(
+        ["-y", "-loop", "1", "-i", str(still), "-vf", vf, "-frames:v", "15", "-c:v", "libx264"]
+        + (["-colorspace", label] if label else [])
+        + [str(video)]
+    )
+    out = tmp_path / "out.mp4"
+    takes = [Take(video, "video", 0, 10), Take(still, "photo", 0, 10)]
+    takes.append(Take(still, "photo", 0, 10, framing=WHOLE))
+    join_takes(takes, out, SMALL, work)
+    raw = tmp_path / "c.rgb"
+    run_ffmpeg(
+        ["-y", "-i", str(out), "-vf", "crop=2:2,scale=in_color_matrix=bt709:in_range=tv"]
+        + ["-pix_fmt", "rgb24", "-f", "rawvideo", str(raw)]
+    )
+    colors = np.fromfile(raw, np.uint8).reshape(-1, 4, 3)[:, 0].astype(int)
+    assert len(colors) == 30 and np.abs(colors - RED).max() <= 6

@@ -7,11 +7,15 @@ bilingual sentences (ES · EN).
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import re
 import shutil
 import subprocess
+import threading
+from collections import deque
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -76,19 +80,31 @@ def _resolve(binary: str) -> str:
     raise FFmpegError(f"{binary} not found on PATH")
 
 
+def _ffmpeg_cmd(args: Sequence[str], binary: str = "ffmpeg", *, stdin: bool = False) -> list[str]:
+    exe = _resolve(binary)
+    if binary == "ffmpeg":
+        prefix = ["-hide_banner"] if stdin else ["-hide_banner", "-nostdin"]
+    else:
+        prefix = []
+    return [exe, *prefix, *args]
+
+
+def _stderr_tail(stderr: str) -> str:
+    return "\n".join(stderr.strip().splitlines()[-STDERR_TAIL_LINES:])
+
+
 def run_ffmpeg(
-    args: list[str],
+    args: Sequence[str],
     *,
     binary: str = "ffmpeg",
     cwd: Path | None = None,
     timeout: float = TIMEOUT_SECONDS,
 ) -> str:
     """Run ffmpeg/ffprobe with an argv list and return stderr (stdout for ffprobe)."""
-    exe = _resolve(binary)
-    prefix = ["-hide_banner", "-nostdin"] if binary == "ffmpeg" else []
+    cmd = _ffmpeg_cmd(args, binary)
     try:
         proc = subprocess.run(
-            [exe, *prefix, *args],
+            cmd,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -100,9 +116,105 @@ def run_ffmpeg(
     except subprocess.TimeoutExpired as exc:
         raise FFmpegError(f"{binary} timed out after {timeout}s") from exc
     if proc.returncode != 0:
-        tail = "\n".join(proc.stderr.strip().splitlines()[-STDERR_TAIL_LINES:])
-        raise FFmpegError(f"{binary} failed (exit {proc.returncode})", tail)
+        raise FFmpegError(f"{binary} failed (exit {proc.returncode})", _stderr_tail(proc.stderr))
     return proc.stdout if binary == "ffprobe" else proc.stderr
+
+
+def stream_ffmpeg(
+    args: Sequence[str],
+    chunks: Iterable[bytes | bytearray | memoryview],
+    *,
+    cwd: Path | None = None,
+    timeout: float = TIMEOUT_SECONDS,
+) -> str:
+    """Run ffmpeg feeding ``chunks`` to stdin without deadlocking, returning the stderr tail."""
+    cmd = _ffmpeg_cmd(args, "ffmpeg", stdin=True)
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        cwd=cwd,
+    )
+    assert proc.stdin is not None and proc.stderr is not None
+    stderr_lines: deque[str] = deque(maxlen=STDERR_TAIL_LINES)
+    timed_out = threading.Event()
+
+    def _drain_stderr() -> None:
+        assert proc.stderr is not None
+        try:
+            with io.TextIOWrapper(proc.stderr, encoding="utf-8", errors="replace") as err:
+                for line in err:
+                    stderr_lines.append(line.rstrip("\r\n"))
+        except (OSError, ValueError):
+            pass
+
+    def _kill() -> None:
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+    def _on_timeout() -> None:
+        timed_out.set()
+        _kill()
+
+    reader = threading.Thread(target=_drain_stderr, daemon=True)
+    reader.start()
+    timer = threading.Timer(max(0.0, float(timeout)), _on_timeout)
+    timer.daemon = True
+    timer.start()
+
+    try:
+        try:
+            for chunk in chunks:
+                if timed_out.is_set():
+                    break
+                try:
+                    proc.stdin.write(chunk)
+                except (BrokenPipeError, OSError):
+                    break
+            else:
+                try:
+                    proc.stdin.flush()
+                except (BrokenPipeError, OSError):
+                    pass
+        except BaseException:
+            _kill()
+            raise
+        finally:
+            close_chunks = getattr(chunks, "close", None)
+            if callable(close_chunks):
+                close_chunks()
+            try:
+                proc.stdin.close()
+            except (BrokenPipeError, OSError):
+                pass
+
+        proc.wait()
+    except BaseException:
+        _kill()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            pass
+        raise
+    finally:
+        timer.cancel()
+        if proc.poll() is None:
+            _kill()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        reader.join(timeout=5)
+
+    tail = "\n".join(stderr_lines).strip()
+    if timed_out.is_set():
+        raise FFmpegError(f"ffmpeg timed out after {timeout}s", tail)
+    if proc.returncode != 0:
+        raise FFmpegError(f"ffmpeg failed (exit {proc.returncode})", tail)
+    return tail
 
 
 def _decoded_duration(path: Path) -> float:

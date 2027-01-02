@@ -170,7 +170,7 @@ def similar(a: str, b: str) -> bool:
 
 
 def probe_video(path: Path, *, require_mp4: bool = False) -> dict[str, Any]:
-    """Probe a video with ffprobe and return upright size, duration, audio, ext and HDR state."""
+    """Probe a video with ffprobe and return upright size, duration, audio, ext and color state."""
     try:
         raw = run_ffmpeg(
             ["-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
@@ -220,6 +220,7 @@ def probe_video(path: Path, *, require_mp4: bool = False) -> dict[str, Any]:
 
     has_audio = any(s.get("codec_type") == "audio" for s in streams)
     color_transfer = str(video.get("color_transfer") or "").lower()
+    color_space = str(video.get("color_space") or "unknown").lower()
     return {
         "width": width,
         "height": height,
@@ -227,6 +228,8 @@ def probe_video(path: Path, *, require_mp4: bool = False) -> dict[str, Any]:
         "has_audio": has_audio,
         "ext": ".mov" if brand == "qt" else ".mp4",
         "hdr": color_transfer in HDR_TRANSFERS,
+        # apps like WhatsApp drop the label; players read those clips as bt709 from 720p up
+        "unlabeled_hd": color_space == "unknown" and min(width, height) >= 720,
     }
 
 

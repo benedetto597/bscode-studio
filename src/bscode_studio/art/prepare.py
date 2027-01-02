@@ -5,13 +5,17 @@ from __future__ import annotations
 import io
 import math
 import uuid
-from collections.abc import Sequence
+from collections import deque
+from collections.abc import Callable, Iterator, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
 from PIL import Image, ImageOps
 
+from bscode_studio.art.framing import Framing, scales, settle, windows
 from bscode_studio.art.intake import (
     HDR_TONEMAP,
     PAPER,
@@ -22,7 +26,7 @@ from bscode_studio.art.intake import (
     probe_video,
 )
 from bscode_studio.files import put_in_place
-from bscode_studio.voice.clean import FFmpegError, run_ffmpeg
+from bscode_studio.voice.clean import FFmpegError, run_ffmpeg, stream_ffmpeg
 
 REEL_SIZE = (1080, 1920)
 REEL_MIN = 3.0
@@ -37,6 +41,15 @@ _MAX_PHOTO_WIDTH = 1440
 _ENCODE_TIMEOUT = 1200
 _FPS = 30
 _EDIT_ERROR = "No pude armar el edit"
+_FRAME_WORKERS = 4
+_IN_FLIGHT = _FRAME_WORKERS * 2
+_WINDOW_OVERSAMPLE = 1.25
+_REDUCING_GAP = 3.0
+_WHOLE_PAD = 2
+_SENTINEL = object()
+_BT709_PARAMS = "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+_BT709_TAIL = f"setsar=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,{_BT709_PARAMS}"
+_HDR_TAIL = f"setsar=1,format=yuv420p,{_BT709_PARAMS}"
 _VIDEO_FORMAT = (
     "-pix_fmt yuv420p "
     "-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv "
@@ -65,6 +78,7 @@ class Take:
     start: float  # seconds into the clip; ignored for a photo
     frames: int  # at 30 per second
     crop: bool = False
+    framing: Framing | None = None
 
 
 def _part_path(out: Path) -> Path:
@@ -135,10 +149,14 @@ def fit_photo(src: Path, out: Path, ratio: float, *, crop: bool = False) -> Path
     return out
 
 
-def _video_filter(size: tuple[int, int], *, crop: bool, hdr: bool) -> str:
+def _video_filter(
+    size: tuple[int, int], *, crop: bool, hdr: bool = False, unlabeled_hd: bool = False
+) -> str:
     w, h = size
     pad_color = f"0x{PAPER.lstrip('#')}"
     steps = ["fps=30"]
+    if unlabeled_hd:
+        steps.append("setparams=colorspace=bt709")
     if crop:
         steps.append(
             f"scale={w}:{h}:force_original_aspect_ratio=increase:flags=lanczos,crop={w}:{h}"
@@ -151,10 +169,7 @@ def _video_filter(size: tuple[int, int], *, crop: bool, hdr: bool) -> str:
         steps.append(HDR_TONEMAP)
     if not crop:
         steps.append(f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={pad_color}")
-    steps.append(
-        "setsar=1,format=yuv420p,"
-        "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
-    )
+    steps.append(_HDR_TAIL if hdr else _BT709_TAIL)
     return ",".join(steps)
 
 
@@ -192,7 +207,7 @@ def fit_video(
     if start < 0 or start >= duration or span < REEL_MIN:
         raise ArtError("El tramo elegido debe durar al menos 3 segundos")
 
-    vf = _video_filter(size, crop=crop, hdr=info["hdr"])
+    vf = _video_filter(size, crop=crop, hdr=info["hdr"], unlabeled_hd=info["unlabeled_hd"])
     args = ["-y", *(["-ss", f"{start:.6f}"] if start > 0 else []), "-i", str(src)]
     if info["has_audio"]:
         af = (
@@ -209,9 +224,9 @@ def fit_video(
     return span
 
 
-def _render_take(input_args: list[str], vf: str, frames: int, dst: Path) -> None:
-    """Encode one intermediate take of ``frames`` frames into ``dst``."""
-    args = [
+def _take_args(input_args: list[str], vf: str, frames: int, dst: Path) -> list[str]:
+    """Build ffmpeg arguments to encode one intermediate take of ``frames`` frames."""
+    return [
         "-y",
         "-abort_on",
         "empty_output",
@@ -223,18 +238,174 @@ def _render_take(input_args: list[str], vf: str, frames: int, dst: Path) -> None
         *_TAKE_ENCODE,
         str(dst),
     ]
-    run_ffmpeg(args, timeout=_ENCODE_TIMEOUT)
+
+
+def _render_take(input_args: list[str], vf: str, frames: int, dst: Path) -> None:
+    """Encode one intermediate take of ``frames`` frames into ``dst``."""
+    run_ffmpeg(_take_args(input_args, vf, frames, dst), timeout=_ENCODE_TIMEOUT)
+
+
+def _iter_frames[T](items: Sequence[T], render: Callable[[T], bytes]) -> Iterator[bytes]:
+    """Render frames in order on a small thread pool with bounded in-flight memory."""
+    if not items:
+        return
+    workers = min(_FRAME_WORKERS, len(items))
+    if workers <= 1:
+        for item in items:
+            yield render(item)
+        return
+    pending: deque[Future[bytes]] = deque()
+    it = iter(items)
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        try:
+            for _ in range(min(_IN_FLIGHT, len(items))):
+                pending.append(pool.submit(render, next(it)))
+            while pending:
+                fut = pending.popleft()
+                nxt = next(it, _SENTINEL)
+                if nxt is not _SENTINEL:
+                    pending.append(pool.submit(render, nxt))  # type: ignore[arg-type]
+                yield fut.result()
+        finally:
+            for fut in pending:
+                fut.cancel()
+
+
+def _window_frames(
+    image: Image.Image,
+    size: tuple[int, int],
+    boxes: Sequence[tuple[float, float, float, float]],
+) -> Iterator[bytes]:
+    """Yield RGB24 frames cropped and scaled from ``image`` along float ``boxes``."""
+    min_box_w = min((right - left for left, _, right, _ in boxes), default=0.0)
+    scale = min(1.0, (size[0] * _WINDOW_OVERSAMPLE) / min_box_w) if min_box_w > 0 else 1.0
+    if scale < 0.95:
+        work_w = max(1, round(image.width * scale))
+        work_h = max(1, round(image.height * scale))
+        source = image.resize((work_w, work_h), Image.Resampling.LANCZOS)
+        sx = source.width / image.width
+        sy = source.height / image.height
+    else:
+        source, sx, sy = image, 1.0, 1.0
+    source.load()
+
+    def _draw(box: tuple[float, float, float, float]) -> bytes:
+        left, top, right, bottom = box
+        scaled = (left * sx, top * sy, right * sx, bottom * sy)
+        return source.resize(
+            size,
+            Image.Resampling.LANCZOS,
+            box=scaled,
+            reducing_gap=_REDUCING_GAP,
+        ).tobytes()
+
+    return _iter_frames(boxes, _draw)
+
+
+def _whole_frames(
+    image: Image.Image, size: tuple[int, int], factors: Sequence[float]
+) -> Iterator[bytes]:
+    """Yield RGB24 frames of the whole photo centered on PAPER at sub-pixel ``factors``."""
+    out_w, out_h = size
+    fit_scale = min(out_w / image.width, out_h / image.height)
+    fit_w = image.width * fit_scale
+    fit_h = image.height * fit_scale
+    base_w = min(image.width, max(1, round(fit_w)))
+    base_h = min(image.height, max(1, round(fit_h)))
+    base = (
+        image.resize((base_w, base_h), Image.Resampling.LANCZOS)
+        if (base_w, base_h) != image.size
+        else image
+    )
+    padded = Image.fromarray(
+        np.pad(
+            np.asarray(base, dtype=np.uint8),
+            ((_WHOLE_PAD, _WHOLE_PAD), (_WHOLE_PAD, _WHOLE_PAD), (0, 0)),
+            mode="edge",
+        )
+    )
+    padded.load()
+    paper_bg = Image.new("RGB", size, PAPER_RGB)
+    paper_bg.load()
+    xs = np.arange(out_w, dtype=np.float32)
+    ys = np.arange(out_h, dtype=np.float32)
+
+    def _draw(factor: float) -> bytes:
+        dw = fit_w * factor
+        dh = fit_h * factor
+        left = (out_w - dw) / 2.0
+        top = (out_h - dh) / 2.0
+        a = base_w / dw
+        e = base_h / dh
+        warped = padded.transform(
+            size,
+            Image.Transform.AFFINE,
+            (a, 0.0, -left * a + _WHOLE_PAD, 0.0, e, -top * e + _WHOLE_PAD),
+            resample=Image.Resampling.BICUBIC,
+            fillcolor=PAPER_RGB,
+        )
+        cov_x = np.clip(np.minimum(xs + 1.0, left + dw) - np.maximum(xs, left), 0.0, 1.0)
+        cov_y = np.clip(np.minimum(ys + 1.0, top + dh) - np.maximum(ys, top), 0.0, 1.0)
+        mask = Image.fromarray(
+            np.rint(cov_y[:, None] * cov_x[None, :] * 255.0).astype(np.uint8),
+            mode="L",
+        )
+        return Image.composite(warped, paper_bg, mask).tobytes()
+
+    return _iter_frames(factors, _draw)
+
+
+def _cut_camera_take(take: Take, index: int, size: tuple[int, int], work: Path) -> Path:
+    """Open a photo upright in sRGB and film it frame by frame into an intermediate MP4."""
+    assert take.framing is not None
+    dst = work / f"take-{index:04d}.mp4"
+    part = _part_path(dst)
+    w, h = size
+    input_args = [
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgb24",
+        "-s",
+        f"{w}x{h}",
+        "-framerate",
+        str(_FPS),
+        "-i",
+        "pipe:0",
+    ]
+    args = _take_args(input_args, _BT709_TAIL, take.frames, part)
+    try:
+        image = open_photo(take.src)
+        image.info.clear()
+        settled = settle(take.framing, image.size, take.frames / _FPS)
+        if settled.view == "whole" and not take.crop:
+            chunks = _whole_frames(image, size, scales(take.frames))
+        else:
+            chunks = _window_frames(image, size, windows(settled, image.size, take.frames))
+        stream_ffmpeg(args, chunks, timeout=_ENCODE_TIMEOUT)
+        put_in_place(part, dst)
+    except (FFmpegError, ArtError, OSError, ValueError) as exc:
+        part.unlink(missing_ok=True)
+        dst.unlink(missing_ok=True)
+        raise ArtError(_EDIT_ERROR) from exc
+    except BaseException:
+        part.unlink(missing_ok=True)
+        dst.unlink(missing_ok=True)
+        raise
+    return dst
 
 
 def _cut_photo_take(take: Take, index: int, size: tuple[int, int], work: Path) -> Path:
-    """Open a photo upright in sRGB, save it as PNG, and loop it for ``take.frames`` frames."""
+    """Open a photo upright in sRGB and encode ``take.frames`` frames (still or camera)."""
+    if take.framing is not None:
+        return _cut_camera_take(take, index, size, work)
     still = work / f"take-{index:04d}.png"
     dst = work / f"take-{index:04d}.mp4"
     image = open_photo(take.src)
     image.info.clear()
     image.thumbnail((2 * max(size),) * 2, Image.Resampling.LANCZOS)  # ffmpeg reads it every frame
     image.save(still, format="PNG")
-    vf = _video_filter(size, crop=take.crop, hdr=False)
+    vf = _video_filter(size, crop=take.crop)
     _render_take(["-loop", "1", "-framerate", str(_FPS), "-i", str(still)], vf, take.frames, dst)
     return dst
 
@@ -245,7 +416,7 @@ def _cut_video_take(take: Take, index: int, size: tuple[int, int], work: Path) -
     info = probe_video(src)
     duration = info["duration"]
     start = max(0.0, float(take.start))
-    vf = _video_filter(size, crop=take.crop, hdr=info["hdr"])
+    vf = _video_filter(size, crop=take.crop, hdr=info["hdr"], unlabeled_hd=info["unlabeled_hd"])
     pad = take.frames / _FPS + 1.0
     vf_pad = f"{vf},tpad=stop_mode=clone:stop_duration={pad:.3f}"
     dst = work / f"take-{index:04d}.mp4"
