@@ -506,11 +506,11 @@ def is_empty(image: Image.Image, spot: Spot) -> bool:
     return _patch_is_empty(_detail_map(image), image.size, spot) and _is_one_color(image, spot)
 
 
-def busiest(image: Image.Image, count: int = 2) -> list[Spot]:
+def busiest(image: Image.Image, count: int = 2, scene: Scene | None = None) -> list[Spot]:
     """Return up to ``count`` well-separated high-detail spots, or ``[]`` if empty or too small."""
     if count <= 0:
         return []
-    bound = limits(image.size)
+    bound = limits(image.size, scene)
     if bound is None:
         return []
     narrowest, widest = bound
@@ -530,7 +530,20 @@ def busiest(image: Image.Image, count: int = 2) -> list[Spot]:
     rows, cols = scores.shape
     cx_grid = (np.arange(cols, dtype=np.float32) + bw / 2.0) / mw
     cy_grid = (np.arange(rows, dtype=np.float32) + bh / 2.0) / mh
-    min_sep2 = max(0.25, 0.5 * min(win_frac, h_frac)) ** 2
+    if scene is not None:
+        inside = (
+            (cx_grid[None, :] >= scene.work.left)
+            & (cx_grid[None, :] <= scene.work.right)
+            & (cy_grid[:, None] >= scene.work.top)
+            & (cy_grid[:, None] <= scene.work.bottom)
+        )
+        scores = np.where(inside, scores, -1.0)
+    span = (
+        1.0
+        if scene is None
+        else min(scene.work.right - scene.work.left, scene.work.bottom - scene.work.top)
+    )
+    min_sep2 = max(0.25 * span, 0.5 * min(win_frac, h_frac)) ** 2
 
     found: list[Spot] = []
     min_detail_w = narrowest / PUSH
@@ -544,7 +557,15 @@ def busiest(image: Image.Image, count: int = 2) -> list[Spot]:
             image.size,
             min_detail_w,
             widest,
+            scene,
         )
+        if scene is not None:
+            spot = Spot(
+                max(scene.work.left, min(scene.work.right, spot.x)),
+                max(scene.work.top, min(scene.work.bottom, spot.y)),
+                spot.width,
+            )
+        scores[r, c] = -1.0
         dist2 = (cy_grid[:, None] - spot.y) ** 2 + (cx_grid[None, :] - spot.x) ** 2
         scores[dist2 < min_sep2] = -1.0
         if _patch_is_empty(contrast, image.size, spot):

@@ -62,11 +62,12 @@ Un reel editado puede ser solo de fotos (de 1 a 10). La cámara se mueve sobre l
 | Recorrido | La ventana viaja de una zona a otra, sin cortes | 2 a 5 s |
 
 - Claude elige los encuadres mirando cada foto con una regla de 0 a 100 en los bordes. Con una foto el reel dura de 9 a 15 segundos; con varias, hasta 30.
-- Claude también marca dónde está la obra y el papel limpio que la rodea. La cámara no sale de ahí: no se ve la mesa ni hay márgenes. Donde el papel se acaba, sigue su propio color, difuminado; la obra no se toca. Sin esas marcas se usa la foto entera.
+- Claude también marca dónde está la obra y el papel limpio que la rodea. La cámara no sale de ahí: no se ve la mesa ni hay márgenes. Donde el papel se acaba, sigue su propio color, difuminado; la obra no se toca.
+- Si Claude no responde o no marca una foto, el estudio busca la hoja por su cuenta (0,3 segundos por foto). Primero cabe la obra entera; por eso, en una hoja torcida o una libreta sobre fondo oscuro puede asomar una franja de mesa. Si no distingue una hoja, usa la foto entera.
 - Siempre termina con la obra completa. Si Claude no lo hace, el estudio la añade; si se cambia el orden en «Tramos», manda ese orden.
 - Un encuadre nunca usa menos de 400 píxeles reales de ancho, y nunca pasa de 0,45 pantallas por segundo. Una foto muy pequeña sale solo completa, y el editor lo avisa.
 - Los detalles que caen sobre papel, mesa o pared se descartan, y dos encuadres seguidos que mostrarían casi lo mismo se unen en uno.
-- Sin Claude: obra completa, recorrido entre las dos zonas con más detalle y obra completa.
+- Sin Claude: obra completa, recorrido entre las dos zonas de la obra con más detalle y obra completa.
 - Las fotos dentro de un edit con videos también se mueven.
 
 **Cuánto tarda y gasta** (ensayo del 2027-01-01, 5 videos y 3 fotos): una propuesta, de 25 a 28 segundos y unos 13 500 tokens de Claude; elegir los momentos de un edit, 19 segundos y unos 18 700 tokens.
@@ -84,4 +85,4 @@ Un reel editado puede ser solo de fotos (de 1 a 10). La cámara se mueve sobre l
 
 ## Dónde está cada cosa
 
-`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `framing.py` la cámara sobre las fotos, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.
+`art/accounts.py` permisos, `intake.py` entrada, `build.py` y `prepare.py` copias, `posts.py` edición y aprobación, `look.py` los cuadros que ve Claude y `ask.py` la llamada, `propose.py` y `texts.py` las propuestas y sus textos, `plans.py` guardarlas y usarlas, `beats.py` el pulso de la canción, `cuts.py` y `edit.py` el reel editado, `framing.py` la cámara sobre las fotos, `paper.py` la hoja cuando Claude no la marca, `calendar.py` ritmo, `runner.py` publicación, `instagram.py` y `facebook.py` las llamadas a Meta. Las pantallas: `web/routes/art.py`, `web/art_view.py`, `web/art_proposals_view.py`, `templates/art_*.html` y `static/art.js`. Las piezas viven en `data/art/<lote>/`.

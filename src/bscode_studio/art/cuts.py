@@ -10,7 +10,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 from bscode_studio.art.beats import STEP, Pulse
-from bscode_studio.art.framing import WHOLE, Area, Framing, Scene, Spot, looks_the_same
+from bscode_studio.art.framing import Area, Framing, Scene, Spot, looks_the_same
 from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.look import Look, Shot
 from bscode_studio.authoring.base import load_template, render_prompt
@@ -755,11 +755,13 @@ def parse_plan(
     room: float,
     *,
     empty: Callable[[str, Spot], bool] | None = None,
+    scene_of: Callable[[str], Scene | None] | None = None,
 ) -> EditPlan:
     """Validate Claude's JSON edit plan against ``sources``, ``pulse``, and ``room``."""
     parsed = _RawPlan.model_validate(raw)
     by_piece = {s.piece: s for s in sources}
     scenes = _parse_works(parsed.works, by_piece)
+    checked_scenes: dict[str, Scene | None] = {}
 
     kept: list[tuple[int, Cut]] = []
     dropped_empty: list[int] = []
@@ -773,6 +775,12 @@ def parse_plan(
 
         framing: Framing | None = None
         if src.kind == "photo":
+            if scene_of is not None and row.piece not in scenes:
+                if src.asset_id not in checked_scenes:
+                    checked_scenes[src.asset_id] = scene_of(src.asset_id)
+                found = checked_scenes[src.asset_id]
+                if found is not None:
+                    scenes[row.piece] = found
             spots = _parse_zones(row.zones)
             framing = _photo_framing(row.view, spots, src, scenes.get(row.piece))
             if _is_empty_framing(src.asset_id, framing, empty):
@@ -871,14 +879,20 @@ def parse_plan(
 # --- Fallback rule-based cuts -----------------------------------------------------------
 
 
-def _photo_cap(source: Source) -> float:
-    return MAX_SMALL if _is_small(source) else MAX_WHOLE
+def _photo_cap(source: Source, scene: Scene | None = None) -> float:
+    return MAX_SMALL if _is_small(source, scene) else MAX_WHOLE
 
 
-def _share_budget(sources: Sequence[Source], target: float) -> list[float]:
+def _share_budget(
+    sources: Sequence[Source],
+    target: float,
+    scenes: Mapping[str, Scene] | None = None,
+) -> list[float]:
     """Share ``target`` seconds across ``sources`` by water-filling with a closing reserve."""
     caps = [
-        _photo_cap(s) if s.kind == "photo" or s.duration is None else float(s.duration)
+        _photo_cap(s, scenes.get(s.asset_id) if scenes else None)
+        if s.kind == "photo" or s.duration is None
+        else float(s.duration)
         for s in sources
     ]
     n = len(sources)
@@ -987,12 +1001,42 @@ def _video_cuts(asset_id: str, span_end: float, budget: float, shots: Sequence[S
     return [Cut(asset_id=asset_id, start=float(s), seconds=float(length)) for s in starts]
 
 
-def _two_spots(source: Source, spots: Mapping[str, Sequence[Spot]] | None) -> tuple[Spot, Spot]:
+def _two_spots(
+    source: Source,
+    spots: Mapping[str, Sequence[Spot]] | None,
+    scene: Scene | None = None,
+) -> tuple[Spot, Spot]:
     """Where to travel in a photo: its busiest places, or calm ones along its long side."""
     given = list(spots.get(source.asset_id, ())) if spots else []
     calm = _CALM_SPOTS
-    if source.size is not None and source.size[0] > source.size[1]:
+    if scene is None:
+        wide = source.size is not None and source.size[0] > source.size[1]
+    else:
+        w_span = scene.work.right - scene.work.left
+        h_span = scene.work.bottom - scene.work.top
+        wide = (
+            w_span * source.size[0] > h_span * source.size[1]
+            if source.size is not None
+            else w_span > h_span
+        )
+    if wide:
         calm = (replace(calm[0], x=calm[0].y, y=0.5), replace(calm[1], x=calm[1].y, y=0.5))
+    if scene is not None:
+        work = scene.work
+        w_span = work.right - work.left
+        h_span = work.bottom - work.top
+        calm = (
+            Spot(
+                work.left + calm[0].x * w_span,
+                work.top + calm[0].y * h_span,
+                calm[0].width * w_span,
+            ),
+            Spot(
+                work.left + calm[1].x * w_span,
+                work.top + calm[1].y * h_span,
+                calm[1].width * w_span,
+            ),
+        )
     if len(given) >= 2:
         return (given[0], given[1])
     if len(given) == 1:
@@ -1032,11 +1076,14 @@ def _photo_rule_cuts(
     sources: Sequence[Source],
     room: float,
     spots: Mapping[str, Sequence[Spot]] | None,
+    scenes: Mapping[str, Scene] | None,
 ) -> list[Cut]:
     """Build fallback cuts for an edit made only of photos."""
     if len(sources) == 1:
         src = sources[0]
-        if _is_small(src):
+        scene = scenes.get(src.asset_id) if scenes else None
+        whole = Framing(scene=scene)
+        if _is_small(src, scene):
             return [
                 Cut(
                     asset_id=src.asset_id,
@@ -1044,25 +1091,31 @@ def _photo_rule_cuts(
                     seconds=float(min(MAX_SMALL, float(room))),
                     shows="Obra completa",
                     finished=True,
-                    framing=WHOLE,
+                    framing=whole,
                 )
             ]
-        a, b = _two_spots(src, spots)
+        a, b = _two_spots(src, spots, scene)
         return [
-            Cut(asset_id=src.asset_id, start=0.0, seconds=2.5, framing=WHOLE),
-            Cut(asset_id=src.asset_id, start=0.0, seconds=5.0, framing=Framing("travel", a, b)),
+            Cut(asset_id=src.asset_id, start=0.0, seconds=2.5, framing=whole),
+            Cut(
+                asset_id=src.asset_id,
+                start=0.0,
+                seconds=5.0,
+                framing=Framing("travel", a, b, scene),
+            ),
             Cut(
                 asset_id=src.asset_id,
                 start=0.0,
                 seconds=_TARGET_CLOSE,
                 shows="Obra completa",
                 finished=True,
-                framing=WHOLE,
+                framing=whole,
             ),
         ]
 
     target = min(_MULTI_PHOTO_MAX - 1.0, float(room))
-    has_close = not _is_small(sources[-1])
+    last_scene = scenes.get(sources[-1].asset_id) if scenes else None
+    has_close = not _is_small(sources[-1], last_scene)
     close_sec = _TARGET_CLOSE if has_close else 0.0
     body_budget = max(0.0, target - close_sec)
     use_travel = body_budget >= len(sources) * 2.5 - _EPS
@@ -1071,16 +1124,17 @@ def _photo_rule_cuts(
     bounds: list[tuple[float, float, float]] = []
     for i, src in enumerate(sources):
         is_final = i == len(sources) - 1 and not has_close
-        if _is_small(src):
-            framings.append(WHOLE)
+        scene = scenes.get(src.asset_id) if scenes else None
+        if _is_small(src, scene):
+            framings.append(Framing(scene=scene))
             bounds.append((MIN_CLOSE if is_final else MIN_WHOLE, 4.5, MAX_SMALL))
         elif use_travel:
-            a, b = _two_spots(src, spots)
-            framings.append(Framing("travel", a, b))
+            a, b = _two_spots(src, spots, scene)
+            framings.append(Framing("travel", a, b, scene))
             bounds.append((MIN_TRIP, 4.0, MAX_TRIP))
         else:
-            a, _ = _two_spots(src, spots)
-            framings.append(Framing("detail", a))
+            a, _ = _two_spots(src, spots, scene)
+            framings.append(Framing("detail", a, scene=scene))
             bounds.append((MIN_DETAIL, 2.0, MAX_DETAIL))
 
     min_total = min(target, _PHOTO_ONLY_MIN)
@@ -1109,7 +1163,7 @@ def _photo_rule_cuts(
                 seconds=_TARGET_CLOSE,
                 shows="Obra completa",
                 finished=True,
-                framing=WHOLE,
+                framing=Framing(scene=last_scene),
             )
         )
     return cuts
@@ -1121,16 +1175,17 @@ def rule_cuts(
     room: float,
     *,
     spots: Mapping[str, Sequence[Spot]] | None = None,
+    scenes: Mapping[str, Scene] | None = None,
 ) -> list[Cut]:
     """Build a fallback edit in source order around the sharpest shots without Claude."""
     if not sources or room <= 0:
         return []
 
     if all(s.kind == "photo" for s in sources):
-        return _photo_rule_cuts(sources, room, spots)
+        return _photo_rule_cuts(sources, room, spots, scenes)
 
     target = min(_TARGET_EDIT, float(room), material(sources))
-    alloc = _share_budget(sources, target)
+    alloc = _share_budget(sources, target, scenes)
     shots_by_piece: dict[int, list[Shot]] = {}
     for shot in shots:
         shots_by_piece.setdefault(shot.piece, []).append(shot)
@@ -1138,16 +1193,17 @@ def rule_cuts(
     cuts: list[Cut] = []
     last_i = len(sources) - 1
     for i, (src, budget) in enumerate(zip(sources, alloc, strict=True)):
+        scene = scenes.get(src.asset_id) if scenes else None
         if i == last_i:
             if src.kind == "photo" or src.duration is None:
-                still = min(_photo_cap(src), max(MIN_CLOSE, budget))
+                still = min(_photo_cap(src, scene), max(MIN_CLOSE, budget))
                 cuts.append(
                     Cut(
                         asset_id=src.asset_id,
                         start=0.0,
                         seconds=float(still),
                         finished=True,
-                        framing=WHOLE,
+                        framing=Framing(scene=scene),
                     )
                 )
                 continue
@@ -1174,8 +1230,15 @@ def rule_cuts(
                 )
             )
         elif src.kind == "photo" or src.duration is None:
-            still = min(_photo_cap(src), max(_TARGET_CUT, budget))
-            cuts.append(Cut(asset_id=src.asset_id, start=0.0, seconds=float(still), framing=WHOLE))
+            still = min(_photo_cap(src, scene), max(_TARGET_CUT, budget))
+            cuts.append(
+                Cut(
+                    asset_id=src.asset_id,
+                    start=0.0,
+                    seconds=float(still),
+                    framing=Framing(scene=scene),
+                )
+            )
         else:
             duration = float(src.duration)
             use = min(duration, max(MIN_CUT, budget))

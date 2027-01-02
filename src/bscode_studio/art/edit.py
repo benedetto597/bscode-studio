@@ -31,6 +31,7 @@ from bscode_studio.art.framing import Scene, Spot, busiest, from_dict, is_empty
 from bscode_studio.art.framing import limits as framing_limits
 from bscode_studio.art.intake import ArtError, open_photo, original_path
 from bscode_studio.art.look import edit_look
+from bscode_studio.art.paper import find_scene
 from bscode_studio.authoring.base import AuthorError
 from bscode_studio.db.models import ArtAsset, ArtBatch, ArtPost, ArtPostItem
 from bscode_studio.domain.enums import ArtState
@@ -203,10 +204,15 @@ def _photo_tools(
     pieces: Sequence[tuple[ArtPostItem, ArtAsset]],
     *,
     need_spots: bool,
-) -> tuple[Callable[[str, Spot], bool], Callable[[], dict[str, list[Spot]]]]:
+) -> tuple[
+    Callable[[str, Spot], bool],
+    Callable[[str], Scene | None],
+    Callable[[], tuple[dict[str, list[Spot]], dict[str, Scene]]],
+]:
     """Lazy per-version photo readers: open each photo at most once and keep only a small copy."""
     photos = {asset.id: asset for _, asset in pieces if asset.kind == "photo"}
     reduced: dict[str, Image.Image | None] = {}
+    scenes: dict[str, Scene | None] = {}
     spots: dict[str, list[Spot]] = {}
 
     def _open(asset_id: str) -> Image.Image | None:
@@ -220,29 +226,52 @@ def _photo_tools(
             log.warning("skipping unreadable photo %s: %s", path.name, exc)
             return None
 
+    def _load(asset_id: str, *, with_scene: bool = False) -> None:
+        image = _open(asset_id)
+        if image is None:
+            reduced[asset_id] = None
+            scenes[asset_id] = None
+            spots[asset_id] = []
+            return
+        if with_scene or need_spots:
+            scene = find_scene(image)
+            scenes[asset_id] = scene
+            if need_spots:
+                spots[asset_id] = busiest(image, 2, scene)
+        image.thumbnail((_EMPTY_SIDE, _EMPTY_SIDE), Image.Resampling.BOX)
+        reduced[asset_id] = image
+
     def check_empty(asset_id: str, spot: Spot) -> bool:
         if asset_id not in reduced:
-            image = _open(asset_id)
-            if image is None:
-                reduced[asset_id] = None
-                spots[asset_id] = []
-            else:
-                if need_spots:
-                    spots[asset_id] = busiest(image, 2)
-                image.thumbnail((_EMPTY_SIDE, _EMPTY_SIDE), Image.Resampling.BOX)
-                reduced[asset_id] = image
+            _load(asset_id)
         small = reduced[asset_id]
         return False if small is None else is_empty(small, spot)
 
-    def photo_spots() -> dict[str, list[Spot]]:
+    def scene_of(asset_id: str) -> Scene | None:
+        if asset_id not in scenes:
+            if asset_id not in reduced:
+                _load(asset_id, with_scene=True)
+            else:
+                small = reduced[asset_id]
+                scenes[asset_id] = None if small is None else find_scene(small)
+        return scenes[asset_id]
+
+    def photo_rules() -> tuple[dict[str, list[Spot]], dict[str, Scene]]:
         for asset_id in photos:
             if asset_id in spots:
                 continue
             image = _open(asset_id)
-            spots[asset_id] = [] if image is None else busiest(image, 2)
-        return spots
+            if image is None:
+                scenes[asset_id] = None
+                spots[asset_id] = []
+            else:
+                scene = scenes[asset_id] if asset_id in scenes else find_scene(image)
+                scenes[asset_id] = scene
+                spots[asset_id] = busiest(image, 2, scene)
+        found = {aid: scene for aid, scene in scenes.items() if scene is not None}
+        return spots, found
 
-    return check_empty, photo_spots
+    return check_empty, scene_of, photo_rules
 
 
 def _think_version(
@@ -262,7 +291,7 @@ def _think_version(
         [_cut_from_dict(c) for c in edit_state.get("cuts") or ()] if current_ver is not None else []
     )
     look = edit_look(svc, [(pos + 1, asset) for pos, (_, asset) in enumerate(pieces)])
-    check_empty, photo_spots = _photo_tools(svc, pieces, need_spots=(current_ver is None))
+    check_empty, scene_of, photo_rules = _photo_tools(svc, pieces, need_spots=(current_ver is None))
     plan: EditPlan | None = None
     if look.sheets:
         try:
@@ -281,7 +310,9 @@ def _think_version(
                 ),
                 edit_schema(sources),
                 [*look.sheets, *look.rulers],
-                lambda raw: parse_plan(raw, sources, pulse, room, empty=check_empty),
+                lambda raw: parse_plan(
+                    raw, sources, pulse, room, empty=check_empty, scene_of=scene_of
+                ),
             )
         except AuthorError:
             plan = None
@@ -290,8 +321,11 @@ def _think_version(
         return add_version(edit_state, plan.cuts, by="claude", hint=hint, why=plan.why)
     if current_ver is not None:
         return {**edit_state, "ask": None, "unanswered": True}
+    spots, scenes = photo_rules()
     return add_version(
-        edit_state, rule_cuts(sources, look.shots, room, spots=photo_spots()), by="rules"
+        edit_state,
+        rule_cuts(sources, look.shots, room, spots=spots, scenes=scenes),
+        by="rules",
     )
 
 
