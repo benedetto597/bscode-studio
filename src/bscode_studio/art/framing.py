@@ -23,7 +23,11 @@ _EXTEND_RAMP = 0.04  # shares of the width: where the edge is already soft...
 _EXTEND_FADE = 0.15  # ...and where only the color of the paper is left
 _SIDE_DEPTH = 0.15
 _EXTEND_BLUR = 0.05
+_EXTEND_EDGE = 0.015  # edge blur along the border, as a share of the width
 _EXTEND_DOWN = 8
+_GRAIN_BLUR = 5.0
+_GRAIN_LIMIT = 10
+_GRAIN_MAX_DIFF = 24
 _ANALYSIS_SIDE = 400
 _COLOR_SIDE = 64
 _EMPTY_P90 = 3.0
@@ -372,7 +376,7 @@ def extend(
     xs, ys = np.arange(left, right), np.arange(top, bottom)
     near_x, near_y = np.clip(xs, c_left, c_right - 1), np.clip(ys, c_top, c_bottom - 1)
     photo = np.asarray(image)
-    sharp = Image.fromarray(photo[near_y][:, near_x])
+    sharp = _extended_sharp(photo[c_top:c_bottom, c_left:c_right], xs - c_left, ys - c_top)
     away = np.maximum(np.abs(xs - near_x)[None, :], np.abs(ys - near_y)[:, None]) / size[0]
 
     step = _EXTEND_DOWN
@@ -393,6 +397,45 @@ def extend(
     return Image.composite(
         soft.resize(size, Image.Resampling.BICUBIC), sharp, _mask(away / _EXTEND_RAMP)
     )
+
+
+def _mirror(coords: np.ndarray, size: int) -> np.ndarray:
+    """Reflect ``coords`` inside ``[0, size)`` without repeating the boundary pixel."""
+    period = 2 * (size - 1)
+    mod = coords % period if period > 0 else np.zeros_like(coords)
+    return np.minimum(mod, period - mod) if period > 0 else mod
+
+
+def _paper_grain(sample: np.ndarray) -> np.ndarray:
+    """The fine grain of bare paper; nothing near a drawn stroke, which would be mirrored."""
+    luma = Image.fromarray(sample).convert("L")
+    diff = np.subtract(luma, luma.filter(ImageFilter.BoxBlur(_GRAIN_BLUR)), dtype=np.int16)
+    strong = Image.fromarray(np.where(np.abs(diff) > _GRAIN_MAX_DIFF, 255, 0).astype(np.uint8))
+    bare = np.asarray(strong.filter(ImageFilter.BoxBlur(3 * _GRAIN_BLUR))) < 8  # 3% of 255
+    return np.where(bare, np.clip(diff, -_GRAIN_LIMIT, _GRAIN_LIMIT), 0).astype(np.int8)
+
+
+def _extended_sharp(inside: np.ndarray, rx: np.ndarray, ry: np.ndarray) -> Image.Image:
+    """Keep ``inside`` untouched; outside it, repeat a blurred edge with mirrored paper grain."""
+    h, w = inside.shape[:2]
+    blur = ImageFilter.GaussianBlur(max(1.0, _EXTEND_EDGE * len(rx)))
+    top_e, bot_e, left_e, right_e = (
+        np.asarray(Image.fromarray(s).filter(blur)).squeeze(ax)
+        for s, ax in ((inside[:1], 0), (inside[-1:], 0), (inside[:, :1], 1), (inside[:, -1:], 1))
+    )
+    rim = inside.copy()
+    rim[0], rim[-1], rim[:, 0], rim[:, -1] = top_e, bot_e, left_e, right_e
+    for r, h_e in ((0, top_e), (-1, bot_e)):
+        for c, v_e in ((0, left_e), (-1, right_e)):
+            rim[r, c] = (h_e[c].astype(np.uint16) + v_e[r]) // 2
+    ix, iy = np.clip(rx, 0, w - 1), np.clip(ry, 0, h - 1)
+    grain = _paper_grain(inside).take(_mirror(ry, h), 0).take(_mirror(rx, w), 1)[..., None]
+    buf = np.add(rim.take(iy, 0).take(ix, 1), grain, dtype=np.int16)
+    out = np.clip(buf, 0, 255, out=buf).astype(np.uint8)
+    r0, r1, c0, c1 = *np.searchsorted(ry, (0, h)), *np.searchsorted(rx, (0, w))
+    if r0 < r1 and c0 < c1:
+        out[r0:r1, c0:c1] = inside[ry[r0] : ry[r1 - 1] + 1, rx[c0] : rx[c1 - 1] + 1]
+    return Image.fromarray(out)
 
 
 def _mask(share: np.ndarray) -> Image.Image:
