@@ -80,7 +80,7 @@ def test_each_cut_says_how_it_looks_at_the_work(panel, ready):  # noqa: F811
     rows = listed.split("data-cut ")[1:]
     assert len(rows) == len(GOOD)
     names = ("Obra completa", "Detalle", "Recorrido", "Obra completa")
-    limits = (("1.5", "4"), ("1", "4"), ("3", "8"), ("1.5", "4"))
+    limits = (("1", "4"), ("0.8", "2.5"), ("2", "5"), ("1", "4"))
     for one, name, (low, high), frames in zip(rows, names, limits, (1, 1, 2, 1), strict=True):
         assert one.count(name) == 1 and "pieza 1" not in one.lower()  # there is only one
         assert f'data-min="{low}"' in one and f'data-max="{high}"' in one
@@ -120,7 +120,7 @@ def test_the_picture_of_a_cut_is_what_will_be_seen(panel, batch, claude):  # noq
     (whole,), (detail,) = (FRAME.findall(rows[n]) for n in (0, 1))
     seen = picture(panel, whole)
     w, h = seen.size
-    assert close(seen.getpixel((w // 2, 3)), (0xF7, 0xF3, 0xEA), 12)  # on paper, complete
+    assert not close(seen.getpixel((w // 2, 3)), (0xF7, 0xF3, 0xEA), 12)  # no margins
     assert seen.getpixel((3, h // 2))[0] > 180 and seen.getpixel((w - 4, h // 2))[2] > 120
     near = picture(panel, detail)
     for x in (4, near.width - 5):
@@ -128,11 +128,35 @@ def test_the_picture_of_a_cut_is_what_will_be_seen(panel, batch, claude):  # noq
         assert pixel[2] > pixel[0]  # only the blue half
 
 
+def test_the_table_is_not_in_the_pictures(panel, batch, claude):  # noqa: F811
+    image = Image.new("RGB", BIG, RED)
+    image.paste(Image.new("RGB", (1100, 1300), (225, 232, 240)), (200, 300))
+    for n in range(8):  # a drawing of blue stripes
+        image.paste(Image.new("RGB", (700, 50), BLUE), (400, 500 + n * 107))
+    path = panel.tmp / "table.png"
+    image.save(path)
+    drawn = {"left": 26, "top": 25, "right": 74, "bottom": 65}
+    paper = {"left": 14, "top": 16, "right": 86, "bottom": 79}
+    claude.works = [{"piece": 1, "work": drawn, "clean": paper}]
+    post_id = posts.create_edit(panel.svc, batch, [add_asset(panel.svc, batch, path)])
+    posts.set_sound(panel.svc, post_id, SoundSpec("none"))
+    posts.prepare_post(panel.svc, post_id)
+    urls = FRAME.findall(part(panel.get(f"/art/posts/{post_id}"), "cuts"))
+    assert len(urls) == 5
+    for url in urls:
+        shown = picture(panel, url)
+        for spot in ((1, 1), (shown.width - 2, 1), (1, shown.height - 2), (shown.width // 2, 9)):
+            red, _, blue = shown.getpixel(spot)
+            assert blue > red - 10, url  # paper or drawing, no margins and no table
+
+
 def test_strange_frames_are_refused(panel, batch, ready):  # noqa: F811
     asset = panel.items(ready)[0]
     for query in ("x=2&y=0.5&w=0.5", "x=nan&y=0.5&w=0.5", "x=0.5&y=0.5&w=0", "x=a&y=0&w=1"):
         panel.get(f"/art/assets/{asset}/frame?{query}", 404)
     panel.get(f"/art/assets/{asset}/frame?x=0.5", 404)
+    for scene in ("", "a", "0,0,1", "0,0,1,1,0,0,1,nan", "0.5,0,0.5,1,0,0,1,1", "0,0,2,1,0,0,1,1"):
+        panel.get(f"/art/assets/{asset}/frame?scene={scene}", 404)
     video = panel.video(batch, 3.0)
     panel.get(f"/art/assets/{video}/frame", 404)
     assert (
@@ -141,7 +165,7 @@ def test_strange_frames_are_refused(panel, batch, ready):  # noqa: F811
 
 
 def test_cuts_of_photos_are_changed_like_the_others(panel, ready):  # noqa: F811
-    data = {"version": "1", "cut": ["2", "3"], "seconds": ["7", "3"]}
+    data = {"version": "1", "cut": ["2", "3"], "seconds": ["4.5", "2"]}
     panel.send(f"/art/posts/{ready}/cuts", data)
     panel.work()
     listed = part(panel.get(f"/art/posts/{ready}"), "cuts")

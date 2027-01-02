@@ -33,13 +33,13 @@ class Claude:
     name = "claude"
 
     def __init__(self) -> None:
-        self.plan, self.images = GOOD, []
+        self.plan, self.images, self.works = GOOD, [], []
 
     def answer(self, prompt, schema, images=()):
         self.images = list(images)
         if self.plan is None:
             raise AuthorError("sin cuota")
-        return {"why": "mira la obra", "cuts": self.plan}
+        return {"why": "mira la obra", "works": self.works, "cuts": self.plan}
 
 
 @pytest.fixture
@@ -117,6 +117,19 @@ def test_one_photo_becomes_a_reel_with_music(svc, ready, made):
     assert 9 <= sum(t.frames for t in takes) / 30 <= 15
 
 
+def test_the_reel_keeps_to_the_work(svc, batch, photo, made, claude):
+    drawn = {"left": 20, "top": 20, "right": 80, "bottom": 75}
+    paper = {"left": 10, "top": 10, "right": 90, "bottom": 90}
+    claude.works = [{"piece": 1, "work": drawn, "clean": paper}]
+    post_id = posts.create_edit(svc, batch, [photo()])
+    posts.set_sound(svc, post_id, SoundSpec("none"))
+    post = prepare(svc, post_id)
+    (takes,) = made
+    (scene,) = {t.framing.scene for t in takes}
+    assert scene.work.left == pytest.approx(0.2) and scene.clean.right == pytest.approx(0.89)
+    assert [from_dict(c["framing"]).scene for c in post.edit["cuts"]] == [scene] * 4
+
+
 def test_claude_sees_the_photo_with_rulers(svc, batch, photo, made, claude, monkeypatch):
     monkeypatch.setattr(edit, "edit_look", lambda svc, assets: Look([b"sheet"], [], [b"ruler"]))
     post_id = posts.create_edit(svc, batch, [photo()])
@@ -180,7 +193,7 @@ def test_bare_paper_is_left_out(svc, batch, photo, made, claude):
 
 def test_what_he_changes_wins(svc, ready, made):
     shown = get(svc, ready).edit["cuts"]
-    rows = [(2, 6.0), (1, shown[1]["seconds"])]  # the whole work is gone, he wants it so
+    rows = [(2, 4.5), (1, shown[1]["seconds"])]  # the whole work is gone, he wants it so
     posts.change_cuts(svc, ready, 1, rows)
     prepare(svc, ready)
     assert views(svc, ready) == ["travel", "detail"]

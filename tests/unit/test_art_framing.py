@@ -19,7 +19,6 @@ from bscode_studio.art.framing import (
     is_empty,
     limits,
     looks_the_same,
-    scales,
     settle,
     windows,
 )
@@ -42,8 +41,8 @@ def test_how_close_a_photo_lets_us_get():
     assert near == pytest.approx(MIN_WINDOW / 3000)
     assert far == pytest.approx(0.75)  # a 9:16 window as tall as the photo
     assert limits((1500, 6000))[1] == 1.0  # narrower than the screen: the whole width
-    assert limits((720, 1280)) == (0.75, 1.0)  # what is left of a photo sent by chat
-    assert limits((770, 1027)) is None and limits((600, 800)) is None  # it would look blurry
+    assert limits((720, 1280)) == (400 / 720, 1.0)  # what is left of a photo sent by chat
+    assert limits((500, 700)) is None and limits((600, 800)) is None  # it would look blurry
 
 
 @pytest.mark.parametrize("size", SIZES)
@@ -84,7 +83,7 @@ def test_a_detail_comes_a_little_closer_to_the_same_place():
     boxes = windows(settle(Framing("detail", Spot(0.4, 0.6, 0.5)), size, 2.0), size, 60)
     widths = [r - left for left, _, r, _ in boxes]
     assert all(b <= a + 1e-9 for a, b in itertools.pairwise(widths))
-    assert widths[-1] / widths[0] == pytest.approx(0.92, abs=0.01)
+    assert widths[-1] / widths[0] == pytest.approx(0.88, abs=0.01)
     for left, top, right, bottom in (boxes[0], boxes[-1]):
         assert (left + right) / 2 == pytest.approx(0.4 * 3000, abs=1)
         assert (top + bottom) / 2 == pytest.approx(0.6 * 4000, abs=1)
@@ -113,13 +112,6 @@ def test_a_short_trip_keeps_its_two_ends():
     assert centers[-1] == pytest.approx(0.55, abs=0.002)
 
 
-def test_the_whole_work_grows_until_it_is_complete():
-    sizes = scales(60)
-    assert sizes[0] == pytest.approx(0.94) and sizes[-1] == pytest.approx(1.0)
-    assert all(b >= a for a, b in itertools.pairwise(sizes))
-    assert scales(1) == [1.0]
-
-
 def _on_a_table() -> Image.Image:
     """Paper with the grain of a camera, and two painted zones."""
     grain = np.random.default_rng(1).normal(235, 2.0, (2000, 1500, 3))
@@ -140,7 +132,7 @@ def test_when_a_cut_changes_nothing():
     face, lips = Framing("detail", Spot(0.45, 0.57, 0.3)), Framing("detail", Spot(0.5, 0.5, 0.3))
     assert looks_the_same(face, lips, chat) and not looks_the_same(face, lips, (6000, 10667))
     for pair in ((WHOLE, one), (one, WHOLE), (WHOLE, WHOLE)):
-        assert not looks_the_same(*pair, PHONE)  # on paper it is another picture
+        assert not looks_the_same(*pair, PHONE)  # complete, it is another picture
 
 
 def test_bare_paper_is_not_a_detail():

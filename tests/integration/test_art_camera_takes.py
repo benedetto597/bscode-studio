@@ -8,13 +8,12 @@ import numpy as np
 import pytest
 from PIL import Image, ImageDraw
 
-from bscode_studio.art.framing import WHOLE, Framing, Spot
+from bscode_studio.art.framing import WHOLE, Area, Framing, Scene, Spot, windows
 from bscode_studio.art.prepare import Take, join_takes
 from bscode_studio.voice.clean import run_ffmpeg
-from tests.art_support import BLUE, CORNERS, RED, artwork, close, phone_exif
+from tests.art_support import BLUE, CORNERS, GREEN, RED, artwork, close, phone_exif
 
 pytestmark = pytest.mark.render
-PAPER_RGB = (0xF7, 0xF3, 0xEA)
 SIZE = (216, 384)
 
 
@@ -61,7 +60,8 @@ def test_the_whole_work_ends_complete(tmp_path, film, size):
     frames = film(Take(photo, "photo", 0, 45, framing=WHOLE))
     assert len(frames) == 45
     _complete(frames[-1], *size)
-    assert close(_at(frames[0], 1, 1), PAPER_RGB, 10)  # it starts a little smaller
+    for frame in (frames[0], frames[-1]):  # no margins: what is at the edge of the photo goes on
+        assert close(_at(frame, 1, 1), RED, 40) and close(_at(frame, 214, 382), CORNERS[-1], 40)
 
 
 def test_a_photo_held_sideways_comes_out_upright(tmp_path, film):
@@ -70,12 +70,28 @@ def test_a_photo_held_sideways_comes_out_upright(tmp_path, film):
     _complete(film(Take(path, "photo", 0, 30, framing=WHOLE))[-1], 1500, 2000)
 
 
-def test_cropped_to_fill_leaves_no_margin(tmp_path, film):
-    photo = _save(tmp_path, Image.new("RGB", (2000, 2000), RED))
-    frames = film(Take(photo, "photo", 0, 30, crop=True, framing=WHOLE))
-    for frame in (frames[0], frames[-1]):
-        for x, y in itertools.product((1, SIZE[0] - 2), (1, SIZE[1] - 2)):
-            assert close(_at(frame, x, y), RED, 20)
+def test_the_work_fills_the_screen_without_its_table(tmp_path, film):
+    """A drawing on a sheet of paper, on a green table."""
+    table = Image.new("RGB", (1500, 2000), GREEN)
+    table.paste(Image.new("RGB", (1100, 1300), (238, 234, 226)), (200, 350))
+    drawing = artwork(800, 900)
+    drawing.paste(Image.new("RGB", (200, 200), BLUE), (600, 0))  # nothing green in it
+    table.paste(drawing, (350, 550))
+    work = Area(350 / 1500, 550 / 2000, 1150 / 1500, 1450 / 2000)
+    scene = Scene(work, Area(210 / 1500, 360 / 2000, 1290 / 1500, 1640 / 2000))
+    photo = _save(tmp_path, table)
+    near = Framing("detail", Spot(0.0, 0.0, 0.3), scene=scene)
+    frames = film(
+        Take(photo, "photo", 0, 45, framing=Framing(scene=scene)),
+        Take(photo, "photo", 0, 30, framing=near),
+    )
+    for frame in frames[[0, 20, 44, 45, 60, 74]]:
+        red, green, blue = frame.astype(int).transpose(2, 0, 1)
+        assert not ((green > red + 40) & (green > blue + 40)).any()
+    left, top, right, _ = windows(Framing(scene=scene), table.size, 45)[-1]
+    scale = SIZE[0] / (right - left)
+    for (x, y), color in (((450, 650), RED), ((1050, 1350), CORNERS[-1]), ((450, 1350), BLUE)):
+        assert close(_at(frames[44], (x - left) * scale, (y - top) * scale), color, 24)
 
 
 def _halves() -> Image.Image:

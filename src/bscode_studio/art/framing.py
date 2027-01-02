@@ -10,10 +10,10 @@ from typing import Any, Literal
 import numpy as np
 from PIL import Image
 
-MIN_WINDOW = 540  # twice its size on the screen: still sharp, also in photos sent by chat
-MAX_SPEED = 0.25
+MIN_WINDOW = 400  # a pen stroke still looks clean, also in photos sent by chat
+MAX_SPEED = 0.45
 WHOLE_FROM = 0.94
-PUSH = 0.92
+PUSH = 0.88
 
 _ASPECT = 9.0 / 16.0
 _FPS = 30

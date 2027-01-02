@@ -16,9 +16,9 @@ from bscode_studio.art.look import Look, Shot
 from bscode_studio.authoring.base import load_template, render_prompt
 
 MIN_EDIT, MAX_EDIT, MIN_CUT, MAX_CUT, MIN_CLOSE = 8.0, 60.0, 0.6, 8.0, 2.0
-MIN_WHOLE, MAX_WHOLE = 1.5, 4.0
-MIN_DETAIL, MAX_DETAIL = 1.0, 4.0
-MIN_TRIP, MAX_TRIP = 3.0, 8.0
+MIN_WHOLE, MAX_WHOLE = 1.0, 4.0
+MIN_DETAIL, MAX_DETAIL = 0.8, 2.5
+MIN_TRIP, MAX_TRIP = 2.0, 5.0
 MAX_SMALL = 10.0
 MIN_MATERIAL = 9.0  # clips and song need it: rounding to beats then never goes under MIN_EDIT
 

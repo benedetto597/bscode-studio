@@ -19,13 +19,14 @@ from bscode_studio.art.cuts import (
     place,
     rule_cuts,
 )
-from bscode_studio.art.framing import WHOLE, Framing, Spot, settle, windows
+from bscode_studio.art.framing import WHOLE, Area, Framing, Scene, Spot, settle, windows
 from bscode_studio.art.look import Look, Shot
 
 PHOTO = Source(1, "p", "photo", None, (3000, 4000))
 OTHER = Source(2, "q", "photo", None, (4000, 3000))
 SMALL = Source(1, "s", "photo", None, (600, 800))
 CHAT = Source(1, "c", "photo", None, (720, 1280))  # what a chat leaves of a photo
+TIGHT = Source(1, "t", "photo", None, (500, 889))  # almost no room to come closer
 CLIP = Source(3, "v", "video", 20.0)
 ALL = (PHOTO, OTHER)
 FRAME = 1 / 30
@@ -44,8 +45,8 @@ def row(view="whole", beats=6, zones=(), piece=1, **more) -> dict:
     return base | {"finished": False, "cover": False, "view": view, "zones": list(zones)} | more
 
 
-def plan(*rows, sources=(PHOTO,), room=60, **more) -> list[Cut]:
-    raw = {"why": "mira la obra", "cuts": list(rows)}
+def plan(*rows, sources=(PHOTO,), room=60, works=(), **more) -> list[Cut]:
+    raw = {"why": "mira la obra", "works": list(works), "cuts": list(rows)}
     return parse_plan(raw, list(sources), pulse(), room, **more).cuts
 
 
@@ -65,7 +66,7 @@ def test_one_photo_is_enough():
 
 
 @pytest.mark.parametrize(
-    "framing, low, high", [(WHOLE, 1.5, 4), (DETAIL, 1, 4), (TRIP, 3, 8), (None, 1.5, 4)]
+    "framing, low, high", [(WHOLE, 1, 4), (DETAIL, 0.8, 2.5), (TRIP, 2, 5), (None, 1, 4)]
 )
 @pytest.mark.parametrize("bpm", [90, 120, 160])
 def test_how_long_each_move_lasts(framing, low, high, bpm):
@@ -143,12 +144,12 @@ def test_bare_paper_is_left_out():
 
 
 def test_photos_alone_are_short():
-    cuts = plan(*GOOD, row("detail", 2, [FAR]))  # a little too much
+    cuts = plan(*GOOD, row("detail", 5, [FAR]), row("detail", 2, [ZONE]))  # a little too much
     assert 14 <= sum(c.seconds for c in cuts) <= 15.5 and views(cuts)[-1] == "whole"
-    many = [row("travel", 12, [ZONE, FAR])] * 3
+    many = [row("travel", 12, [ZONE, FAR])] * 4
     with pytest.raises(ValueError, match="15"):
         plan(*many, row())
-    assert len(plan(*many, row(piece=2), sources=(PHOTO, OTHER))) == 4
+    assert len(plan(*many, row(piece=2), sources=(PHOTO, OTHER))) == 5
     with pytest.raises(ValueError, match="30"):
         plan(*many, *many, row(piece=2), sources=(PHOTO, OTHER))
     assert plan(*many, row(piece=3, beats=16), sources=(PHOTO, CLIP))  # with video, as today
@@ -193,24 +194,24 @@ def test_views_that_would_look_the_same_become_one():
         row("detail", 3, [zone(62, 81)]),
         row("detail", 4, [zone(24, 80)], finished=True),
         row(beats=7),
-        sources=[CHAT],
+        sources=[TIGHT],
     )
     assert views(cuts) == ["travel", "whole"]
     assert cuts[0].framing == Framing("travel", Spot(0.3, 0.53, 0.4), Spot(0.56, 0.56, 0.4))
-    assert cuts[0].seconds == 8 and cuts[0].cover  # as long as a trip may be
+    assert cuts[0].seconds == 5 and cuts[0].cover  # as long as a trip may be
     assert sum(c.cover for c in cuts) == 1
 
 
 def test_a_closer_look_right_before_or_after_a_trip_is_part_of_it():
     near = {**ZONE, "x": 33}
-    first = plan(row(beats=5), row("detail", 4, [near]), row("travel", 8, [ZONE, FAR]), row())
-    last = plan(row(beats=5), row("travel", 8, [ZONE, FAR]), row("detail", 4, [FAR]), row())
+    first = plan(row(beats=5), row("detail", 4, [near]), row("travel", 5, [ZONE, FAR]), row())
+    last = plan(row(beats=5), row("travel", 5, [ZONE, FAR]), row("detail", 4, [FAR]), row())
     for cuts in (first, last):
         assert views(cuts) == ["whole", "travel", "whole"]
-        assert cuts[1].framing == TRIP and cuts[1].seconds == 6
+        assert cuts[1].framing == TRIP and cuts[1].seconds == 4.5
     two = plan(row(), row("detail", 4, [ZONE]), row("detail", 6, [near]), row())
     assert views(two) == ["whole", "detail", "whole"]
-    assert two[1].framing == DETAIL and two[1].seconds == 4  # as long as a detail may be
+    assert two[1].framing == DETAIL and two[1].seconds == 2.5  # as long as a detail may be
 
 
 def test_different_places_and_different_photos_stay_apart():
@@ -229,15 +230,92 @@ def test_different_places_and_different_photos_stay_apart():
 
 def test_when_joining_leaves_too_little_claude_hears_why():
     with pytest.raises(ValueError, match="too short.*piece 1: .*look the same"):
-        plan(row("detail", 8, [zone(45, 57)]), row("detail", 8, [zone(50, 50)]), sources=[CHAT])
+        plan(row("detail", 8, [zone(45, 57)]), row("detail", 8, [zone(50, 50)]), sources=[TIGHT])
 
 
 def test_claude_knows_how_close_each_photo_lets_it_get():
-    assert "piece 1: photo, closest width 18" in ask(PHOTO)
-    assert "piece 1: photo, closest width 75" in ask(CHAT)
+    assert "piece 1: photo, closest width 14" in ask(PHOTO)
+    assert "piece 1: photo, closest width 56" in ask(CHAT)
     assert "closest width" not in ask(SMALL).split("Rhythm")[0]
     text = ask(CHAT).lower()
     assert "look the same" in text and "closest width" in text.split("rhythm", 1)[1]
+
+
+# --- where the work is -------------------------------------------------------------------
+
+
+def box(left, top, right, bottom) -> dict:
+    return {"left": left, "top": top, "right": right, "bottom": bottom}
+
+
+def work(piece=1, drawn=(21, 24, 83, 85), clean=(16, 20, 89, 86)) -> dict:
+    return {"piece": piece, "work": box(*drawn), "clean": box(*clean)}
+
+
+def scenes(cuts) -> list[Scene | None]:
+    return [c.framing.scene for c in cuts]
+
+
+def sides(area: Area) -> list[float]:
+    return [round(v, 4) for v in (area.left, area.top, area.right, area.bottom)]
+
+
+def test_every_view_of_a_photo_knows_where_its_work_is():
+    other = row("travel", 8, [ZONE, FAR], piece=2)
+    cuts = plan(*GOOD[:3], other, sources=ALL, works=[work(), work(9)])
+    assert views(cuts) == ["whole", "detail", "travel", "travel", "whole"]
+    one = scenes(cuts)[0]
+    assert sides(one.work) == [0.21, 0.24, 0.83, 0.85]
+    assert sides(one.clean) == [0.17, 0.21, 0.88, 0.85]  # a little inside, never into the work
+    assert scenes(cuts) == [one, one, one, None, None]
+    ends = plan(*GOOD[:3], works=[work()])  # the end that the studio adds
+    assert ends[-1].framing == Framing(scene=scenes(ends)[0])
+
+
+def test_the_edges_of_the_photo_are_clean():
+    (scene, *_) = scenes(plan(*GOOD, works=[work(drawn=(0, 39, 74, 96), clean=(0, 34, 89, 100))]))
+    assert sides(scene.clean) == [0, 0.35, 0.88, 1]
+
+
+def test_strange_boxes_do_no_harm():
+    (scene, *_) = scenes(plan(*GOOD, works=[work(drawn=(-5, 10, 130, 60), clean=(30, 30, 40, 40))]))
+    assert sides(scene.work) == [0, 0.1, 1, 0.6] == sides(scene.clean)
+    (scene, *_) = scenes(plan(*GOOD, works=[work(clean=(50, 50, 50, 50))]))
+    assert sides(scene.clean) == [0, 0, 1, 1]  # not understood: the whole photo
+    nan = float("nan")
+    for drawn in ((80, 10, 20, 60), (50, 50, 52, 52), (nan, 0, 50, 50)):
+        assert set(scenes(plan(*GOOD, works=[work(drawn=drawn)]))) == {None}
+    both = plan(*GOOD, row(beats=8, piece=3), sources=(PHOTO, CLIP), works=[work(3)])
+    assert both[-1].framing is None and both[0].framing == WHOLE
+
+
+def test_a_small_drawing_in_a_large_photo_is_one_calm_view():
+    photo = Source(1, "p", "photo", None, (1186, 1600))
+    small = work(drawn=(45, 45, 55, 50), clean=(10, 10, 90, 90))
+    cuts = plan(row(beats=8), *GOOD[1:], sources=[photo], works=[small])
+    assert views(cuts) == ["whole"] and 9 <= cuts[0].seconds <= 10
+
+
+def test_claude_says_where_each_work_is():
+    schema = edit_schema([PHOTO, CLIP, OTHER])
+    assert "works" in schema["required"]
+    works = schema["properties"]["works"]
+    assert works["minItems"] == works["maxItems"] == 2  # one for each photo
+    item = works["items"]
+    assert item["additionalProperties"] is False and set(item["required"]) == {
+        "piece",
+        "work",
+        "clean",
+    }
+    assert set(item["properties"]["piece"]["enum"]) == {1, 2}
+    for name in ("work", "clean"):
+        one = item["properties"][name]
+        assert one["additionalProperties"] is False
+        assert set(one["required"]) == {"left", "top", "right", "bottom"}
+    assert edit_schema([CLIP])["properties"]["works"]["maxItems"] == 0
+    text = ask(PHOTO).lower()
+    for words in ("works", "signature", "clean", "table", "6 to 9 cuts", "3 to 5"):
+        assert words in text
 
 
 # --- without Claude ----------------------------------------------------------------------
